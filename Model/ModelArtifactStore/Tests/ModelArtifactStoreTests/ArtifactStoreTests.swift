@@ -337,6 +337,34 @@ final class ModelArtifactStoreTests: XCTestCase {
   }
 
   #if os(macOS)
+    func testLargeArtifactVerificationHasBoundedMemoryInIsolatedProcess() async throws {
+      let root = try temporaryDirectory()
+      let helper = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
+        .appending(path: "ModelArtifactStoreTestHelper")
+      let output = Pipe()
+      let process = Process()
+      process.executableURL = helper
+      process.arguments = ["--verification-memory", root.path]
+      process.standardOutput = output
+      process.standardError = FileHandle.nullDevice
+      let terminated = XCTestExpectation(description: "artifact memory probe terminates")
+      process.terminationHandler = { _ in terminated.fulfill() }
+      try process.run()
+      defer {
+        if process.isRunning { process.terminate(); process.waitUntilExit() }
+      }
+      let result = await XCTWaiter.fulfillment(of: [terminated], timeout: 30)
+      guard result == .completed else { return XCTFail("artifact memory probe timed out") }
+      XCTAssertEqual(process.terminationStatus, 0)
+      let data = output.fileHandleForReading.readDataToEndOfFile()
+      let measurement = try XCTUnwrap(
+        JSONSerialization.jsonObject(with: data) as? [String: Int64])
+      XCTAssertEqual(measurement["byteCount"], 128 * 1_048_576)
+      let boundedGrowth: Int64 = 64 * 1_048_576
+      XCTAssertLessThan(try XCTUnwrap(measurement["publishResidentGrowthBytes"]), boundedGrowth)
+      XCTAssertLessThan(try XCTUnwrap(measurement["openResidentGrowthBytes"]), boundedGrowth)
+    }
+
     func testFlockExcludesAnotherProcessAndCrashReleasesLease() async throws {
       let root = try temporaryDirectory()
       let store = try ModelArtifactStore(rootURL: root, minimumFreeBytes: 0)

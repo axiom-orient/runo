@@ -176,7 +176,14 @@ func nativeAgentScanTree(
       var hasher = SHA256()
       let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
       do {
-        while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
+        while true {
+          let data: Data?
+          #if canImport(ObjectiveC)
+            data = try autoreleasepool { try handle.read(upToCount: 1_048_576) }
+          #else
+            data = try handle.read(upToCount: 1_048_576)
+          #endif
+          guard let data, !data.isEmpty else { break }
           if checkingCancellation { try Task.checkCancellation() }
           hasher.update(data: data)
         }
