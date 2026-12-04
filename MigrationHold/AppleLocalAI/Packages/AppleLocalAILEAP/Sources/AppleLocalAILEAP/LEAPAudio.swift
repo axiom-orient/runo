@@ -5,7 +5,7 @@ import Foundation
 /// The LEAP audio model bundle. The three files are pinned together because
 /// the audio model, multimodal projector, and vocoder must be version-matched.
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPAudioModelID: String, CaseIterable, Hashable, Sendable {
+public enum AcoLEAPAudioModelID: String, CaseIterable, Hashable, Sendable {
   case lfm2_5_audio_1_5B_q4_0
 
   public static let recommended: Self = .lfm2_5_audio_1_5B_q4_0
@@ -52,11 +52,11 @@ public enum AppleLocalAILEAPAudioModelID: String, CaseIterable, Hashable, Sendab
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPPreparedAudioModel: Hashable, Sendable {
-  public let model: AppleLocalAILEAPAudioModelID
+public struct AcoLEAPPreparedAudioModel: Hashable, Sendable {
+  public let model: AcoLEAPAudioModelID
   public let directoryURL: URL
 
-  fileprivate init(model: AppleLocalAILEAPAudioModelID, directoryURL: URL) {
+  fileprivate init(model: AcoLEAPAudioModelID, directoryURL: URL) {
     self.model = model
     self.directoryURL = directoryURL
   }
@@ -64,7 +64,7 @@ public struct AppleLocalAILEAPPreparedAudioModel: Hashable, Sendable {
 
 /// Validated mono PCM input at the boundary between AVFAudio and LEAP.
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPAudioInput: Hashable, Sendable {
+public struct AcoLEAPAudioInput: Hashable, Sendable {
   public static let maximumSeconds = 60
 
   public let samples: [Float]
@@ -76,7 +76,7 @@ public struct AppleLocalAILEAPAudioInput: Hashable, Sendable {
       samples.count <= sampleRate * Self.maximumSeconds,
       samples.allSatisfy({ $0.isFinite && (-1...1).contains($0) })
     else {
-      throw AppleLocalAILEAPError.invalidAudioInput(
+      throw AcoLEAPError.invalidAudioInput(
         "Audio must be finite mono PCM in [-1, 1], 8–96 kHz, and at most 60 seconds.")
     }
     self.samples = samples
@@ -87,13 +87,13 @@ public struct AppleLocalAILEAPAudioInput: Hashable, Sendable {
   /// adapter downmixes all channels to mono before passing samples to LEAP.
   public init(pcmBuffer: AVAudioPCMBuffer) throws {
     guard let channelData = pcmBuffer.floatChannelData else {
-      throw AppleLocalAILEAPError.invalidAudioInput(
+      throw AcoLEAPError.invalidAudioInput(
         "The AVAudioPCMBuffer must expose Float32 channel data.")
     }
     let frameCount = Int(pcmBuffer.frameLength)
     let channelCount = Int(pcmBuffer.format.channelCount)
     guard frameCount > 0, channelCount > 0 else {
-      throw AppleLocalAILEAPError.invalidAudioInput("The AVAudioPCMBuffer is empty.")
+      throw AcoLEAPError.invalidAudioInput("The AVAudioPCMBuffer is empty.")
     }
 
     var mono = [Float](repeating: 0, count: frameCount)
@@ -110,7 +110,7 @@ public struct AppleLocalAILEAPAudioInput: Hashable, Sendable {
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPAudioVoice: String, CaseIterable, Hashable, Sendable {
+public enum AcoLEAPAudioVoice: String, CaseIterable, Hashable, Sendable {
   case usMale
   case usFemale
   case ukMale
@@ -127,20 +127,20 @@ public enum AppleLocalAILEAPAudioVoice: String, CaseIterable, Hashable, Sendable
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPAudioRequest: Hashable, Sendable {
-  case transcribe(audio: AppleLocalAILEAPAudioInput)
-  case synthesize(text: String, voice: AppleLocalAILEAPAudioVoice)
-  case speechToSpeech(audio: AppleLocalAILEAPAudioInput)
+public enum AcoLEAPAudioRequest: Hashable, Sendable {
+  case transcribe(audio: AcoLEAPAudioInput)
+  case synthesize(text: String, voice: AcoLEAPAudioVoice)
+  case speechToSpeech(audio: AcoLEAPAudioInput)
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPAudioSamples: Hashable, Sendable {
+public struct AcoLEAPAudioSamples: Hashable, Sendable {
   public let samples: [Float]
   public let sampleRate: Int
 
   fileprivate init(samples: [Float], sampleRate: Int) throws {
     guard sampleRate > 0, !samples.isEmpty, samples.allSatisfy(\.isFinite) else {
-      throw AppleLocalAILEAPError.invalidAudioOutput(
+      throw AcoLEAPError.invalidAudioOutput(
         "LEAP returned an empty or non-finite PCM response.")
     }
     self.samples = samples
@@ -156,7 +156,7 @@ public struct AppleLocalAILEAPAudioSamples: Hashable, Sendable {
         frameCapacity: AVAudioFrameCount(samples.count)),
       let destination = buffer.floatChannelData?.pointee
     else {
-      throw AppleLocalAILEAPError.invalidAudioOutput(
+      throw AcoLEAPError.invalidAudioOutput(
         "AVFAudio could not create a mono Float32 playback buffer.")
     }
     buffer.frameLength = AVAudioFrameCount(samples.count)
@@ -179,13 +179,13 @@ public struct AppleLocalAILEAPAudioSamples: Hashable, Sendable {
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPAudioResponse: Hashable, Sendable {
+public struct AcoLEAPAudioResponse: Hashable, Sendable {
   public let text: String
-  public let audio: AppleLocalAILEAPAudioSamples?
+  public let audio: AcoLEAPAudioSamples?
 
   fileprivate init(text: String, samples: [Float], sampleRate: Int?) throws {
     if let sampleRate, !samples.isEmpty {
-      audio = try AppleLocalAILEAPAudioSamples(samples: samples, sampleRate: sampleRate)
+      audio = try AcoLEAPAudioSamples(samples: samples, sampleRate: sampleRate)
     } else {
       audio = nil
     }
@@ -194,60 +194,60 @@ public struct AppleLocalAILEAPAudioResponse: Hashable, Sendable {
 
   public func makePCMBuffer() throws -> AVAudioPCMBuffer {
     guard let audio else {
-      throw AppleLocalAILEAPError.invalidAudioOutput("The response contains no audio.")
+      throw AcoLEAPError.invalidAudioOutput("The response contains no audio.")
     }
     return try audio.makePCMBuffer()
   }
 
   public func makeWAVData() throws -> Data {
     guard let audio else {
-      throw AppleLocalAILEAPError.invalidAudioOutput("The response contains no audio.")
+      throw AcoLEAPError.invalidAudioOutput("The response contains no audio.")
     }
     return try audio.makeWAVData()
   }
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPAudioEvent: Sendable {
+public enum AcoLEAPAudioEvent: Sendable {
   case textDelta(String)
-  case audio(AppleLocalAILEAPAudioSamples)
-  case completed(AppleLocalAILEAPAudioResponse)
+  case audio(AcoLEAPAudioSamples)
+  case completed(AcoLEAPAudioResponse)
 }
 
 /// A loaded, actor-backed audio model. The native runner remains private to the
 /// actor while AVFAudio-compatible values cross the public boundary.
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPAudioModel: Sendable {
-  public let model: AppleLocalAILEAPAudioModelID
-  private let runtime: AppleLocalAILEAPAudioRuntime
+public struct AcoLEAPAudioModel: Sendable {
+  public let model: AcoLEAPAudioModelID
+  private let runtime: AcoLEAPAudioRuntime
 
-  fileprivate init(model: AppleLocalAILEAPAudioModelID, runtime: AppleLocalAILEAPAudioRuntime) {
+  fileprivate init(model: AcoLEAPAudioModelID, runtime: AcoLEAPAudioRuntime) {
     self.model = model
     self.runtime = runtime
   }
 
   public func generate(
-    _ request: AppleLocalAILEAPAudioRequest
-  ) async throws -> AppleLocalAILEAPAudioResponse {
+    _ request: AcoLEAPAudioRequest
+  ) async throws -> AcoLEAPAudioResponse {
     try await runtime.generate(request, model: model)
   }
 
   public func stream(
-    _ request: AppleLocalAILEAPAudioRequest
-  ) -> AsyncThrowingStream<AppleLocalAILEAPAudioEvent, any Error> {
+    _ request: AcoLEAPAudioRequest
+  ) -> AsyncThrowingStream<AcoLEAPAudioEvent, any Error> {
     runtime.stream(request, model: model)
   }
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public actor AppleLocalAILEAPAudioRuntime {
+public actor AcoLEAPAudioRuntime {
   private static let maximumOutputSeconds = 120
   private static let maximumTextBytes = 16 * 1_024
   private static let maximumGenerationTokens: Int32 = 512
 
   private let rootURL: URL
   private let minimumFreeBytes: UInt64
-  private var residentModel: AppleLocalAILEAPAudioModelID?
+  private var residentModel: AcoLEAPAudioModelID?
   private var runner: (any ModelRunner)?
   private var activity: LEAPRuntimeActivity = .idle
 
@@ -264,26 +264,26 @@ public actor AppleLocalAILEAPAudioRuntime {
 
   @discardableResult
   public func prepareAudioModel(
-    _ model: AppleLocalAILEAPAudioModelID = .recommended,
-    progress: (@Sendable (AppleLocalAILEAPDownloadProgress) -> Void)? = nil
-  ) async throws -> AppleLocalAILEAPPreparedAudioModel {
+    _ model: AcoLEAPAudioModelID = .recommended,
+    progress: (@Sendable (AcoLEAPDownloadProgress) -> Void)? = nil
+  ) async throws -> AcoLEAPPreparedAudioModel {
     _ = try await LEAPArtifactStore.prepare(
       files: model.artifactFiles,
       rootURL: rootURL,
       minimumFreeBytes: minimumFreeBytes,
       progress: progress)
-    return AppleLocalAILEAPPreparedAudioModel(model: model, directoryURL: rootURL)
+    return AcoLEAPPreparedAudioModel(model: model, directoryURL: rootURL)
   }
 
   public func makeAudioModel(
-    from prepared: AppleLocalAILEAPPreparedAudioModel
-  ) async throws -> AppleLocalAILEAPAudioModel {
+    from prepared: AcoLEAPPreparedAudioModel
+  ) async throws -> AcoLEAPAudioModel {
     try Task.checkCancellation()
-    guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+    guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
     // Use canonical paths for the application-support directory. URL value
     // equality is stricter than path identity on a device.
     guard prepared.directoryURL.standardizedFileURL.path == rootURL.path else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     for artifact in prepared.model.artifactFiles {
       try LEAPArtifactStore.validate(
@@ -292,7 +292,7 @@ public actor AppleLocalAILEAPAudioRuntime {
     }
 
     if residentModel != prepared.model || runner == nil {
-      guard runner == nil else { throw AppleLocalAILEAPError.modelBusy }
+      guard runner == nil else { throw AcoLEAPError.modelBusy }
       let files = prepared.model.artifactFiles
       activity = .loading
       defer { activity = .idle }
@@ -308,15 +308,15 @@ public actor AppleLocalAILEAPAudioRuntime {
       } catch {
         runner = nil
         residentModel = nil
-        throw AppleLocalAILEAPError.nativeFailure(String(describing: error))
+        throw AcoLEAPError.nativeFailure(String(describing: error))
       }
     }
     try Task.checkCancellation()
-    return AppleLocalAILEAPAudioModel(model: prepared.model, runtime: self)
+    return AcoLEAPAudioModel(model: prepared.model, runtime: self)
   }
 
   public func unload() async throws {
-    guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+    guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
     guard let runner else {
       residentModel = nil
       return
@@ -328,21 +328,21 @@ public actor AppleLocalAILEAPAudioRuntime {
       self.runner = nil
       residentModel = nil
     } catch {
-      throw AppleLocalAILEAPError.nativeFailure(String(describing: error))
+      throw AcoLEAPError.nativeFailure(String(describing: error))
     }
   }
 
   fileprivate func generate(
-    _ request: AppleLocalAILEAPAudioRequest,
-    model: AppleLocalAILEAPAudioModelID
-  ) async throws -> AppleLocalAILEAPAudioResponse {
+    _ request: AcoLEAPAudioRequest,
+    model: AcoLEAPAudioModelID
+  ) async throws -> AcoLEAPAudioResponse {
     try await run(request, model: model) { _ in }
   }
 
   fileprivate nonisolated func stream(
-    _ request: AppleLocalAILEAPAudioRequest,
-    model: AppleLocalAILEAPAudioModelID
-  ) -> AsyncThrowingStream<AppleLocalAILEAPAudioEvent, any Error> {
+    _ request: AcoLEAPAudioRequest,
+    model: AcoLEAPAudioModelID
+  ) -> AsyncThrowingStream<AcoLEAPAudioEvent, any Error> {
     AsyncThrowingStream { continuation in
       let task = Task {
         do {
@@ -365,15 +365,15 @@ public actor AppleLocalAILEAPAudioRuntime {
   }
 
   private func run(
-    _ request: AppleLocalAILEAPAudioRequest,
-    model: AppleLocalAILEAPAudioModelID,
+    _ request: AcoLEAPAudioRequest,
+    model: AcoLEAPAudioModelID,
     emit: @escaping @Sendable (LEAPAudioRuntimeEvent) async -> Void
-  ) async throws -> AppleLocalAILEAPAudioResponse {
+  ) async throws -> AcoLEAPAudioResponse {
     guard residentModel == model, let runner else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     try Task.checkCancellation()
-    guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+    guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
     try validate(request)
     activity = .generating
     defer { activity = .idle }
@@ -422,78 +422,78 @@ public actor AppleLocalAILEAPAudioRuntime {
     {
       try Task.checkCancellation()
       if let chunk = response as? MessageResponseChunk {
-        guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+        guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
         let bytes = chunk.text.utf8.count
         let (newBytes, overflow) = textBytes.addingReportingOverflow(bytes)
         guard !overflow, newBytes <= Self.maximumTextBytes else {
-          throw AppleLocalAILEAPError.outputLimitExceeded
+          throw AcoLEAPError.outputLimitExceeded
         }
         textBytes = newBytes
         text.append(chunk.text)
         if !chunk.text.isEmpty { await emit(.textDelta(chunk.text)) }
       } else if let sample = response as? MessageResponseAudioSample {
-        guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+        guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
         let rate = Int(sample.sampleRate)
         let values = sample.samples.toFloatArray()
         guard rate == 24_000, !values.isEmpty, values.allSatisfy(\.isFinite) else {
-          throw AppleLocalAILEAPError.invalidAudioOutput(
+          throw AcoLEAPError.invalidAudioOutput(
             "LEAP audio output must be finite mono PCM at 24 kHz.")
         }
         let limit = Self.maximumOutputSeconds * rate
         let (newCount, overflow) = audioSamples.count.addingReportingOverflow(values.count)
         guard !overflow, newCount <= limit else {
-          throw AppleLocalAILEAPError.outputLimitExceeded
+          throw AcoLEAPError.outputLimitExceeded
         }
         audioSamples.append(contentsOf: values)
         audioRate = rate
-        await emit(.audio(try AppleLocalAILEAPAudioSamples(
+        await emit(.audio(try AcoLEAPAudioSamples(
           samples: values,
           sampleRate: rate)))
       } else if response is MessageResponseReasoningChunk {
         continue
       } else if response is MessageResponseFunctionCalls {
-        throw AppleLocalAILEAPError.nativeFailure("The audio model emitted a function call.")
+        throw AcoLEAPError.nativeFailure("The audio model emitted a function call.")
       } else if response is MessageResponseError {
-        throw AppleLocalAILEAPError.nativeFailure("LEAP returned an audio generation error.")
+        throw AcoLEAPError.nativeFailure("LEAP returned an audio generation error.")
       } else if let complete = response as? MessageResponseComplete {
-        guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+        guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
         switch complete.finishReason {
         case .stop:
           terminalSeen = true
         case .exceedContext, .constraint:
-          throw AppleLocalAILEAPError.outputLimitExceeded
+          throw AcoLEAPError.outputLimitExceeded
         case .interrupted:
           throw CancellationError()
         case .error:
-          throw AppleLocalAILEAPError.nativeFailure("LEAP ended with an audio error.")
+          throw AcoLEAPError.nativeFailure("LEAP ended with an audio error.")
         }
       } else {
-        throw AppleLocalAILEAPError.invalidRuntimeOutput
+        throw AcoLEAPError.invalidRuntimeOutput
       }
     }
 
-    guard terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+    guard terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
     switch request {
     case .transcribe:
       guard !text.isEmpty, audioSamples.isEmpty else {
-        throw AppleLocalAILEAPError.invalidRuntimeOutput
+        throw AcoLEAPError.invalidRuntimeOutput
       }
     case .synthesize:
       guard !audioSamples.isEmpty else {
-        throw AppleLocalAILEAPError.invalidRuntimeOutput
+        throw AcoLEAPError.invalidRuntimeOutput
       }
     case .speechToSpeech:
       guard !text.isEmpty, !audioSamples.isEmpty else {
-        throw AppleLocalAILEAPError.invalidRuntimeOutput
+        throw AcoLEAPError.invalidRuntimeOutput
       }
     }
-    return try AppleLocalAILEAPAudioResponse(
+    return try AcoLEAPAudioResponse(
       text: text,
       samples: audioSamples,
       sampleRate: audioRate)
   }
 
-  private func validate(_ request: AppleLocalAILEAPAudioRequest) throws {
+  private func validate(_ request: AcoLEAPAudioRequest) throws {
     switch request {
     case .transcribe, .speechToSpeech:
       break
@@ -503,7 +503,7 @@ public actor AppleLocalAILEAPAudioRuntime {
         text.utf8.count <= Self.maximumTextBytes,
         text.unicodeScalars.allSatisfy(\.isASCII)
       else {
-        throw AppleLocalAILEAPError.invalidAudioInput(
+        throw AcoLEAPError.invalidAudioInput(
           "LEAP English TTS requires non-empty ASCII text up to 16 KiB.")
       }
     }
@@ -512,5 +512,5 @@ public actor AppleLocalAILEAPAudioRuntime {
 
 private enum LEAPAudioRuntimeEvent: Sendable {
   case textDelta(String)
-  case audio(AppleLocalAILEAPAudioSamples)
+  case audio(AcoLEAPAudioSamples)
 }

@@ -11,7 +11,7 @@ import Tokenizers
 
 /// iOS 27 local model factories. Foundation Models remains the session API;
 /// Core AI, MLX and LiteRT remain the inference/tokenization authorities.
-public enum AppleLocalAILocalModels {
+public enum AcoLocalModels {
   public static func coreAI(directory: URL) async throws -> CoreAILanguageModel {
     try Task.checkCancellation()
     try LocalModelAssetAdmission.validate(directory, as: .coreAI)

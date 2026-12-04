@@ -10,7 +10,7 @@ func typedContentRoundTripsAndProducesTextProjection() throws {
 
     #expect(message.content == "describe")
     #expect(message.contentParts == [.text("describe"), .image(image)])
-    #expect(try JSONDecoder.nativeAgent().decode(AgentMessage.self, from: JSONEncoder.nativeAgent().encode(message)) == message)
+    #expect(try JSONDecoder.runo().decode(AgentMessage.self, from: JSONEncoder.runo().encode(message)) == message)
 }
 
 @Test
@@ -63,17 +63,17 @@ func assistantTerminalFactsSurviveEventsAndCodableRoundTrip() throws {
     #expect(metadataChanged.content == "revised")
     #expect(metadataChanged.metadata == ["phase": .string("revised")])
 
-    let roundTripped = try JSONDecoder.nativeAgent().decode(
+    let roundTripped = try JSONDecoder.runo().decode(
         AgentMessage.self,
-        from: JSONEncoder.nativeAgent().encode(metadataChanged)
+        from: JSONEncoder.runo().encode(metadataChanged)
     )
     #expect(roundTripped == metadataChanged)
 }
 
 @Test
 func currentMessageAndTurnPayloadsRejectMissingOrContradictoryContentParts() throws {
-    let encoder = JSONEncoder.nativeAgent()
-    let decoder = JSONDecoder.nativeAgent()
+    let encoder = JSONEncoder.runo()
+    let decoder = JSONDecoder.runo()
     let message = AgentMessage(role: .user, contentParts: [.text("canonical")])
     let turn = ModelTurn(contentParts: [.text("canonical")])
 

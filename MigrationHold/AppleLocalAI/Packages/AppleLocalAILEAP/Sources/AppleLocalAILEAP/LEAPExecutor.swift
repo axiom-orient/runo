@@ -3,7 +3,7 @@ import FoundationModels
 import os
 
 private let leapExecutorLogger = Logger(
-  subsystem: "AppleLocalAI",
+  subsystem: "Aco",
   category: "LEAPExecutor")
 
 /// Bridges one actor-owned LEAP generation into Apple's executor channel.
@@ -13,9 +13,9 @@ public struct LEAPExecutor: LanguageModelExecutor {
   public typealias Model = LEAPLanguageModel
 
   final class Handle: @unchecked Sendable, Hashable {
-    let runtime: AppleLocalAILEAPRuntime
+    let runtime: AcoLEAPRuntime
 
-    init(runtime: AppleLocalAILEAPRuntime) {
+    init(runtime: AcoLEAPRuntime) {
       self.runtime = runtime
     }
 
@@ -30,9 +30,9 @@ public struct LEAPExecutor: LanguageModelExecutor {
 
   public struct Configuration: Hashable, Sendable {
     fileprivate let handle: Handle
-    fileprivate let model: AppleLocalAILEAPTextModel
+    fileprivate let model: AcoLEAPTextModel
 
-    init(runtime: AppleLocalAILEAPRuntime, model: AppleLocalAILEAPTextModel) {
+    init(runtime: AcoLEAPRuntime, model: AcoLEAPTextModel) {
       self.handle = Handle(runtime: runtime)
       self.model = model
     }
@@ -107,14 +107,14 @@ public struct LEAPExecutor: LanguageModelExecutor {
     try Task.checkCancellation()
     let result = await collector.result()
     guard result.terminalSeen, !result.text.isEmpty else {
-      throw AppleLocalAILEAPError.invalidRuntimeOutput
+      throw AcoLEAPError.invalidRuntimeOutput
     }
     if plan.schemaJSON != nil {
       guard let data = result.text.data(using: .utf8),
         let object = try? JSONSerialization.jsonObject(with: data, options: []),
         object is [String: Any]
       else {
-        throw AppleLocalAILEAPError.invalidRuntimeOutput
+        throw AcoLEAPError.invalidRuntimeOutput
       }
       await channel.send(.response(action: .appendText(
         result.text,

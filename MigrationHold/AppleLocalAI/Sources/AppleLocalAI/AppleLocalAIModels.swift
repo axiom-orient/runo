@@ -1,11 +1,11 @@
 import Foundation
 import FoundationModels
 
-public enum AppleLocalAIModels {
+public enum AcoModels {
   public static func capabilities(
     for model: any LanguageModel
-  ) -> AppleLocalAIModelCapabilities {
-    AppleLocalAIModelCapabilities(model.capabilities)
+  ) -> AcoModelCapabilities {
+    AcoModelCapabilities(model.capabilities)
   }
 
   public static func system(
@@ -20,10 +20,10 @@ public enum AppleLocalAIModels {
   }
 }
 
-public struct AppleLocalAISystemReadiness: Sendable {
+public struct AcoSystemReadiness: Sendable {
   public let availability: SystemLanguageModel.Availability
   public let isAvailable: Bool
-  public let capabilities: AppleLocalAIModelCapabilities
+  public let capabilities: AcoModelCapabilities
   public let contextSize: Int
   public let supportedLanguages: Set<Locale.Language>
   public let variant: SystemLanguageModel.Variant
@@ -35,7 +35,7 @@ public struct AppleLocalAISystemReadiness: Sendable {
   ) {
     availability = model.availability
     isAvailable = model.isAvailable
-    capabilities = AppleLocalAIModelCapabilities(model.capabilities)
+    capabilities = AcoModelCapabilities(model.capabilities)
     contextSize = model.contextSize
     supportedLanguages = model.supportedLanguages
     variant = model.variant
@@ -43,10 +43,10 @@ public struct AppleLocalAISystemReadiness: Sendable {
   }
 }
 
-public struct AppleLocalAIPCCReadiness: Sendable {
+public struct AcoPCCReadiness: Sendable {
   public let availability: PrivateCloudComputeLanguageModel.Availability
   public let isAvailable: Bool
-  public let capabilities: AppleLocalAIModelCapabilities
+  public let capabilities: AcoModelCapabilities
   public let quotaUsage: PrivateCloudComputeLanguageModel.QuotaUsage
   public let contextSize: Int
   public let supportedLanguages: Set<Locale.Language>
@@ -58,7 +58,7 @@ public struct AppleLocalAIPCCReadiness: Sendable {
   ) async throws {
     availability = model.availability
     isAvailable = model.isAvailable
-    capabilities = AppleLocalAIModelCapabilities(model.capabilities)
+    capabilities = AcoModelCapabilities(model.capabilities)
     quotaUsage = model.quotaUsage
     contextSize = try await model.contextSize
     supportedLanguages = try await model.supportedLanguages

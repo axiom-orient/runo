@@ -45,21 +45,21 @@ public actor ModelArtifactStore {
       try FileManager.default.createDirectory(
         at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
-    let rootDescriptor = try nativeAgentOpenDirectory(path: root.path)
+    let rootDescriptor = try runoOpenDirectory(path: root.path)
     var openedStaging: Int32 = -1
     var openedArtifacts: Int32 = -1
     var openedLocks: Int32 = -1
     do {
-      openedStaging = try nativeAgentOpenDirectory(
+      openedStaging = try runoOpenDirectory(
         parent: rootDescriptor, name: "staging", create: true)
-      openedArtifacts = try nativeAgentOpenDirectory(
+      openedArtifacts = try runoOpenDirectory(
         parent: rootDescriptor, name: "artifacts", create: true)
-      openedLocks = try nativeAgentOpenDirectory(parent: rootDescriptor, name: "locks", create: true)
-      nativeAgentClose(rootDescriptor)
+      openedLocks = try runoOpenDirectory(parent: rootDescriptor, name: "locks", create: true)
+      runoClose(rootDescriptor)
     } catch {
-      if openedArtifacts >= 0 { nativeAgentClose(openedArtifacts) }
-      if openedStaging >= 0 { nativeAgentClose(openedStaging) }
-      nativeAgentClose(rootDescriptor)
+      if openedArtifacts >= 0 { runoClose(openedArtifacts) }
+      if openedStaging >= 0 { runoClose(openedStaging) }
+      runoClose(rootDescriptor)
       throw error
     }
     stagingDescriptor = openedStaging
@@ -68,9 +68,9 @@ public actor ModelArtifactStore {
   }
 
   deinit {
-    nativeAgentClose(stagingDescriptor)
-    nativeAgentClose(artifactsDescriptor)
-    nativeAgentClose(locksDescriptor)
+    runoClose(stagingDescriptor)
+    runoClose(artifactsDescriptor)
+    runoClose(locksDescriptor)
   }
 
   public func beginStaging(for manifest: ArtifactManifest) throws -> ArtifactStaging {
@@ -80,15 +80,15 @@ public actor ModelArtifactStore {
       throw ArtifactStoreError.limitExceeded
     }
     let identifier = UUID().uuidString.lowercased()
-    let descriptor = try nativeAgentOpenDirectory(parent: stagingDescriptor, name: identifier, create: true)
+    let descriptor = try runoOpenDirectory(parent: stagingDescriptor, name: identifier, create: true)
     do {
       let lock = try ArtifactFileLock(
-        directory: descriptor, name: ".native-agent-stage.lock", exclusive: true, nonblocking: true)
+        directory: descriptor, name: ".runo-stage.lock", exclusive: true, nonblocking: true)
       return ArtifactStaging(
         directoryURL: root.appending(path: "staging/\(identifier)", directoryHint: .isDirectory),
         manifest: manifest, identifier: identifier, lock: lock, directoryDescriptor: descriptor)
     } catch {
-      nativeAgentClose(descriptor)
+      runoClose(descriptor)
       throw error
     }
   }
@@ -104,7 +104,7 @@ public actor ModelArtifactStore {
     defer { coordination.close() }
     try Task.checkCancellation()
     let stage = try staging.consume()
-    defer { nativeAgentClose(stage) }
+    defer { runoClose(stage) }
     let quarantine = "verify-\(UUID().uuidString.lowercased())"
     try Task.checkCancellation()
     guard
@@ -114,19 +114,19 @@ public actor ModelArtifactStore {
         }
       }) == 0
     else { throw ArtifactStoreError.storageFailure }
-    _ = ".native-agent-stage.lock".withCString { unlinkat(stage, $0, 0) }
-    let artifactParent = try nativeAgentOpenDirectory(
+    _ = ".runo-stage.lock".withCString { unlinkat(stage, $0, 0) }
+    let artifactParent = try runoOpenDirectory(
       parent: artifactsDescriptor, name: staging.manifest.artifactID, create: true)
-    defer { nativeAgentClose(artifactParent) }
+    defer { runoClose(artifactParent) }
     var artifactLock: ArtifactFileLock? = try await acquireLock(
       name: lockName(for: staging.manifest), exclusive: true)
     defer { artifactLock?.close() }
     try Task.checkCancellation()
     let digest = staging.manifest.manifestDigest.rawValue
-    if let existing = try nativeAgentOpenOptionalDirectory(parent: artifactParent, name: digest) {
+    if let existing = try runoOpenOptionalDirectory(parent: artifactParent, name: digest) {
       do {
         try verify(directory: existing, manifest: staging.manifest)
-        try nativeAgentRemoveTree(parent: stagingDescriptor, name: quarantine)
+        try runoRemoveTree(parent: stagingDescriptor, name: quarantine)
         try artifactLock!.downgradeToShared()
         let lock = artifactLock!
         artifactLock = nil
@@ -134,19 +134,19 @@ public actor ModelArtifactStore {
           directoryURL: artifactURL(for: staging.manifest), manifest: staging.manifest,
           lock: lock, descriptor: existing)
       } catch is CancellationError {
-        nativeAgentClose(existing)
+        runoClose(existing)
         throw CancellationError()
       } catch let error as ArtifactStoreError {
-        nativeAgentClose(existing)
+        runoClose(existing)
         switch error {
         case .invalidManifest, .invalidPath, .unsupportedEntry, .limitExceeded,
           .sizeMismatch, .digestMismatch, .missingFile:
-          try nativeAgentRemoveTree(parent: artifactParent, name: digest)
+          try runoRemoveTree(parent: artifactParent, name: digest)
         case .busy, .consumedStaging, .storageFailure:
           throw error
         }
       } catch {
-        nativeAgentClose(existing)
+        runoClose(existing)
         throw error
       }
     }
@@ -159,7 +159,7 @@ public actor ModelArtifactStore {
         }
       }) == 0
     else { throw ArtifactStoreError.storageFailure }
-    let published = try nativeAgentOpenDirectory(parent: artifactParent, name: digest)
+    let published = try runoOpenDirectory(parent: artifactParent, name: digest)
     do {
       try artifactLock!.downgradeToShared()
       let lock = artifactLock!
@@ -168,8 +168,8 @@ public actor ModelArtifactStore {
         directoryURL: artifactURL(for: staging.manifest), manifest: staging.manifest,
         lock: lock, descriptor: published)
     } catch {
-      nativeAgentClose(published)
-      do { try nativeAgentRemoveTree(parent: artifactParent, name: digest) } catch {
+      runoClose(published)
+      do { try runoRemoveTree(parent: artifactParent, name: digest) } catch {
         throw ArtifactStoreError.storageFailure
       }
       throw error
@@ -181,16 +181,16 @@ public actor ModelArtifactStore {
     let lock = try await acquireLock(name: lockName(for: manifest), exclusive: false)
     do {
       guard
-        let parent = try nativeAgentOpenOptionalDirectory(
+        let parent = try runoOpenOptionalDirectory(
           parent: artifactsDescriptor, name: manifest.artifactID)
       else { throw ArtifactStoreError.missingFile }
-      defer { nativeAgentClose(parent) }
+      defer { runoClose(parent) }
       guard
-        let snapshot = try nativeAgentOpenOptionalDirectory(
+        let snapshot = try runoOpenOptionalDirectory(
           parent: parent, name: manifest.manifestDigest.rawValue)
       else { throw ArtifactStoreError.missingFile }
       do { try verify(directory: snapshot, manifest: manifest) } catch {
-        nativeAgentClose(snapshot)
+        runoClose(snapshot)
         throw error
       }
       return ArtifactLease(
@@ -207,10 +207,10 @@ public actor ModelArtifactStore {
     let lock = try ArtifactFileLock(
       directory: locksDescriptor, name: lockName(for: manifest), exclusive: true, nonblocking: true)
     defer { lock.close() }
-    let parent = try nativeAgentOpenDirectory(parent: artifactsDescriptor, name: manifest.artifactID)
-    defer { nativeAgentClose(parent) }
+    let parent = try runoOpenDirectory(parent: artifactsDescriptor, name: manifest.artifactID)
+    defer { runoClose(parent) }
     do {
-      try nativeAgentRemoveTree(parent: parent, name: manifest.manifestDigest.rawValue)
+      try runoRemoveTree(parent: parent, name: manifest.manifestDigest.rawValue)
     } catch ArtifactStoreError.unsupportedEntry { throw ArtifactStoreError.missingFile }
   }
 
@@ -228,19 +228,19 @@ public actor ModelArtifactStore {
         info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
       else { throw ArtifactStoreError.unsupportedEntry }
       guard info.st_mtimespec.tv_sec < threshold else { continue }
-      let directory = try nativeAgentOpenDirectory(parent: stagingDescriptor, name: name)
+      let directory = try runoOpenDirectory(parent: stagingDescriptor, name: name)
       do {
         let lock = try ArtifactFileLock(
-          directory: directory, name: ".native-agent-stage.lock", exclusive: true, nonblocking: true)
+          directory: directory, name: ".runo-stage.lock", exclusive: true, nonblocking: true)
         lock.close()
-        nativeAgentClose(directory)
-        try nativeAgentRemoveTree(parent: stagingDescriptor, name: name)
+        runoClose(directory)
+        try runoRemoveTree(parent: stagingDescriptor, name: name)
         removed += 1
       } catch ArtifactStoreError.busy {
-        nativeAgentClose(directory)
+        runoClose(directory)
         continue
       } catch {
-        nativeAgentClose(directory)
+        runoClose(directory)
         throw error
       }
     }
@@ -289,7 +289,7 @@ public actor ModelArtifactStore {
       }
     }
     var visitedEntries = 0
-    let actual = try nativeAgentScanTree(
+    let actual = try runoScanTree(
       directory: directory, expected: expected,
       expectedDirectoryPrefixes: expectedDirectoryPrefixes, visitedEntries: &visitedEntries,
       checkingCancellation: checkingCancellation)
@@ -304,9 +304,9 @@ public actor ModelArtifactStore {
   }
 
   private func listDirectories(_ descriptor: Int32) throws -> [String] {
-    let iteratorDescriptor = try nativeAgentOpenDirectory(parent: descriptor, name: ".")
+    let iteratorDescriptor = try runoOpenDirectory(parent: descriptor, name: ".")
     guard let stream = fdopendir(iteratorDescriptor) else {
-      nativeAgentClose(iteratorDescriptor)
+      runoClose(iteratorDescriptor)
       throw ArtifactStoreError.storageFailure
     }
     defer { closedir(stream) }

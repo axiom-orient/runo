@@ -50,8 +50,8 @@ production owner는 원래 package에 남는다. qualification 보고서는 사�
 | 대상 | 분류 | 이유 |
 |---|---|---|
 | native SDK·MLX repos·LeapSDK binary·LiteRT binary·swiftMcp·swift-markdown | 외부 경계 | pin/소비 API만 우리 통합 범위; 구현 소유권 없음 |
-| MigrationHold/AppleLocalAI | 보존·활성 범위 제외 | structured/macros/audio/profile consumer parity 미확정; Unused≠Dead |
-| MigrationHold/NativeAgentRelease | 보존된 과거 실행 도구 | 현재 분리 graph를 배포하는 도구가 아님 |
+| MigrationHold/Aco | 보존·활성 범위 제외 | structured/macros/audio/profile consumer parity 미확정; Unused≠Dead |
+| MigrationHold/RunoRelease | 보존된 과거 실행 도구 | 현재 분리 graph를 배포하는 도구가 아님 |
 | runtime Markdown/skills/prompts/catalog assets | 제품 실행 입력 | 삭제/일반 문서 통합 대상 아님 |
 | docs/design-input | 고정 의도 입력 | 규범/Current의 중복 writer가 아니라 원문 증거; 완료 주장은 승계하지 않음 |
 | .build/.git/.swiftpm/cache | 배포 제외 | 재생성 가능·개인/환경 상태 |

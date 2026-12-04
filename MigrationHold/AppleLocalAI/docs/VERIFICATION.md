@@ -1,20 +1,20 @@
-# AppleLocalAI — Verification
+# Aco — Verification
 
 ## Required gates
 
 ### Portable rules
 
-Workspace root에서 `python3 tools/verify-portable.py`를 실행하면 AppleLocalAICore, operation controller, 선택형 adapter의 FoundationModels 비의존 부분을 검증한다. 이것은 Apple SDK compile/link 증거가 아니다.
+Workspace root에서 `python3 tools/verify-portable.py`를 실행하면 AcoCore, operation controller, 선택형 adapter의 FoundationModels 비의존 부분을 검증한다. 이것은 Apple SDK compile/link 증거가 아니다.
 
 ### Apple SDK
 
 지원 macOS/Xcode 환경에서 실행한다.
 
 ```sh
-swift test --package-path AppleLocalAI -Xswiftc -warnings-as-errors
-swift test --package-path AppleLocalAI/Packages/AppleLocalAILocalModels -Xswiftc -warnings-as-errors
-swift test --package-path AppleLocalAI/Packages/AppleLocalAILEAP -Xswiftc -warnings-as-errors
-swift test --package-path AppleLocalAI/Packages/NativeAgentProviderAppleLocalAI -Xswiftc -warnings-as-errors
+swift test --package-path Aco -Xswiftc -warnings-as-errors
+swift test --package-path Aco/Packages/AcoLocalModels -Xswiftc -warnings-as-errors
+swift test --package-path Aco/Packages/AcoLEAP -Xswiftc -warnings-as-errors
+swift test --package-path Aco/Packages/RunoProviderAco -Xswiftc -warnings-as-errors
 ```
 
 ### Device/native

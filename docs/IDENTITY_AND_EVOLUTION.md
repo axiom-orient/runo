@@ -6,7 +6,7 @@ NativeAI는 Swift 앱이 공통 모델 계약과 명시적 실행 수명 위에�
 
 caller는 앱 개발자와 외부 Swift package다. 핵심 가치는 모델 실행, 대화 기록, Agent 승인·효과 원장, 지식 정본, vendor I/O의 소유권을 구분하면서 함께 사용할 수 있게 하는 것이다. Host는 provider/계정/저장 위치/권한/수명/선택 기능을 명시한다.
 
-NativeAgent는 durable execution, ASK는 source/evidence/approved knowledge, ASKTutor는 학습 domain이다. 모델 대화만 필요한 앱은 Agent/ASK 없이 ModelRuntime 또는 NativeLanguageModels를 사용한다. 모든 앱의 UI·계정·라우팅·작업 스케줄을 대신 결정하는 것은 비목표다.
+Runo는 durable execution, ASK는 source/evidence/approved knowledge, ASKTutor는 학습 domain이다. 모델 대화만 필요한 앱은 Agent/ASK 없이 ModelRuntime 또는 NativeLanguageModels를 사용한다. 모든 앱의 UI·계정·라우팅·작업 스케줄을 대신 결정하는 것은 비목표다.
 
 ## 변하면 안 되는 것
 

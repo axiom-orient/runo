@@ -1,7 +1,7 @@
 import Foundation
 
 public extension JSONEncoder {
-    static func nativeAgent(sortedKeys: Bool = true) -> JSONEncoder {
+    static func runo(sortedKeys: Bool = true) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         if sortedKeys {
@@ -12,7 +12,7 @@ public extension JSONEncoder {
 }
 
 public extension JSONDecoder {
-    static func nativeAgent() -> JSONDecoder {
+    static func runo() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
         return decoder

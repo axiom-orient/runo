@@ -1,6 +1,6 @@
 import Foundation
 
-private func nativeAgentAwaitSharedTask<Value: Sendable>(
+private func runoAwaitSharedTask<Value: Sendable>(
   _ task: Task<Value, any Error>
 ) async throws -> Value {
   try Task.checkCancellation()
@@ -34,7 +34,7 @@ final class ChatGPTSharedOperation<Value: Sendable>: @unchecked Sendable {
   func value() async throws -> Value {
     waiterLock.withLock { waiterCount += 1 }
     do {
-      let value = try await nativeAgentAwaitSharedTask(task)
+      let value = try await runoAwaitSharedTask(task)
       release(cancelUnderlying: false)
       return value
     } catch {

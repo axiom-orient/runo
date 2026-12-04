@@ -3,17 +3,17 @@ import PackageDescription
 
 // Session policy and FoundationModels only. Vendor packages are explicit host choices.
 let package = Package(
-  name: "AppleLocalAI",
+  name: "Aco",
   platforms: [.macOS("27.0"), .iOS("27.0")],
   products: [
-    .library(name: "AppleLocalAICore", targets: ["AppleLocalAICore"]),
-    .library(name: "AppleLocalAI", targets: ["AppleLocalAI"]),
+    .library(name: "AcoCore", targets: ["AcoCore"]),
+    .library(name: "Aco", targets: ["Aco"]),
   ],
   targets: [
-    .target(name: "AppleLocalAICore"),
-    .target(name: "AppleLocalAI", dependencies: ["AppleLocalAICore"]),
-    .testTarget(name: "AppleLocalAICoreTests", dependencies: ["AppleLocalAICore"]),
-    .testTarget(name: "AppleLocalAITests", dependencies: ["AppleLocalAI"]),
+    .target(name: "AcoCore"),
+    .target(name: "Aco", dependencies: ["AcoCore"]),
+    .testTarget(name: "AcoCoreTests", dependencies: ["AcoCore"]),
+    .testTarget(name: "AcoTests", dependencies: ["Aco"]),
   ],
   swiftLanguageModes: [.v6]
 )

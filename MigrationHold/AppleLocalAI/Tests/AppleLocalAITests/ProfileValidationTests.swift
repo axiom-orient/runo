@@ -1,37 +1,37 @@
 import FoundationModels
 import Testing
-@testable import AppleLocalAI
+@testable import Aco
 
 @Test func rejectsRequiredToolsWhenToolListIsEmpty() {
-  #expect(throws: AppleLocalAIError.requiredToolCallingWithoutTools) {
-    _ = try AppleLocalAIProfile(toolCallingMode: .required)
+  #expect(throws: AcoError.requiredToolCallingWithoutTools) {
+    _ = try AcoProfile(toolCallingMode: .required)
   }
 }
 
 @Test func rejectsNonPositiveHistoryLimit() {
-  #expect(throws: AppleLocalAIError.invalidHistoryLimit) {
-    _ = try AppleLocalAIProfile(historyPolicy: .recentEntries(0))
+  #expect(throws: AcoError.invalidHistoryLimit) {
+    _ = try AcoProfile(historyPolicy: .recentEntries(0))
   }
 }
 
 @Test func rejectsNonPositiveMaximumResponseTokens() {
   for value in [0, -1] {
-    #expect(throws: AppleLocalAIError.invalidMaximumResponseTokens) {
-      _ = try AppleLocalAIProfile(maximumResponseTokens: value)
+    #expect(throws: AcoError.invalidMaximumResponseTokens) {
+      _ = try AcoProfile(maximumResponseTokens: value)
     }
   }
 }
 
 @Test func rejectsInvalidTemperature() {
   for value in [-0.01, 1.01, .nan, .infinity] {
-    #expect(throws: AppleLocalAIError.invalidTemperature) {
-      _ = try AppleLocalAIProfile(temperature: value)
+    #expect(throws: AcoError.invalidTemperature) {
+      _ = try AcoProfile(temperature: value)
     }
   }
 }
 
 @Test func mapsNativeModelCapabilitiesWithoutInventingCapabilities() {
-  let capabilities = AppleLocalAIModelCapabilities(
+  let capabilities = AcoModelCapabilities(
     LanguageModelCapabilities([.vision, .toolCalling])
   )
 

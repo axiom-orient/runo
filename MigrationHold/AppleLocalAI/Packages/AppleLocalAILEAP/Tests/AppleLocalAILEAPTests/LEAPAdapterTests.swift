@@ -1,7 +1,7 @@
 import Foundation
 import FoundationModels
 import Testing
-@testable import AppleLocalAILEAP
+@testable import AcoLEAP
 
 @Generable
 private struct StructuredAnswer {
@@ -9,16 +9,16 @@ private struct StructuredAnswer {
 }
 
 @Test func pinsTheSmallestTextArtifactWithoutLegacyProviderContracts() {
-  let model = AppleLocalAILEAPTextModel.default
+  let model = AcoLEAPTextModel.default
   #expect(model == .lfm2_5_230M_q4_0)
   #expect(model.byteCount == 149_080_928)
   #expect(model.sha256.count == 64)
   #expect(model.remoteURL.absoluteString.contains(model.revision))
-  #expect(AppleLocalAILEAP.leapSDKVersion == "0.10.13-SNAPSHOT")
+  #expect(AcoLEAP.leapSDKVersion == "0.10.13-SNAPSHOT")
 }
 
 @Test func pinsTheVersionMatchedAudioBundle() {
-  let model = AppleLocalAILEAPAudioModelID.recommended
+  let model = AcoLEAPAudioModelID.recommended
   #expect(model.artifactFiles.count == 3)
   #expect(model.requiredBytes == 1_063_770_528)
   #expect(model.artifactFiles.allSatisfy { $0.remoteURL.absoluteString.contains(model.revision) })
@@ -47,7 +47,7 @@ private struct StructuredAnswer {
     .prompt(.init(segments: [.text(.init(content: "Current question."))]))
   ])
 
-  #expect(throws: AppleLocalAILEAPError.self) {
+  #expect(throws: AcoLEAPError.self) {
     _ = try LEAPTranscriptPlan.make(
       from: request(
         transcript: transcript,
@@ -78,11 +78,11 @@ private struct StructuredAnswer {
 }
 
 @Test func rejectsUnsupportedAudioInputAtTheAppleAudioBoundary() {
-  #expect(throws: AppleLocalAILEAPError.self) {
-    _ = try AppleLocalAILEAPAudioInput(samples: [], sampleRate: 16_000)
+  #expect(throws: AcoLEAPError.self) {
+    _ = try AcoLEAPAudioInput(samples: [], sampleRate: 16_000)
   }
-  #expect(throws: AppleLocalAILEAPError.self) {
-    _ = try AppleLocalAILEAPAudioInput(
+  #expect(throws: AcoLEAPError.self) {
+    _ = try AcoLEAPAudioInput(
       samples: [2],
       sampleRate: 16_000)
   }
@@ -102,10 +102,10 @@ private struct StructuredAnswer {
 
 @Test func awaitedNativePrewarmFailsClosedBeforeModelLoad() async throws {
   let root = FileManager.default.temporaryDirectory
-    .appendingPathComponent("AppleLocalAI-LEAP-\(UUID().uuidString)", isDirectory: true)
-  let runtime = try AppleLocalAILEAPRuntime(rootURL: root)
+    .appendingPathComponent("Aco-LEAP-\(UUID().uuidString)", isDirectory: true)
+  let runtime = try AcoLEAPRuntime(rootURL: root)
 
-  await #expect(throws: AppleLocalAILEAPError.self) {
+  await #expect(throws: AcoLEAPError.self) {
     try await runtime.prewarmTextModel()
   }
 }

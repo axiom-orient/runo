@@ -19,13 +19,13 @@ extension JSONValue {
     }
 
     public static func encode<T: Encodable>(_ value: T) throws -> JSONValue {
-        let data = try JSONEncoder.nativeAgent().encode(value)
-        return try JSONDecoder.nativeAgent().decode(JSONValue.self, from: data)
+        let data = try JSONEncoder.runo().encode(value)
+        return try JSONDecoder.runo().decode(JSONValue.self, from: data)
     }
 
     public func decode<T: Decodable>(_ type: T.Type) throws -> T {
-        let data = try JSONEncoder.nativeAgent().encode(self)
-        return try JSONDecoder.nativeAgent().decode(T.self, from: data)
+        let data = try JSONEncoder.runo().encode(self)
+        return try JSONDecoder.runo().decode(T.self, from: data)
     }
 
     public var objectValue: [String: JSONValue]? {

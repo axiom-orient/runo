@@ -1,15 +1,15 @@
-import AppleLocalAICore
+import AcoCore
 import FoundationModels
 
 extension SessionPropertyValues {
   @SessionPropertyEntry
-  var appleLocalAIProfile: AppleLocalAIProfile? = nil
+  var acoProfile: AcoProfile? = nil
 
   @SessionPropertyEntry
-  var appleLocalAIToolCallCount: Int = 0
+  var acoToolCallCount: Int = 0
 }
 
-struct AppleLocalAIDynamicInstructions: DynamicInstructions, Sendable {
+struct AcoDynamicInstructions: DynamicInstructions, Sendable {
   let instructions: Instructions
   let tools: [any Tool]
 
@@ -21,26 +21,26 @@ struct AppleLocalAIDynamicInstructions: DynamicInstructions, Sendable {
 
 /// The single root dynamic profile for a session. Configuration changes update a
 /// session property; the Foundation Models session and its transcript stay intact.
-struct AppleLocalAIRootProfile: LanguageModelSession.DynamicProfile {
-  @SessionProperty(\.appleLocalAIProfile) var profile
+struct AcoRootProfile: LanguageModelSession.DynamicProfile {
+  @SessionProperty(\.acoProfile) var profile
 
   var body: some LanguageModelSession.DynamicProfile {
     if let profile {
-      AppleLocalAIConfiguredProfile(configuration: profile)
+      AcoConfiguredProfile(configuration: profile)
     } else {
       LanguageModelSession.Profile { Instructions("") }
-        .onPrompt { _ in throw AppleLocalAIError.profileUnavailable }
+        .onPrompt { _ in throw AcoError.profileUnavailable }
     }
   }
 }
 
-struct AppleLocalAIConfiguredProfile: LanguageModelSession.DynamicProfile {
-  let configuration: AppleLocalAIProfile
-  @SessionProperty(\.appleLocalAIToolCallCount) var toolCallCount
+struct AcoConfiguredProfile: LanguageModelSession.DynamicProfile {
+  let configuration: AcoProfile
+  @SessionProperty(\.acoToolCallCount) var toolCallCount
 
   var body: some LanguageModelSession.DynamicProfile {
     LanguageModelSession.Profile {
-      AppleLocalAIDynamicInstructions(
+      AcoDynamicInstructions(
         instructions: configuration.nativeInstructions,
         tools: configuration.tools
       )
@@ -68,7 +68,7 @@ struct AppleLocalAIConfiguredProfile: LanguageModelSession.DynamicProfile {
   /// but omitted from replay when a profile invokes another model.
   private static func projectHistory(
     _ history: [Transcript.Entry],
-    policy: AppleLocalAIHistoryPolicy
+    policy: AcoHistoryPolicy
   ) -> [Transcript.Entry] {
     let portable = history.filter { entry in
       if case .reasoning = entry { return false }

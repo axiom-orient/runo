@@ -43,11 +43,11 @@ public final class ArtifactStaging: @unchecked Sendable {
     guard !consumed, sourceDirectoryURL.isFileURL else {
       throw ArtifactStoreError.consumedStaging
     }
-    let source = try nativeAgentOpenDirectory(path: sourceDirectoryURL.standardizedFileURL.path)
-    defer { nativeAgentClose(source) }
+    let source = try runoOpenDirectory(path: sourceDirectoryURL.standardizedFileURL.path)
+    defer { runoClose(source) }
     for entry in manifest.files {
       try Task.checkCancellation()
-      try nativeAgentCopyRegularFile(
+      try runoCopyRegularFile(
         sourceRoot: source, destinationRoot: directoryDescriptor, entry: entry)
     }
   }
@@ -58,12 +58,12 @@ public final class ArtifactStaging: @unchecked Sendable {
     guard !consumed else { return }
     consumed = true
     lock.close()
-    _ = ".native-agent-stage.lock".withCString { unlinkat(directoryDescriptor, $0, 0) }
+    _ = ".runo-stage.lock".withCString { unlinkat(directoryDescriptor, $0, 0) }
   }
 
   deinit {
     lock.close()
-    nativeAgentClose(directoryDescriptor)
+    runoClose(directoryDescriptor)
   }
 }
 

@@ -9,11 +9,11 @@ public struct LEAPLanguageModel: LanguageModel {
   public let capabilities = LanguageModelCapabilities([.guidedGeneration])
   public let executorConfiguration: LEAPExecutor.Configuration
   public let modelID: String
-  public let providerID = "com.applelocalai.leap"
+  public let providerID = "com.aco.leap"
 
   init(
-    runtime: AppleLocalAILEAPRuntime,
-    model: AppleLocalAILEAPTextModel
+    runtime: AcoLEAPRuntime,
+    model: AcoLEAPTextModel
   ) {
     modelID = model.modelID
     executorConfiguration = LEAPExecutor.Configuration(runtime: runtime, model: model)

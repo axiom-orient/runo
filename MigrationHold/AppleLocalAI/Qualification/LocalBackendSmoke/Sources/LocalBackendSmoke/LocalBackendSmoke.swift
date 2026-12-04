@@ -1,10 +1,10 @@
-import AppleLocalAI
+import Aco
 import Foundation
 import FoundationModels
-import NativeAgent
-import NativeAgentManager
+import Runo
+import RunoManager
 import LanguageModelRuntime
-import NativeAgentProviderAppleLocalAI
+import RunoProviderAco
 import LiteRTProvider
 
 /// Real local-file inference only. No fixture, downloads, fallback, or server.
@@ -36,21 +36,21 @@ import LiteRTProvider
       guard native.status == .completed, let text = native.output else {
         throw SmokeError.agentDidNotComplete(String(describing: native.status))
       }
-      print("NativeAgent:", text)
+      print("Runo:", text)
       guard await runtime.status().phase == .idle else { throw SmokeError.runtimeNotIdle }
-      let appleModel = NativeAgentProviderAppleLocalAI.makeLanguageModel(
+      let appleModel = RunoProviderAco.makeLanguageModel(
         runtime: runtime, sessionID: "apple")
-      let apple = AppleLocalAISession(profile: try AppleLocalAIProfile(model: appleModel))
+      let apple = AcoSession(profile: try AcoProfile(model: appleModel))
       let response = try await apple.respond(
-        AppleLocalAIRequest(prompt: Prompt("Say hello in one sentence.")))
-      print("AppleLocalAI:", response.content)
+        AcoRequest(prompt: Prompt("Say hello in one sentence.")))
+      print("Aco:", response.content)
       let again = try await manager.run(
         agentID: "smoke", input: "Say goodbye in one sentence.", sessionID: "native-again")
       guard again.status == .completed, let textAgain = again.output else {
         throw SmokeError.agentDidNotComplete(String(describing: again.status))
       }
       guard try await backend.load() === runtime else { throw SmokeError.identityChanged }
-      print("NativeAgent again:", textAgain)
+      print("Runo again:", textAgain)
       outcome = .success(())
     } catch { outcome = .failure(error) }
     do { try await backend.shutdown() } catch {

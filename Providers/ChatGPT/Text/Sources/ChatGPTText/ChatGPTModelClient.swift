@@ -189,7 +189,7 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
       object["text"] = [
         "format": [
           "type": "json_schema",
-          "name": "native_agent_output",
+          "name": "runo_output",
           "strict": true,
           "schema": schema,
         ]

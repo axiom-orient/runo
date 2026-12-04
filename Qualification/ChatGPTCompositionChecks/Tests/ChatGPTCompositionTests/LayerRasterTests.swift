@@ -4,7 +4,7 @@
 @testable import ChatGPTTextProvider
 @testable import ChatGPTImageCapability
 import Testing
-import NativeAgentDomain
+import RunoDomain
 
 @Suite("Deterministic layer pixel contracts")
 struct LayerRasterTests {

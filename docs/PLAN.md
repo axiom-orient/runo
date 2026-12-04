@@ -6,7 +6,7 @@
 
 ModelHub의 Hugging Face repository/revision syntax를 `HubRepositorySyntax` 하나의 owner로 수렴했다. Address와 ImportCandidate의 중복·불일치 validation을 제거하고, 공식 repo ID/Git ref 제한을 fail-closed로 적용했다. Candidate identity는 provider authority를 포함하고 artifact path를 UTF-8 length-prefix로 직렬화하여 delimiter collision을 제거했다. public type/function shape와 backend protocol은 유지했다.
 
-변경 경로는 ModelHub 테스트 13개를 3회 반복하고 release build까지 `-warnings-as-errors`로 확인했다. Core 57 / Runtime 99 / Account 50 / Text 3 / Image 3과 NativeAgent target build도 다시 통과했다. `ModelArtifactStore`는 현재 Linux에 CryptoKit module이 없어 NOT_RUN이다. Apple SDK/device/live service gate는 아래 P0/P1에 그대로 남긴다.
+변경 경로는 ModelHub 테스트 13개를 3회 반복하고 release build까지 `-warnings-as-errors`로 확인했다. Core 57 / Runtime 99 / Account 50 / Text 3 / Image 3과 Runo target build도 다시 통과했다. `ModelArtifactStore`는 현재 Linux에 CryptoKit module이 없어 NOT_RUN이다. Apple SDK/device/live service gate는 아래 P0/P1에 그대로 남긴다.
 
 ## 이전 callback 리팩토링에서 구현한 항목
 

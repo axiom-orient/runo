@@ -5,7 +5,7 @@
 1. `litert-community/Qwen3.5-0.8B`의 revision `c23b16e43ada6ead533b12593fe500bbe268014f`에서 `Qwen3.5-0.8B_int8.litertlm`을 별도 디렉터리에 준비한다.
 2. SHA-256 `684d4d34adf7176eb47f6026ff65c33d42584737254e5524a8d1ad62edc21b98`, 크기 `963184864` bytes를 확인한다.
 3. 저장소 루트에서 `LITERT_MODEL_DIR=/absolute/model-directory xcodegen generate --spec Providers/LiteRT/DeviceQualification/project.yml`을 실행한다.
-4. `xcodebuild test -project Providers/LiteRT/DeviceQualification/LiteRTQualification.xcodeproj -scheme LiteRTQualification -destination 'platform=iOS,id=YOUR_UDID' DEVELOPMENT_TEAM=YOUR_TEAM -allowProvisioningUpdates`를 `Agent/NativeAgentPackage/scripts/verify_local.py`의 bounded 실행으로 감싼다.
+4. `xcodebuild test -project Providers/LiteRT/DeviceQualification/LiteRTQualification.xcodeproj -scheme LiteRTQualification -destination 'platform=iOS,id=YOUR_UDID' DEVELOPMENT_TEAM=YOUR_TEAM -allowProvisioningUpdates`를 `Agent/RunoPackage/scripts/verify_local.py`의 bounded 실행으로 감싼다.
 
 검사는 기본 생성, JSON 값, 대화 이력, 생성 중 취소, 기존 엔진 거부, shutdown, 새 runtime 로딩 후 재생성을 확인한다. `sampling: .greedy`를 명시한다. 취소 후 같은 엔진을 재사용하지 않는다. 기본 설정 `.modelDefault`는 아티팩트의 샘플링 설정을 보존한다.
 

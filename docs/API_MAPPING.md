@@ -2,23 +2,23 @@
 
 아래 rename은 입력 기준선에 이미 반영된 설계 P2의 module/product clean break다. 이번 비판적 검토에서는 추가 public rename·wrapper·schema 변경을 하지 않았다.
 기존 import의 자동 호환을 약속하는 deprecated module wrapper는 만들지 않았다.
-request/event/turn와 Agent public 동작은 유지하고, native 소비자가 확인되기 전 기존 AppleLocalAI는 보존했다.
+request/event/turn와 Agent public 동작은 유지하고, native 소비자가 확인되기 전 기존 Aco는 보존했다.
 
 | 이전 | 현재 module/product | 위치 / 판단 |
 |---|---|---|
-| NativeAgentModelCore | LanguageModelCore | `Model/LanguageModelCore` |
-| NativeAgentModelRuntime | LanguageModelRuntime | `Model/LanguageModelRuntime` |
-| NativeAgentArtifactStore | ModelArtifactStore | module 및 공개 store type 이름도 변경 |
-| NativeAgentModelHub | ModelHub | `Model/ModelHub` |
-| NativeAgentProviderMLX / NativeAgentMLXRegistry | MLXProvider / MLXModelRegistry | `Providers/MLX` |
-| NativeAgentProviderLiteRT | LiteRTProvider | `Providers/LiteRT` |
-| NativeAgentProviderLEAP | LEAPProvider | `Providers/LEAP` |
-| NativeAgentProviderFoundationModels | AppleSystemModelProvider | `Providers/AppleSystemModel`, 기존 26 경로 |
-| NativeAgentChatGPTAccount | ChatGPTAccount | `Providers/ChatGPT/Account` |
-| NativeAgentProviderChatGPTText | ChatGPTTextProvider | `Providers/ChatGPT/TextProvider`, 모델만 |
-| ChatGPTAgentFactory | 같은 type, module=ChatGPTAgent | `Agent/NativeAgentPackage/Packages/ChatGPTAgent`로 이동 |
-| NativeAgentCapabilityChatGPTImage | ChatGPTImageCapability | `Agent/NativeAgentPackage/Packages/ChatGPTImageCapability` |
-| AppleLocalAI / AppleLocalAICore 및 부속 API | 이름 유지, 이행 보류 | `MigrationHold/AppleLocalAI` |
+| RunoModelCore | LanguageModelCore | `Model/LanguageModelCore` |
+| RunoModelRuntime | LanguageModelRuntime | `Model/LanguageModelRuntime` |
+| RunoArtifactStore | ModelArtifactStore | module 및 공개 store type 이름도 변경 |
+| RunoModelHub | ModelHub | `Model/ModelHub` |
+| RunoProviderMLX / RunoMLXRegistry | MLXProvider / MLXModelRegistry | `Providers/MLX` |
+| RunoProviderLiteRT | LiteRTProvider | `Providers/LiteRT` |
+| RunoProviderLEAP | LEAPProvider | `Providers/LEAP` |
+| RunoProviderFoundationModels | AppleSystemModelProvider | `Providers/AppleSystemModel`, 기존 26 경로 |
+| RunoChatGPTAccount | ChatGPTAccount | `Providers/ChatGPT/Account` |
+| RunoProviderChatGPTText | ChatGPTTextProvider | `Providers/ChatGPT/TextProvider`, 모델만 |
+| ChatGPTAgentFactory | 같은 type, module=ChatGPTAgent | `Agent/RunoPackage/Packages/ChatGPTAgent`로 이동 |
+| RunoCapabilityChatGPTImage | ChatGPTImageCapability | `Agent/RunoPackage/Packages/ChatGPTImageCapability` |
+| Aco / AcoCore 및 부속 API | 이름 유지, 이행 보류 | `MigrationHold/Aco` |
 
 ## 기존 계약과 새 계약
 
@@ -30,7 +30,7 @@ request/event/turn와 Agent public 동작은 유지하고, native 소비자가 �
 | ModelProviderRegistry/Connector | host 선택/획득 API 유지. store가 대신 provider를 자동 고르지 않음 |
 | ModelRuntime(client:) | 유지. `ModelRuntime(model:)`도 동일 admission/drain authority를 사용 |
 | LocalBackend/ModelRuntimeAccess | resident ownership 및 owned/borrowed semantics 유지 |
-| AppleLocalAISession structured/macros/audio/profile | façade와 동등하다고 주장하지 않음. 실제 consumer/native 검증 후 이행 판단 |
+| AcoSession structured/macros/audio/profile | façade와 동등하다고 주장하지 않음. 실제 consumer/native 검증 후 이행 판단 |
 
 ## 보존하는 관찰 가능한 계약
 

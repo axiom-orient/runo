@@ -6,7 +6,7 @@
 import Darwin
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
 
 @Suite("Descriptor-relative current-session artifact input")

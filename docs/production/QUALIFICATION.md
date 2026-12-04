@@ -4,7 +4,7 @@
 
 ## 이번 통과 범위
 
-실제 manifest의 Core 57, Runtime 99, façade 3, Hub 10, AppleSystem common 10, Account 50, Text 3, Image 3과 NativeAgent target/TextProvider build를 확인했다. Agent exact-source kernel은 571 Swift Testing + 3 XCTest이며 Manager를 제외한 임시 검증 manifest를 사용한다. wire 44개는 실제 local URLSession/HTTP fixture를 포함한다. **고유 850 Swift Testing + 3 XCTest = 853개**, Python source-closure 9 + release-boundary 14는 별도다.
+실제 manifest의 Core 57, Runtime 99, façade 3, Hub 10, AppleSystem common 10, Account 50, Text 3, Image 3과 Runo target/TextProvider build를 확인했다. Agent exact-source kernel은 571 Swift Testing + 3 XCTest이며 Manager를 제외한 임시 검증 manifest를 사용한다. wire 44개는 실제 local URLSession/HTTP fixture를 포함한다. **고유 850 Swift Testing + 3 XCTest = 853개**, Python source-closure 9 + release-boundary 14는 별도다.
 
 Account/Text/Image의 release tests와 TextProvider release build도 통과했다. Account/Text/Image는 각각 3회 반복했고 wire는 총 3회 통과했다. 반복은 고유 합계에 더하지 않는다. 6-package closure의 원본 SHA를 확인한 뒤 공개 README body를 consumer에서 컴파일·링크했다. Core projection/UTF-8 snapshot과 Linux의 명시적 unsupported account 동작만 실행했다.
 
@@ -48,4 +48,4 @@ swift test --package-path Qualification/ChatGPTCompositionChecks --scratch-path 
 
 Keychain synchronizable/AfterFirstUnlock은 이번에 변경하지 않았다. 단일 Account actor는 다중 process/iCloud rotation lock이 아니다. device-only migration은 정책·데이터 보존·철회 계약부터 확정한다. Agent/Artifact의 process-kill·unknown outcome reconcile·atomic publication·lease/delete는 실제 filesystem/host에서 확인한다.
 
-ASKAgentTools/MCP 외부 dependency와 peer 검증은 남아 있다. 이전 imported-baseline의 resolution 실패를 이번 실행 실패로도, 이번 PASS로도 재분류하지 않는다. 실제 계정 suite의 `NATIVEAGENT_LIVE_AUTH_FILE` / `NATIVEAGENT_LIVE_IMAGES`는 승인된 opt-in만 사용한다. raw credential은 기록·패키징하지 않는다.
+ASKAgentTools/MCP 외부 dependency와 peer 검증은 남아 있다. 이전 imported-baseline의 resolution 실패를 이번 실행 실패로도, 이번 PASS로도 재분류하지 않는다. 실제 계정 suite의 `RUNO_LIVE_AUTH_FILE` / `RUNO_LIVE_IMAGES`는 승인된 opt-in만 사용한다. raw credential은 기록·패키징하지 않는다.

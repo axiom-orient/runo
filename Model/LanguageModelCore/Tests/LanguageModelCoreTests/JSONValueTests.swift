@@ -21,18 +21,18 @@ func jsonValueRoundTripsThroughCodable() throws {
         "number": 42,
     ]
 
-    let data = try JSONEncoder.nativeAgent().encode(original)
-    let decoded = try JSONDecoder.nativeAgent().decode(JSONValue.self, from: data)
+    let data = try JSONEncoder.runo().encode(original)
+    let decoded = try JSONDecoder.runo().decode(JSONValue.self, from: data)
     #expect(decoded == original)
 }
 
 @Test
 func objectSubscriptIsPublicContractAndFailsClosedForNonObjects() {
-    let object: JSONValue = ["name": "NativeAgent"]
+    let object: JSONValue = ["name": "Runo"]
 
-    #expect(object["name"] == .string("NativeAgent"))
+    #expect(object["name"] == .string("Runo"))
     #expect(object["missing"] == nil)
-    #expect(JSONValue.string("NativeAgent")["name"] == nil)
+    #expect(JSONValue.string("Runo")["name"] == nil)
 }
 
 @Test
@@ -45,11 +45,11 @@ func jsonValueFromAnyFailsForUnsupportedArrayElements() {
 @Test
 func largeIntegerRoundTripsWithoutPrecisionLoss() throws {
     let input = #"{"id":9007199254740993}"#
-    let value = try JSONDecoder.nativeAgent().decode(JSONValue.self, from: Data(input.utf8))
+    let value = try JSONDecoder.runo().decode(JSONValue.self, from: Data(input.utf8))
 
     #expect(value.objectValue?["id"] == .integer(9_007_199_254_740_993))
 
-    let reencoded = try JSONEncoder.nativeAgent().encode(value)
+    let reencoded = try JSONEncoder.runo().encode(value)
     let output = try #require(String(data: reencoded, encoding: .utf8))
     #expect(output == input)
 }

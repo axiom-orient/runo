@@ -14,7 +14,7 @@ private enum ArtifactStoreInternalLimits {
   static let copyBufferBytes = 1 * 1_024 * 1_024
 }
 
-func nativeAgentClose(_ descriptor: Int32) {
+func runoClose(_ descriptor: Int32) {
   #if canImport(Darwin)
     _ = Darwin.close(descriptor)
   #else
@@ -22,13 +22,13 @@ func nativeAgentClose(_ descriptor: Int32) {
   #endif
 }
 
-func nativeAgentOpenDirectory(path: String) throws -> Int32 {
+func runoOpenDirectory(path: String) throws -> Int32 {
   let descriptor = path.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
   guard descriptor >= 0 else { throw ArtifactStoreError.unsupportedEntry }
   return descriptor
 }
 
-func nativeAgentOpenDirectory(parent: Int32, name: String, create: Bool = false) throws -> Int32 {
+func runoOpenDirectory(parent: Int32, name: String, create: Bool = false) throws -> Int32 {
   if create {
     let result = name.withCString { mkdirat(parent, $0, S_IRWXU) }
     guard result == 0 || errno == EEXIST else { throw ArtifactStoreError.storageFailure }
@@ -40,7 +40,7 @@ func nativeAgentOpenDirectory(parent: Int32, name: String, create: Bool = false)
   return descriptor
 }
 
-func nativeAgentOpenOptionalDirectory(parent: Int32, name: String) throws -> Int32? {
+func runoOpenOptionalDirectory(parent: Int32, name: String) throws -> Int32? {
   let descriptor = name.withCString {
     openat(parent, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
   }
@@ -63,14 +63,14 @@ final class ArtifactFileLock: @unchecked Sendable {
     guard fstat(descriptor, &information) == 0,
       information.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), information.st_nlink == 1
     else {
-      nativeAgentClose(descriptor)
+      runoClose(descriptor)
       throw ArtifactStoreError.unsupportedEntry
     }
     var operation = exclusive ? LOCK_EX : LOCK_SH
     if nonblocking { operation |= LOCK_NB }
     guard flock(descriptor, operation) == 0 else {
       let code = errno
-      nativeAgentClose(descriptor)
+      runoClose(descriptor)
       if code == EWOULDBLOCK { throw ArtifactStoreError.busy }
       throw ArtifactStoreError.storageFailure
     }
@@ -106,13 +106,13 @@ struct ArtifactScannedFile: Equatable {
   let digest: ArtifactDigest
 }
 
-func nativeAgentScanTree(
+func runoScanTree(
   directory: Int32, prefix: String = "", expected: [String: ArtifactEntry],
   expectedDirectoryPrefixes: Set<String>, visitedEntries: inout Int, checkingCancellation: Bool
 ) throws -> [String: ArtifactScannedFile] {
   let duplicate = dup(directory)
   guard duplicate >= 0, let stream = fdopendir(duplicate) else {
-    if duplicate >= 0 { nativeAgentClose(duplicate) }
+    if duplicate >= 0 { runoClose(duplicate) }
     throw ArtifactStoreError.storageFailure
   }
   defer { closedir(stream) }
@@ -139,18 +139,18 @@ func nativeAgentScanTree(
       guard expectedDirectoryPrefixes.contains(path) else {
         throw ArtifactStoreError.missingFile
       }
-      let child = try nativeAgentOpenDirectory(parent: directory, name: name)
+      let child = try runoOpenDirectory(parent: directory, name: name)
       let nested: [String: ArtifactScannedFile]
       do {
-        nested = try nativeAgentScanTree(
+        nested = try runoScanTree(
           directory: child, prefix: path, expected: expected,
           expectedDirectoryPrefixes: expectedDirectoryPrefixes, visitedEntries: &visitedEntries,
           checkingCancellation: checkingCancellation)
       } catch {
-        nativeAgentClose(child)
+        runoClose(child)
         throw error
       }
-      nativeAgentClose(child)
+      runoClose(child)
       for (key, value) in nested {
         guard files.updateValue(value, forKey: key) == nil else {
           throw ArtifactStoreError.invalidManifest
@@ -170,7 +170,7 @@ func nativeAgentScanTree(
       guard fstat(descriptor, &opened) == 0, opened.st_dev == information.st_dev,
         opened.st_ino == information.st_ino, opened.st_size == information.st_size
       else {
-        nativeAgentClose(descriptor)
+        runoClose(descriptor)
         throw ArtifactStoreError.storageFailure
       }
       var hasher = SHA256()
@@ -188,10 +188,10 @@ func nativeAgentScanTree(
           hasher.update(data: data)
         }
       } catch {
-        nativeAgentClose(descriptor)
+        runoClose(descriptor)
         throw error
       }
-      nativeAgentClose(descriptor)
+      runoClose(descriptor)
       let digest = ArtifactDigest(
         rawValue: hasher.finalize().map { String(format: "%02x", $0) }.joined())!
       guard digest == expectedFile.sha256 else { throw ArtifactStoreError.digestMismatch }
@@ -208,12 +208,12 @@ func nativeAgentScanTree(
   return files
 }
 
-func nativeAgentRemoveTree(parent: Int32, name: String) throws {
-  let directory = try nativeAgentOpenDirectory(parent: parent, name: name)
+func runoRemoveTree(parent: Int32, name: String) throws {
+  let directory = try runoOpenDirectory(parent: parent, name: name)
   let duplicate = dup(directory)
   guard duplicate >= 0, let stream = fdopendir(duplicate) else {
-    nativeAgentClose(directory)
-    if duplicate >= 0 { nativeAgentClose(duplicate) }
+    runoClose(directory)
+    if duplicate >= 0 { runoClose(duplicate) }
     throw ArtifactStoreError.storageFailure
   }
   var failure: (any Error)?
@@ -230,7 +230,7 @@ func nativeAgentRemoveTree(parent: Int32, name: String) throws {
     }
     do {
       if info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) {
-        try nativeAgentRemoveTree(parent: directory, name: childName)
+        try runoRemoveTree(parent: directory, name: childName)
       } else if info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) {
         guard childName.withCString({ unlinkat(directory, $0, 0) }) == 0 else {
           throw ArtifactStoreError.storageFailure
@@ -243,14 +243,14 @@ func nativeAgentRemoveTree(parent: Int32, name: String) throws {
   }
   if errno != 0, failure == nil { failure = ArtifactStoreError.storageFailure }
   closedir(stream)
-  nativeAgentClose(directory)
+  runoClose(directory)
   if let failure { throw failure }
   guard name.withCString({ unlinkat(parent, $0, AT_REMOVEDIR) }) == 0 else {
     throw ArtifactStoreError.storageFailure
   }
 }
 
-func nativeAgentCopyRegularFile(
+func runoCopyRegularFile(
   sourceRoot: Int32, destinationRoot: Int32, entry: ArtifactEntry
 ) throws {
   try ArtifactManifest.validate(path: entry.path)
@@ -260,26 +260,26 @@ func nativeAgentCopyRegularFile(
   var sourceParent = dup(sourceRoot)
   var destinationParent = dup(destinationRoot)
   guard sourceParent >= 0, destinationParent >= 0 else {
-    if sourceParent >= 0 { nativeAgentClose(sourceParent) }
-    if destinationParent >= 0 { nativeAgentClose(destinationParent) }
+    if sourceParent >= 0 { runoClose(sourceParent) }
+    if destinationParent >= 0 { runoClose(destinationParent) }
     throw ArtifactStoreError.storageFailure
   }
   defer {
-    nativeAgentClose(sourceParent)
-    nativeAgentClose(destinationParent)
+    runoClose(sourceParent)
+    runoClose(destinationParent)
   }
   for component in components.dropLast() {
-    let nextSource = try nativeAgentOpenDirectory(parent: sourceParent, name: component)
+    let nextSource = try runoOpenDirectory(parent: sourceParent, name: component)
     let nextDestination: Int32
     do {
-      nextDestination = try nativeAgentOpenDirectory(
+      nextDestination = try runoOpenDirectory(
         parent: destinationParent, name: component, create: true)
     } catch {
-      nativeAgentClose(nextSource)
+      runoClose(nextSource)
       throw error
     }
-    nativeAgentClose(sourceParent)
-    nativeAgentClose(destinationParent)
+    runoClose(sourceParent)
+    runoClose(destinationParent)
     sourceParent = nextSource
     destinationParent = nextDestination
   }
@@ -288,7 +288,7 @@ func nativeAgentCopyRegularFile(
     openat(sourceParent, $0, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
   }
   guard source >= 0 else { throw ArtifactStoreError.unsupportedEntry }
-  defer { nativeAgentClose(source) }
+  defer { runoClose(source) }
   var sourceInfo = stat()
   guard fstat(source, &sourceInfo) == 0,
     sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), sourceInfo.st_size >= 0,
@@ -303,7 +303,7 @@ func nativeAgentCopyRegularFile(
   guard destination >= 0 else { throw ArtifactStoreError.storageFailure }
   var keepDestination = false
   defer {
-    nativeAgentClose(destination)
+    runoClose(destination)
     if !keepDestination { _ = fileName.withCString { unlinkat(destinationParent, $0, 0) } }
   }
 

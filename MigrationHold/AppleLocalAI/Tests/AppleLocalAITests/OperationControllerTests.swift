@@ -1,5 +1,5 @@
 import Testing
-@testable import AppleLocalAI
+@testable import Aco
 
 private enum EffectFailure: Error { case expected }
 

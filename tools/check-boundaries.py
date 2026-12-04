@@ -68,7 +68,7 @@ def acyclic(node):
     return result
 check("local package graph is acyclic", all(acyclic(node) for node in graph), "all local manifests")
 
-for relative in ("Agent/NativeAgentPackage", "Model/LanguageModelCore", "Model/LanguageModelRuntime",
+for relative in ("Agent/RunoPackage", "Model/LanguageModelCore", "Model/LanguageModelRuntime",
                  "Model/NativeLanguageModels", "Model/FoundationModelsBridge", "Model/ModelArtifactStore",
                  "Model/ModelHub", "Providers/AppleSystemModel", "Providers/MLX", "Providers/LiteRT",
                  "Providers/LEAP", "Providers/ChatGPT/Account", "Providers/ChatGPT/Text",
@@ -76,7 +76,7 @@ for relative in ("Agent/NativeAgentPackage", "Model/LanguageModelCore", "Model/L
                  "Knowledge/ASK/Packages/ASKAgentTools"):
     check("required package exists: " + relative, (ROOT / relative / "Package.swift").is_file(), relative)
 
-check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/NativeAgentPackage"]) == {
+check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/RunoPackage"]) == {
     ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}, "Agent root manifest")
 check("Runtime selects only Core", set(graph[ROOT / "Model/LanguageModelRuntime"]) == {
     ROOT / "Model/LanguageModelCore"}, "Runtime manifest")
@@ -90,18 +90,18 @@ for manifest in manifests:
     relative = str(package.relative_to(ROOT))
     if package.is_relative_to(ROOT / "Providers"):
         check("provider has no Agent/ASK imports: " + relative,
-              not any(name.startswith("NativeAgent") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
-    if package == ROOT / "Agent/NativeAgentPackage":
+              not any(name.startswith("Runo") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
+    if package == ROOT / "Agent/RunoPackage":
         check("Agent has no concrete provider imports", not actual_imports.intersection({
             "FoundationModels", "MLX", "MLXProvider", "LiteRTProvider", "LEAPProvider", "LeapSDK",
             "ChatGPTAccount", "ChatGPTText", "ChatGPTTextProvider", "ChatGPTImage", "ASK"}), relative + "/Sources")
     if package in {ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}:
         check("common model has no Agent/vendor/knowledge imports: " + relative,
-              not any(name.startswith("NativeAgent") or name in {
+              not any(name.startswith("Runo") or name in {
                   "FoundationModels", "MLX", "MLXLLM", "LeapSDK", "CLiteRTLM", "ASK", "ChatGPTAccount"
               } for name in actual_imports), relative + "/Sources")
     if package == ROOT / "Knowledge/ASK":
-        check("ASK root has no Agent imports", not any(name.startswith("NativeAgent") for name in actual_imports), relative + "/Sources")
+        check("ASK root has no Agent imports", not any(name.startswith("Runo") for name in actual_imports), relative + "/Sources")
 
 facade = source_text(ROOT / "Model/NativeLanguageModels")
 check("façade does not create a second task/executor/store/IO authority",
@@ -119,7 +119,7 @@ check("ASK mutation always requires approval and exact bound plan",
       bool(re.search(r"approvalPolicy:\s*\.requireApproval,\s*effect:\s*\.mutation", ask_adapter)) and "call.arguments == expected" in ask_adapter,
       "Kernel performs approval; direct executor calls remain trusted-host operations")
 check("ASK adapter creates no store, replica or worker task", not any(value in ask_adapter for value in ("FileManager", "SQLite", "Task {", "Task.detached")), "ASK adapter is a contract projection")
-factory = read("Agent/NativeAgentPackage/Packages/ChatGPTAgent/Sources/ChatGPTAgent/ChatGPTAgentFactory.swift")
+factory = read("Agent/RunoPackage/Packages/ChatGPTAgent/Sources/ChatGPTAgent/ChatGPTAgentFactory.swift")
 check("ChatGPT Agent factory preserves auth-before-mutation",
       factory.index("admitRuntimeCreation(") < factory.index("manager.createAgent("), "optional ChatGPTAgent adapter")
 check("ChatGPT text factory does not install image effects",
@@ -128,35 +128,35 @@ check("ChatGPT text factory preserves supplied skill service", "skillIntentServi
 
 binary = [p for p in manifests if re.search(r'\.binaryTarget\(\s*name:\s*"LeapSDK"', p.read_text())]
 check("exactly one LeapSDK binary declaration", binary == [ROOT / "Providers/LEAP/Packages/NativeAILeapSDK/Package.swift"], "binary identity only, not SDK availability")
-for relative in ("Providers/LEAP/Package.swift", "MigrationHold/AppleLocalAI/Packages/AppleLocalAILEAP/Package.swift"):
+for relative in ("Providers/LEAP/Package.swift", "MigrationHold/Aco/Packages/AcoLEAP/Package.swift"):
     check("shared LeapSDK dependency: " + relative, '.product(name: "LeapSDK", package: "NativeAILeapSDK")' in read(relative), "one binary owner")
 for revision in ("901941965d82e4a216d4d117231d847d194c563d", "c6446cf7bfb7cea76408013b614d4b2c530eaa03"):
     check("existing MLX revision preserved: " + revision,
-          revision in read("Providers/MLX/Package.swift") and revision in read("MigrationHold/AppleLocalAI/Packages/AppleLocalAILocalModels/Package.swift"), "declaration only, not dependency resolution")
+          revision in read("Providers/MLX/Package.swift") and revision in read("MigrationHold/Aco/Packages/AcoLocalModels/Package.swift"), "declaration only, not dependency resolution")
 
 # Preserve earlier failure-specific guards for the held native implementations.
-for file, load_result in [('AppleLocalAILEAP.swift', 'return LEAPLanguageModel('), ('LEAPAudio.swift', 'return AppleLocalAILEAPAudioModel(')]:
-    path = f'MigrationHold/AppleLocalAI/Packages/AppleLocalAILEAP/Sources/AppleLocalAILEAP/{file}'
+for file, load_result in [('AcoLEAP.swift', 'return LEAPLanguageModel('), ('LEAPAudio.swift', 'return AcoLEAPAudioModel(')]:
+    path = f'MigrationHold/Aco/Packages/AcoLEAP/Sources/AcoLEAP/{file}'
     text = read(path)
     check(f'{file}: activity enum replaces boolean', 'private var activity: LEAPRuntimeActivity = .idle' in text and 'generationActive' not in text, path)
     # Exact implementation snippets deliberately make the guard fail on structural changes;
     # these only prove source order, not scheduler/native SDK behavior.
-    native_load = r'Leap\.shared\.load' if file == 'AppleLocalAILEAP.swift' else r'LeapInferenceEngine\.shared\.loadModel'
+    native_load = r'Leap\.shared\.load' if file == 'AcoLEAP.swift' else r'LeapInferenceEngine\.shared\.loadModel'
     check(f'{file}: load reserves before native await', bool(re.search(r'activity = \.loading\s+defer \{ activity = \.idle \}\s+do \{\s+runner = try await ' + native_load, text)), path)
     check(f'{file}: unload reserves before native await', bool(re.search(r'activity = \.unloading\s+defer \{ activity = \.idle \}\s+do \{\s+try await runner\.unload\(', text)), path)
     check(f'{file}: cancelled load cannot publish successful handle', bool(re.search(r'try Task\.checkCancellation\(\)\s+' + re.escape(load_result), text)), path)
-artifact_path = 'MigrationHold/AppleLocalAI/Packages/AppleLocalAILEAP/Sources/AppleLocalAILEAP/LEAPArtifactStore.swift'
+artifact_path = 'MigrationHold/Aco/Packages/AcoLEAP/Sources/AcoLEAP/LEAPArtifactStore.swift'
 artifact = read(artifact_path)
 check('LEAP verified cache is checked before acquisition disk reserve', artifact.index('try validate(file: destination') < artifact.index('try checkDiskCapacity('), artifact_path)
 check('LEAP cached admission has no wrapping size sum', 'files.reduce(UInt64(0))' not in artifact and 'requiredArtifactBytes: file.byteCount' in artifact, artifact_path)
 check('LEAP prepare observes cancellation before empty result', artifact.index('try Task.checkCancellation()') < artifact.index('guard !files.isEmpty'), artifact_path)
-text_path = 'MigrationHold/AppleLocalAI/Packages/AppleLocalAILEAP/Sources/AppleLocalAILEAP/AppleLocalAILEAP.swift'
+text_path = 'MigrationHold/Aco/Packages/AcoLEAP/Sources/AcoLEAP/AcoLEAP.swift'
 text = read(text_path)
 generation = text[text.index('  func generate('):]
 check('LEAP Text re-reads resident runner after awaiting warmup', generation.index('let runner else') > generation.index('try await warmupTask.value'), text_path)
 
 
-command = ["sh", str(ROOT / "MigrationHold/AppleLocalAI/scripts/check-architecture.sh")]
+command = ["sh", str(ROOT / "MigrationHold/Aco/scripts/check-architecture.sh")]
 result = subprocess.run(command, capture_output=True, text=True, timeout=30)
 checks.append({"name": "migration-hold architecture guard", "status": "PASS" if result.returncode == 0 else "FAIL", "exitCode": result.returncode, "output": result.stdout + result.stderr, "scope": "held code ONLY; not production qualification"})
 

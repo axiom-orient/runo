@@ -1,7 +1,7 @@
-import AppleLocalAICore
+import AcoCore
 
 /// Native effect lifecycle only. The transcript remains in LanguageModelSession.
-/// Keep task ownership out of the pure AppleLocalAICore module.
+/// Keep task ownership out of the pure AcoCore module.
 @MainActor
 final class OperationController {
   private(set) var lifecycle: OperationLifecycle = .idle

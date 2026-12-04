@@ -3,16 +3,16 @@ import Foundation
 
 /// The official LEAP binary version used by this package.
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAP {
+public enum AcoLEAP {
   public static let leapSDKVersion = "0.10.13-SNAPSHOT"
 }
 
-/// Exact model artifacts supported by the direct AppleLocalAI LEAP adapter.
+/// Exact model artifacts supported by the direct Aco LEAP adapter.
 ///
 /// The model identity contains the upstream repository revision, file size,
 /// and SHA-256. A file with the same name but different bytes is never loaded.
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPTextModel: String, CaseIterable, Hashable, Sendable {
+public enum AcoLEAPTextModel: String, CaseIterable, Hashable, Sendable {
   case lfm2_5_230M_q4_0
 
   public static let `default`: Self = .lfm2_5_230M_q4_0
@@ -35,7 +35,7 @@ public enum AppleLocalAILEAPTextModel: String, CaseIterable, Hashable, Sendable 
 }
 
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPDownloadProgress: Hashable, Sendable {
+public struct AcoLEAPDownloadProgress: Hashable, Sendable {
   public enum Phase: String, Hashable, Sendable {
     case checking
     case downloading
@@ -57,11 +57,11 @@ public struct AppleLocalAILEAPDownloadProgress: Hashable, Sendable {
 /// A verified local artifact token. It contains no native runner and therefore
 /// cannot leak LEAP state into the host session or Foundation Models transcript.
 @available(iOS 27.0, macOS 27.0, *)
-public struct AppleLocalAILEAPPreparedTextModel: Hashable, Sendable {
-  public let model: AppleLocalAILEAPTextModel
+public struct AcoLEAPPreparedTextModel: Hashable, Sendable {
+  public let model: AcoLEAPTextModel
   public let localURL: URL
 
-  fileprivate init(model: AppleLocalAILEAPTextModel, localURL: URL) {
+  fileprivate init(model: AcoLEAPTextModel, localURL: URL) {
     self.model = model
     self.localURL = localURL
   }
@@ -73,7 +73,7 @@ public struct AppleLocalAILEAPPreparedTextModel: Hashable, Sendable {
 /// a thin `LEAPLanguageModel` value that calls back into this actor; it never
 /// receives `ModelRunner`, `Conversation`, or a downloader object.
 @available(iOS 27.0, macOS 27.0, *)
-public actor AppleLocalAILEAPRuntime {
+public actor AcoLEAPRuntime {
   private static let defaultMinimumFreeBytes: UInt64 = 128 * 1024 * 1024
   private static let contextSize: UInt32 = 4_096
   private static let cpuThreads: UInt32 = 4
@@ -82,11 +82,11 @@ public actor AppleLocalAILEAPRuntime {
 
   private let rootURL: URL
   private let minimumFreeBytes: UInt64
-  private var residentModel: AppleLocalAILEAPTextModel?
+  private var residentModel: AcoLEAPTextModel?
   private var runner: (any ModelRunner)?
   private var activity: LEAPRuntimeActivity = .idle
   private var warmupTask: Task<Void, Error>?
-  private var warmedModel: AppleLocalAILEAPTextModel?
+  private var warmedModel: AcoLEAPTextModel?
 
   public init(
     rootURL: URL,
@@ -101,9 +101,9 @@ public actor AppleLocalAILEAPRuntime {
 
   @discardableResult
   public func prepareTextModel(
-    _ model: AppleLocalAILEAPTextModel = .default,
-    progress: (@Sendable (AppleLocalAILEAPDownloadProgress) -> Void)? = nil
-  ) async throws -> AppleLocalAILEAPPreparedTextModel {
+    _ model: AcoLEAPTextModel = .default,
+    progress: (@Sendable (AcoLEAPDownloadProgress) -> Void)? = nil
+  ) async throws -> AcoLEAPPreparedTextModel {
     let artifact = LEAPArtifactFile(
       fileName: model.fileName,
       remoteURL: model.remoteURL,
@@ -115,19 +115,19 @@ public actor AppleLocalAILEAPRuntime {
       minimumFreeBytes: minimumFreeBytes,
       progress: progress)
     guard let localURL = paths.first else {
-      throw AppleLocalAILEAPError.invalidRuntimeOutput
+      throw AcoLEAPError.invalidRuntimeOutput
     }
-    return AppleLocalAILEAPPreparedTextModel(model: model, localURL: localURL)
+    return AcoLEAPPreparedTextModel(model: model, localURL: localURL)
   }
 
   /// Loads an already verified artifact into the one resident native runner.
   /// Downloading and loading are deliberately separate lifecycle operations.
   public func makeTextModel(
-    from prepared: AppleLocalAILEAPPreparedTextModel
+    from prepared: AcoLEAPPreparedTextModel
   ) async throws -> LEAPLanguageModel {
     try Task.checkCancellation()
     guard !activity.isBusy, warmupTask == nil else {
-      throw AppleLocalAILEAPError.modelBusy
+      throw AcoLEAPError.modelBusy
     }
     // Compare canonical paths rather than URL values. On a device, the
     // application-support URL can carry equivalent but differently encoded
@@ -137,7 +137,7 @@ public actor AppleLocalAILEAPRuntime {
       .standardizedFileURL
       .path
     guard preparedDirectory == rootURL.path else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     try LEAPArtifactStore.validate(
       file: prepared.localURL,
@@ -148,7 +148,7 @@ public actor AppleLocalAILEAPRuntime {
         sha256: prepared.model.sha256))
 
     if residentModel != prepared.model || runner == nil {
-      guard runner == nil else { throw AppleLocalAILEAPError.modelBusy }
+      guard runner == nil else { throw AcoLEAPError.modelBusy }
       let options = LiquidInferenceEngineOptions(
         bundlePath: prepared.localURL.path,
         cacheOptions: nil,
@@ -179,7 +179,7 @@ public actor AppleLocalAILEAPRuntime {
       } catch {
         runner = nil
         residentModel = nil
-        throw AppleLocalAILEAPError.nativeFailure(String(describing: error))
+        throw AcoLEAPError.nativeFailure(String(describing: error))
       }
     }
     // A cancelled load may still have acquired native resources. Keep them owned by
@@ -198,19 +198,19 @@ public actor AppleLocalAILEAPRuntime {
   /// transcript or its usage.
   public func prewarmTextModel() async throws {
     guard let model = residentModel, runner != nil else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     try await prewarmTextModel(model: model)
   }
 
   /// Internal bridge used by `LEAPExecutor`. Keeping the warm-up here means
   /// the executor never owns or touches a native `Conversation`.
-  func prewarmTextModel(model: AppleLocalAILEAPTextModel) async throws {
+  func prewarmTextModel(model: AcoLEAPTextModel) async throws {
     guard activity != .loading, activity != .unloading else {
-      throw AppleLocalAILEAPError.modelBusy
+      throw AcoLEAPError.modelBusy
     }
     guard residentModel == model, runner != nil else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     if warmedModel == model { return }
 
@@ -218,7 +218,7 @@ public actor AppleLocalAILEAPRuntime {
     if let existing = warmupTask {
       task = existing
     } else {
-      guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+      guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
       task = Task { [self] in
         try await runNativeWarmup(model: model)
       }
@@ -238,11 +238,11 @@ public actor AppleLocalAILEAPRuntime {
     try Task.checkCancellation()
   }
 
-  private func runNativeWarmup(model: AppleLocalAILEAPTextModel) async throws {
+  private func runNativeWarmup(model: AcoLEAPTextModel) async throws {
     guard residentModel == model, let runner else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
-    guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+    guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
     activity = .generating
     defer { activity = .idle }
 
@@ -265,26 +265,26 @@ public actor AppleLocalAILEAPRuntime {
         } else if response is MessageResponseReasoningChunk {
           continue
         } else if response is MessageResponseFunctionCalls {
-          throw AppleLocalAILEAPError.nativeFailure(
+          throw AcoLEAPError.nativeFailure(
             "LEAP emitted a function call during native prewarm.")
         } else if let error = response as? MessageResponseError {
-          throw AppleLocalAILEAPError.nativeFailure(
+          throw AcoLEAPError.nativeFailure(
             "LEAP prewarm returned an error: \(error.message)")
         } else if let complete = response as? MessageResponseComplete {
-          guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+          guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
           switch complete.finishReason {
           case .stop, .constraint:
             terminalSeen = true
           case .exceedContext:
-            throw AppleLocalAILEAPError.outputLimitExceeded
+            throw AcoLEAPError.outputLimitExceeded
           case .interrupted:
             throw CancellationError()
           case .error:
-            throw AppleLocalAILEAPError.nativeFailure(
+            throw AcoLEAPError.nativeFailure(
               "LEAP prewarm ended with an error finish reason.")
           }
         } else {
-          throw AppleLocalAILEAPError.invalidRuntimeOutput
+          throw AcoLEAPError.invalidRuntimeOutput
         }
       }
     } onCancel: {
@@ -292,14 +292,14 @@ public actor AppleLocalAILEAPRuntime {
       // The SDK documents this as the supported cancellation boundary.
     }
 
-    guard terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+    guard terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
   }
 
   /// Releases the process-resident native weights. It never deletes the
   /// verified on-disk artifact, so a later load does not require a download.
   public func unload() async throws {
     guard !activity.isBusy, warmupTask == nil else {
-      throw AppleLocalAILEAPError.modelBusy
+      throw AcoLEAPError.modelBusy
     }
     guard let runner else {
       residentModel = nil
@@ -315,17 +315,17 @@ public actor AppleLocalAILEAPRuntime {
       warmupTask = nil
       warmedModel = nil
     } catch {
-      throw AppleLocalAILEAPError.nativeFailure(String(describing: error))
+      throw AcoLEAPError.nativeFailure(String(describing: error))
     }
   }
 
   func generate(
-    model: AppleLocalAILEAPTextModel,
+    model: AcoLEAPTextModel,
     plan: LEAPTranscriptPlan,
     emit: @escaping @Sendable (LEAPRuntimeEvent) async -> Void
   ) async throws {
     guard residentModel == model, runner != nil else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
 
     if let warmupTask {
@@ -342,11 +342,11 @@ public actor AppleLocalAILEAPRuntime {
       try Task.checkCancellation()
     }
     try Task.checkCancellation()
-    guard !activity.isBusy else { throw AppleLocalAILEAPError.modelBusy }
+    guard !activity.isBusy else { throw AcoLEAPError.modelBusy }
     // Re-read the resident after suspension, rather than using a potentially
     // unloaded runner captured before another caller completed the warmup.
     guard residentModel == model, let runner else {
-      throw AppleLocalAILEAPError.modelNotPrepared
+      throw AcoLEAPError.modelNotPrepared
     }
     activity = .generating
     defer { activity = .idle }
@@ -382,11 +382,11 @@ public actor AppleLocalAILEAPRuntime {
       {
         try Task.checkCancellation()
         if let chunk = response as? MessageResponseChunk {
-          guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+          guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
           let bytes = chunk.text.utf8.count
           let (newTotal, overflow) = outputBytes.addingReportingOverflow(bytes)
           guard !overflow, newTotal <= plan.maximumOutputBytes else {
-            throw AppleLocalAILEAPError.outputLimitExceeded
+            throw AcoLEAPError.outputLimitExceeded
           }
           outputBytes = newTotal
           if !chunk.text.isEmpty { await emit(.textDelta(chunk.text)) }
@@ -394,24 +394,24 @@ public actor AppleLocalAILEAPRuntime {
           // LEAP reasoning is native metadata and is not part of the text
           // contract exposed by this adapter.
         } else if response is MessageResponseFunctionCalls {
-          throw AppleLocalAILEAPError.nativeFailure("The text model emitted a function call.")
+          throw AcoLEAPError.nativeFailure("The text model emitted a function call.")
         } else if response is MessageResponseError {
-          throw AppleLocalAILEAPError.nativeFailure("LEAP returned a generation error.")
+          throw AcoLEAPError.nativeFailure("LEAP returned a generation error.")
         } else if let complete = response as? MessageResponseComplete {
-          guard !terminalSeen else { throw AppleLocalAILEAPError.invalidRuntimeOutput }
+          guard !terminalSeen else { throw AcoLEAPError.invalidRuntimeOutput }
           usage = complete.stats.flatMap(LEAPGenerationUsage.init)
           switch complete.finishReason {
           case .stop:
             terminalSeen = true
           case .exceedContext, .constraint:
-            throw AppleLocalAILEAPError.outputLimitExceeded
+            throw AcoLEAPError.outputLimitExceeded
           case .interrupted:
             throw CancellationError()
           case .error:
-            throw AppleLocalAILEAPError.nativeFailure("LEAP ended with an error finish reason.")
+            throw AcoLEAPError.nativeFailure("LEAP ended with an error finish reason.")
           }
         } else {
-          throw AppleLocalAILEAPError.invalidRuntimeOutput
+          throw AcoLEAPError.invalidRuntimeOutput
         }
       }
     } onCancel: {
@@ -419,7 +419,7 @@ public actor AppleLocalAILEAPRuntime {
       // This is the SDK-supported cancellation boundary for a Conversation.
     }
     guard terminalSeen, outputBytes > 0 else {
-      throw AppleLocalAILEAPError.invalidRuntimeOutput
+      throw AcoLEAPError.invalidRuntimeOutput
     }
     await emit(.completed(usage))
   }

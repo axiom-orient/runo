@@ -259,7 +259,7 @@ public struct MLXHubArtifactResolver: Sendable {
     }
 
     let temporaryDirectory = FileManager.default.temporaryDirectory
-      .appending(path: "native-agent-mlx-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
+      .appending(path: "runo-mlx-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
       at: temporaryDirectory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])

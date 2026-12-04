@@ -1,7 +1,7 @@
 import Foundation
 
 @available(iOS 27.0, macOS 27.0, *)
-public enum AppleLocalAILEAPError: Error, LocalizedError, Sendable {
+public enum AcoLEAPError: Error, LocalizedError, Sendable {
   case invalidGenerationOptions(String)
   case invalidAudioInput(String)
   case invalidAudioOutput(String)

@@ -17,16 +17,16 @@
 | Apple 모델 adapter 경계 | [ANALYSIS](../Model/FoundationModelsBridge/ANALYSIS.md) |
 | MLX·LiteRT·LEAP native provider | [ANALYSIS](../Providers/ANALYSIS.md) |
 | ChatGPT Account·Text·Image | [ANALYSIS](../Providers/ChatGPT/ANALYSIS.md) |
-| NativeAgent 실행 시스템 | [ANALYSIS](../Agent/NativeAgentPackage/ANALYSIS.md) |
-| ChatGPT Agent 조립·이미지 capability | [ANALYSIS](../Agent/NativeAgentPackage/Packages/ChatGPTImageCapability/ANALYSIS.md) |
-| NativeAgentMCP | [ANALYSIS](../Agent/NativeAgentPackage/Packages/NativeAgentMCP/ANALYSIS.md) |
+| Runo 실행 시스템 | [ANALYSIS](../Agent/RunoPackage/ANALYSIS.md) |
+| ChatGPT Agent 조립·이미지 capability | [ANALYSIS](../Agent/RunoPackage/Packages/ChatGPTImageCapability/ANALYSIS.md) |
+| RunoMCP | [ANALYSIS](../Agent/RunoPackage/Packages/RunoMCP/ANALYSIS.md) |
 | ASK 지식 실행 시스템 | [ANALYSIS](../Knowledge/ASK/ANALYSIS.md) |
 | ASKAgentTools | [ANALYSIS](../Knowledge/ASK/Packages/ASKAgentTools/ANALYSIS.md) |
 | ASKTutor | [ANALYSIS](../Knowledge/ASK/Packages/ASKTutor/ANALYSIS.md) |
 | UI 프레젠테이션 | [ANALYSIS](../UI/ANALYSIS.md) |
 | Qualification·검증 도구·외부 경계 | [ANALYSIS](../Qualification/ANALYSIS.md) |
 
-각 ANALYSIS가 caller/handler/input/state/effect/output·실제 경로·findings를 소유한다. 독립 제품 정체성은 [NativeAgent](../Agent/NativeAgentPackage/docs/IDENTITY_AND_EVOLUTION.md), [ASK](../Knowledge/ASK/docs/IDENTITY_AND_EVOLUTION.md), [ASKTutor](../Knowledge/ASK/Packages/ASKTutor/docs/IDENTITY_AND_EVOLUTION.md)가 소유한다. root는 이를 단일 제품으로 합치지 않는다.
+각 ANALYSIS가 caller/handler/input/state/effect/output·실제 경로·findings를 소유한다. 독립 제품 정체성은 [Runo](../Agent/RunoPackage/docs/IDENTITY_AND_EVOLUTION.md), [ASK](../Knowledge/ASK/docs/IDENTITY_AND_EVOLUTION.md), [ASKTutor](../Knowledge/ASK/Packages/ASKTutor/docs/IDENTITY_AND_EVOLUTION.md)가 소유한다. root는 이를 단일 제품으로 합치지 않는다.
 
 
 ## 현재 실행 경로와 변경
@@ -47,7 +47,7 @@ listener만 취소하고 accepted connection을 놓던 경로를 제거했다. �
 | Core / Runtime / façade | 57 / 99 / 3 테스트 | controlled provider 계약; native 추론 아님 |
 | Hub / AppleSystem common | 13 / 10 테스트 | Hub는 strict repo/ref identity 포함; 실제 다운로드/Apple 모델 분기 제외 |
 | Account / Text / Image | 50 / 3 / 3 테스트, debug/release, 각 3회 반복 | Account native socket 14개는 Linux에서 NOT_RUN |
-| TextProvider / NativeAgent target | 실제 manifest build PASS | TextProvider release도 PASS; full Manager 아님 |
+| TextProvider / Runo target | 실제 manifest build PASS | TextProvider release도 PASS; full Manager 아님 |
 | Agent exact-source kernel | 571 Swift Testing + 3 XCTest | Manager/NaturalLanguage 제외한 검증 manifest |
 | ChatGPT wire | 44 테스트 × 3회, 실제 local HTTP | 원격 계정/서비스와 loopback 로그인 아님 |
 | 공개 consumer | 재배치 6-package compile/link + Core/미지원 host 거부 실행 | README의 서비스 함수는 컴파일만 하고 호출하지 않음 |

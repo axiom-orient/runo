@@ -20,7 +20,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.litert-qualification
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.litert-qualification
     dependencies:
       - package: LiteRTProvider
   LiteRTQualificationTests:
@@ -31,7 +31,7 @@ targets:
       - target: LiteRTQualification
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.litert-qualification-tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.litert-qualification-tests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LiteRTQualification.app/LiteRTQualification"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:

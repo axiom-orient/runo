@@ -21,7 +21,7 @@ struct FunctionalPackageBoundaryTests {
         "MarkdownWiki": [],
         "ASKFoundationModels": ["ASK"],
         "ASKMCP": ["ASK", "KnowledgeCore"],
-        "ASKAgentTools": ["ASK", "NativeAgent", "LanguageModelCore"],
+        "ASKAgentTools": ["ASK", "Runo", "LanguageModelCore"],
     ]
 
     @Test
@@ -99,7 +99,7 @@ struct FunctionalPackageBoundaryTests {
             #expect(manifest.contains("Packages/\(required)"))
         }
         #expect(!manifest.contains("Packages/ASKAgentTools"))
-        #expect(!manifest.contains("NativeAgent"))
+        #expect(!manifest.contains("Runo"))
         #expect(!manifest.contains("Packages/SourceCapture"))
         #expect(manifest.contains("Packages/ASKApplication"))
         #expect(!manifest.contains("Packages/HTMLDocument"))

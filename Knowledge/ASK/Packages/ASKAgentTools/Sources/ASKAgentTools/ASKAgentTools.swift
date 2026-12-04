@@ -1,10 +1,10 @@
 import ASK
 import Foundation
 import LanguageModelCore
-import NativeAgentDomain
+import RunoDomain
 
 /// Optional, stateless contract projection. ASK owns knowledge and mutation receipts;
-/// the NativeAgent kernel owns authorization and the durable effect journal.
+/// the Runo kernel owns authorization and the durable effect journal.
 ///
 /// The host binds a typed query or an immutable plan before registering a tool.
 /// Model arguments cannot change the workspace, command, or approved plan.
@@ -61,7 +61,7 @@ public struct ASKAgentTools: Sendable {
   public struct PreparedCommand: Sendable {
     public let plan: ASKCommandPlan
     public let preview: ASKDryRunResult
-    /// Register with NativeAgent. Direct invocation is a trusted-host boundary,
+    /// Register with Runo. Direct invocation is a trusted-host boundary,
     /// not an alternative authorization API or an approval receipt.
     public let tool: any ToolExecutor
   }
@@ -121,7 +121,7 @@ private struct BoundASKTool: ToolExecutor {
       do {
         let outcome = try await client.apply(plan)
         // Do not check cancellation after a committed effect. Return its receipt so
-        // NativeAgent can journal it before cancellation stops future work.
+        // Runo can journal it before cancellation stops future work.
         return ToolResult(
           callID: call.id, toolName: call.name, output: try json(outcome),
           metadata: [

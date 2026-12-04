@@ -1,6 +1,6 @@
-# AppleLocalAILocalModels
+# AcoLocalModels
 
-AppleLocalAI용 **선택 local-model adapter package**다. Root `AppleLocalAI`와 독립적으로 추가하며 CoreAI, MLX, LiteRT dependency를 이 package 안에 격리한다.
+Aco용 **선택 local-model adapter package**다. Root `Aco`와 독립적으로 추가하며 CoreAI, MLX, LiteRT dependency를 이 package 안에 격리한다.
 
 현재 dependency revision/version은 [`Package.swift`](Package.swift)가 유일한 정본이다. 모델 artifact의 실제 weights/export revision과 Swift source revision은 별도이므로 artifact hash를 따로 검증해야 한다.
 

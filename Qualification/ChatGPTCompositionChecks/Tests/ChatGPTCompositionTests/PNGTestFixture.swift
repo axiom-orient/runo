@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
 
 /// Small, independently encoded fixtures. Does not call production PNG/CRC/codec logic.

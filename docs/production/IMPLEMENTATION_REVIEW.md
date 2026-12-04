@@ -53,4 +53,4 @@ Current 소스에서 추가 correctness를 입증하지 못하는 전면 rewrite
 
 동시에 candidate ID가 artifact path를 comma join하여 `['a,b','c']`와 `['a','b,c']`를 구분하지 못하고 provider ID를 포함하지 않는 identity collision을 확인했다. 길이-prefix path encoding과 provider authority 포함으로 수정했다. 새로운 abstraction은 syntax owner 하나뿐이며 backend protocol·effect path는 건드리지 않았다.
 
-변경 후 ModelHub 13 tests를 3회 반복, release build까지 warnings-as-errors로 통과했다. 상위 영향 경로는 Core 57, Runtime 99, Account 50, Text 3, Image 3 및 NativeAgent target build를 재검증했다.
+변경 후 ModelHub 13 tests를 3회 반복, release build까지 warnings-as-errors로 통과했다. 상위 영향 경로는 Core 57, Runtime 99, Account 50, Text 3, Image 3 및 Runo target build를 재검증했다.

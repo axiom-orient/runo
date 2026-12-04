@@ -13,7 +13,7 @@ import time
 
 
 def main():
-    if len(sys.argv) != 3 or os.environ.get('NATIVEAGENT_LIVE_FOUNDATION') != '1':
+    if len(sys.argv) != 3 or os.environ.get('RUNO_LIVE_FOUNDATION') != '1':
         raise SystemExit(__doc__)
     executable = str(Path(sys.argv[1]).resolve(strict=True))
     root = Path(sys.argv[2]).resolve()

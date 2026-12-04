@@ -1,8 +1,8 @@
-import AppleLocalAICore
+import AcoCore
 import Foundation
 import FoundationModels
 
-public struct AppleLocalAIRequest: Sendable {
+public struct AcoRequest: Sendable {
   /// The original Foundation Models prompt. No parallel prompt representation
   /// is introduced by the package.
   public let prompt: Prompt
@@ -13,7 +13,7 @@ public struct AppleLocalAIRequest: Sendable {
       let normalized = try NormalizedPrompt(text)
       self.prompt = Prompt(normalized.value)
     } catch {
-      throw AppleLocalAIError.emptyPrompt
+      throw AcoError.emptyPrompt
     }
   }
 
@@ -22,7 +22,7 @@ public struct AppleLocalAIRequest: Sendable {
   public init(text: String, imageURL: URL, imageLabel: String? = nil) throws {
     let normalized: NormalizedPrompt
     do { normalized = try NormalizedPrompt(text) }
-    catch { throw AppleLocalAIError.emptyPrompt }
+    catch { throw AcoError.emptyPrompt }
 
     self.prompt = Prompt {
       normalized.value

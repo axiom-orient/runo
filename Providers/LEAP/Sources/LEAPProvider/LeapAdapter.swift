@@ -293,11 +293,11 @@ private final class LeapLiveTextSession: LeapTextSession, @unchecked Sendable {
           cause = current.cause
         }
         let detail = String(decoding: causes.joined(separator: "\n").utf8.prefix(2_048), as: UTF8.self)
-        let logger = Logger(subsystem: "nativeagent.leap", category: "text-generation")
+        let logger = Logger(subsystem: "runo.leap", category: "text-generation")
         logger.error("Native generation failed: \(detail, privacy: .private)")
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-native-agent-debug-diagnostics")
-          || ProcessInfo.processInfo.environment["NATIVE_AGENT_DEBUG_DIAGNOSTICS"] == "1" {
+        if ProcessInfo.processInfo.arguments.contains("-runo-debug-diagnostics")
+          || ProcessInfo.processInfo.environment["RUNO_DEBUG_DIAGNOSTICS"] == "1" {
           logger.error("Opt-in native diagnostic: \(detail, privacy: .public)")
         }
         #endif
