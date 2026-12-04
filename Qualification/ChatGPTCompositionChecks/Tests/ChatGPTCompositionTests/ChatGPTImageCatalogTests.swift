@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import ImageIO
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
 import Testing
 

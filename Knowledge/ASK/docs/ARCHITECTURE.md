@@ -35,6 +35,6 @@ Derived views와 format adapters는 canonical journal을 대신하지 않는다.
 
 ## 선택 경계
 
-MCP는 external transport다. FoundationModels는 선택 observation adapter다. Document, SourceCapture, MarkdownWiki와 UI packages는 별도 public contracts를 가진다. ASKTutor는 ASK knowledge를 읽지만 tutoring state를 독립 소유한다. NativeAgent가 필요한 경우 consumer app이 두 SDK를 직접 조립한다.
+MCP는 external transport다. FoundationModels는 선택 observation adapter다. Document, SourceCapture, MarkdownWiki와 UI packages는 별도 public contracts를 가진다. ASKTutor는 ASK knowledge를 읽지만 tutoring state를 독립 소유한다. Runo가 필요한 경우 consumer app이 두 SDK를 직접 조립한다.
 
 root `ASKClient.query`의 no-hidden-write 계약을 하위 library의 직접 materialization API에 자동 확장하지 않는다. 각 호출 surface는 자기 공개 계약과 host 권한을 따른다.

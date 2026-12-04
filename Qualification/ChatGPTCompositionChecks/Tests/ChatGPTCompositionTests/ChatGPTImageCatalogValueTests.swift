@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 
 @Suite struct ChatGPTImageCatalogValueTests {
     private func encodedCatalog(defaultValue: String) throws -> Data {

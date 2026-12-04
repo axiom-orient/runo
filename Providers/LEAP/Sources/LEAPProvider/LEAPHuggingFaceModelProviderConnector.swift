@@ -123,7 +123,7 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
     }
     let modelPath = candidate.artifactPaths[0]
     let temporaryDirectory = FileManager.default.temporaryDirectory
-      .appending(path: "native-agent-leap-hub-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
+      .appending(path: "runo-leap-hub-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
       at: temporaryDirectory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])

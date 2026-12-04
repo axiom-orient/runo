@@ -6,4 +6,4 @@ SwiftPM product는 두 형제 framework를 함께 연결한다. SwiftPM/Xcode가
 
 이 package는 download, residency, inference, cancellation 또는 unload를 소유하지 않는다. 모델 수명은 LEAPProvider와 host LocalBackend가 소유한다. 정확한 URL/checksum은 [Package.swift](Package.swift)가 정본이며 실제 동작은 별도 검증한다.
 
-The current root distribution requires Swift 6.3, iOS 26.5 and macOS 26.0. The official LEAP 0.11 inference_engine Mach-O declares these OS floors, despite the upstream package declaration; NativeAgent follows the actual binary. Independent MLX and LiteRT source packages retain their own supported OS floors.
+The current root distribution requires Swift 6.3, iOS 26.5 and macOS 26.0. The official LEAP 0.11 inference_engine Mach-O declares these OS floors, despite the upstream package declaration; Runo follows the actual binary. Independent MLX and LiteRT source packages retain their own supported OS floors.

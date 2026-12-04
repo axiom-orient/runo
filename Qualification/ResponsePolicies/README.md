@@ -9,7 +9,7 @@ python3 Agent/scripts/verify_local.py --evidence $TMPDIR/native-proof --label bu
   swift build --package-path Qualification/ResponsePolicies \
   --scratch-path $TMPDIR/native-proof/build --product DurableLiveQualification --jobs 4 -Xswiftc -warnings-as-errors
 python3 Agent/scripts/verify_local.py --evidence $TMPDIR/native-proof --label lifecycle --timeout 180 -- \
-  env NATIVEAGENT_LIVE_FOUNDATION=1 python3 Qualification/ResponsePolicies/check_durable_lifecycle.py \
+  env RUNO_LIVE_FOUNDATION=1 python3 Qualification/ResponsePolicies/check_durable_lifecycle.py \
   $TMPDIR/native-proof/build/debug/DurableLiveQualification $TMPDIR/native-proof/new-data
 ```
 

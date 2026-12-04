@@ -2,7 +2,7 @@
 
 ## 정체성
 
-ASK의 근거 지식을 사용하는 learner/session/practice/evaluation/plan·insight domain SDK다. caller는 TutorKernel을 명시 model/store와 조립하는 앱 개발자다. 학습 UI와 계정은 host 책임이다. NativeAgent 실행 원장·ASK 지식 truth를 대체하는 앱은 비목표다.
+ASK의 근거 지식을 사용하는 learner/session/practice/evaluation/plan·insight domain SDK다. caller는 TutorKernel을 명시 model/store와 조립하는 앱 개발자다. 학습 UI와 계정은 host 책임이다. Runo 실행 원장·ASK 지식 truth를 대체하는 앱은 비목표다.
 
 ## 변하면 안 되는 것
 

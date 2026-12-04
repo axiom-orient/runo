@@ -9,7 +9,7 @@ import CLiteRTLM
 /// LiteRTEmbeddingModel alone decides admission, cancellation and shutdown.
 /// Queue closures retain this object until every native call has returned.
 final class NativeEmbeddingResident: @unchecked Sendable {
-  private let queue = DispatchQueue(label: "NativeAgent.LiteRTEmbedding.native", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "Runo.LiteRTEmbedding.native", qos: .userInitiated)
   private var handle: OpaquePointer?
 
   deinit {

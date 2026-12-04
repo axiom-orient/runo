@@ -102,7 +102,7 @@ final class MLXTextTests: XCTestCase {
 
   func testModelClientRejectsUnsupportedCapabilitiesBeforeLoading() async throws {
     let root = FileManager.default.temporaryDirectory.appending(
-      path: "NativeAgentMLXTextClient-\(UUID().uuidString)")
+      path: "RunoMLXTextClient-\(UUID().uuidString)")
     let store = try ModelArtifactStore(rootURL: root)
     let runtime = MLXTextRuntime(store: store)
     let model = try MLXModel(
@@ -621,7 +621,7 @@ final class MLXTextTests: XCTestCase {
 
   private func temporaryDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(
-      path: "native-agent-mlx-tests-\(UUID().uuidString)")
+      path: "runo-mlx-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
     addTeardownBlock { try? FileManager.default.removeItem(at: url) }
     return url

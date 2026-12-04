@@ -7,7 +7,7 @@ import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
 
 from apple_package_runner import run_package_command, uses_xcode_ios_runner, xcodebuild_command
 ROOT=Path(__file__).resolve().parents[1]
-SOURCE=ROOT/'Agent/NativeAgentPackage'
+SOURCE=ROOT/'Agent/RunoPackage'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--host', action='store_true', help='Explicit SwiftPM host contract qualification, not an iOS/native-provider gate.')
 parser.add_argument('--filter', help='Run only the selected SwiftPM test identifiers (requires --host).')
@@ -19,7 +19,7 @@ OUT=args.output.resolve(); OUT.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as temporary:
     work=Path(temporary); hashes={}
-    for group,excluded in [('Sources','NativeAgentManager'),('Tests','NativeAgentManagerTests')]:
+    for group,excluded in [('Sources','RunoManager'),('Tests','RunoManagerTests')]:
         for source in (SOURCE/group).rglob('*'):
             if not source.is_file() or excluded in source.relative_to(SOURCE/group).parts or source.name=='.DS_Store': continue
             relative=source.relative_to(SOURCE)
@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
         for source in [dependency/'Package.swift', *sorted((dependency/'Sources').rglob('*.swift'))]:
             hashes[str(source.relative_to(ROOT))] = hashlib.sha256(source.read_bytes()).hexdigest()
     manifest=(SOURCE/'Package.swift').read_text()
-    manifest=manifest.replace('  "NativeAgentManager",\n','',1)
-    for kind,name in [('target','NativeAgentManager'),('testTarget','NativeAgentManagerTests')]:
+    manifest=manifest.replace('  "RunoManager",\n','',1)
+    for kind,name in [('target','RunoManager'),('testTarget','RunoManagerTests')]:
         pattern=rf'    \.{kind}\(\s*name: "{name}"'
         match=re.search(pattern,manifest)
         if not match: raise RuntimeError(f'Manifest changed; cannot locate {name}')
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
       'sourceHashes':hashes,
       'runner':'host-contracts' if args.host else ('ios-simulator' if uses_xcode_ios_runner() else 'host-contracts'),
       'testFilter':args.filter,
-      'excluded':['NativeAgentManager','NativeAgentManagerTests','actual providers/OS permissions/consumer UI'] + (['iOS-only conditional branches'] if args.host or not uses_xcode_ios_runner() else []),
+      'excluded':['RunoManager','RunoManagerTests','actual providers/OS permissions/consumer UI'] + (['iOS-only conditional branches'] if args.host or not uses_xcode_ios_runner() else []),
       'note':'Generated qualification manifest only; byte-identical selected source. Explicit --host validates host contracts only. The default macOS path targets an iOS Simulator. Model test fixtures are not evidence of live model inference.'
     },ensure_ascii=False,indent=2)+'\n')
     print('PASS' if verification_code==0 else 'FAIL')

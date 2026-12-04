@@ -7,14 +7,14 @@
 ```text
 Host composition
 ├─ NativeLanguageModels → ModelSession → ModelRuntime → LanguageModelCore
-├─ NativeAgent → LanguageModelRuntime / LanguageModelCore
+├─ Runo → LanguageModelRuntime / LanguageModelCore
 │  └─ 선택 AgentManager / Skills / Memory / Goals / Evolution / Consensus / OS tools
 ├─ ASK → 자체 knowledge/source/evidence/application packages
 │  └─ 선택 ASKTutor / document / capture / UI / MCP / Apple adapter
 └─ 선택 integration adapters
    ├─ ChatGPTAgent / ChatGPTImageCapability → Agent + 해당 ChatGPT service
-   ├─ ASKAgentTools → NativeAgent tool contract + ASKClient
-   └─ NativeAgentMCP → Agent + external MCP
+   ├─ ASKAgentTools → Runo tool contract + ASKClient
+   └─ RunoMCP → Agent + external MCP
 
 Providers → Core/Runtime + vendor SDK / ModelHub / ModelArtifactStore
 FoundationModelsBridge → Core + Apple FoundationModels
@@ -23,7 +23,7 @@ Qualification → 필요한 production products (반대 의존 금지)
 
 루트는 범용 package collection이다. Root manifest는 기존 Agent/model/provider/account/image/knowledge/UI target을 각각 concrete product로 공개한다. 앱 이름의 product나 조합 target을 두지 않는다. 앱은 필요한 product를 선택하고 구체 모듈을 직접 import하며 host composition을 소유한다. Core/kernel의 의존 방향과 concern별 state owner는 배포 방식과 무관하게 유지한다.
 
-Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Providers는 Agent 승인/저장소를 import하지 않는다. same-process Swift composition에 새 HTTP/MCP gateway나 global manager를 끼우지 않는다. 이전 AppleLocalAI 보관 API와 과거 배포 도구는 명시적으로 폐기했다. 현재 provider만 연결하며 하위 라이브러리 호환이나 데이터 이행 경로를 두지 않는다.
+Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Providers는 Agent 승인/저장소를 import하지 않는다. same-process Swift composition에 새 HTTP/MCP gateway나 global manager를 끼우지 않는다. 이전 Aco 보관 API와 과거 배포 도구는 명시적으로 폐기했다. 현재 provider만 연결하며 하위 라이브러리 호환이나 데이터 이행 경로를 두지 않는다.
 
 ## Authoritative owner
 
@@ -35,7 +35,7 @@ Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Provi
 | host config별 runtime 재사용 | ModelExecutorStore | 전역 자동 dedup/병렬 pool/provider 선택 |
 | 직접 native backend load/final release | LocalBackend + 해당 provider resident | Agent operation cleanup |
 | credential/transport/native mechanism | 구체 provider | Agent/ASK domain authority |
-| Agent 승인·effect identity·복구 | NativeAgent domain/execution | knowledge 정본, remote rollback 보장 |
+| Agent 승인·effect identity·복구 | Runo domain/execution | knowledge 정본, remote rollback 보장 |
 | session/effect durable refs | Agent Store | 외부 서비스 전체 transaction |
 | source/knowledge/receipt/journal | ASK의 domain별 owner | Agent execution approval |
 | artifact bytes/lease/publication | ModelArtifactStore 또는 해당 artifact adapter | 모델 선택·대화 transcript |

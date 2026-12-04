@@ -1,7 +1,7 @@
 import LanguageModelRuntime
 
 extension LiteRTProvider {
-  /// One host lifetime, reusable by NativeAgent and an Apple session bridge.
+  /// One host lifetime, reusable by Runo and an Apple session bridge.
   public static func localBackend(
     for model: LiteRTTextModel,
     runtimeID: ModelRuntimeID? = nil,

@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
 
 @Suite("Image input admission: no silent fallback")

@@ -6,7 +6,7 @@ calls the text generation adapter. Both independent adapters now consume the sam
 0.18.0 binary from `LiteRTNative`. iOS/macOS builds require that pinned library; missing
 binaries or older C interfaces fail compilation rather than selecting a compatibility path.
 
-The root `NativeAgent` manifest exposes `EmbeddingCore` and `LiteRTEmbeddingProvider`
+The root `Runo` manifest exposes `EmbeddingCore` and `LiteRTEmbeddingProvider`
 as separate products. The adapter uses the existing ModelArtifactStore for verified
 artifact preparation/leases and Hugging Face for the explicit fixed-revision download.
 Agent, ASK, application databases and remote embedding services remain absent.

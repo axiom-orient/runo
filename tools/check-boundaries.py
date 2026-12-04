@@ -68,7 +68,7 @@ def acyclic(node):
     return result
 check("local package graph is acyclic", all(acyclic(node) for node in graph), "all local manifests")
 
-for relative in ("Agent/NativeAgentPackage", "Model/LanguageModelCore", "Model/LanguageModelRuntime",
+for relative in ("Agent/RunoPackage", "Model/LanguageModelCore", "Model/LanguageModelRuntime",
                  "Model/NativeLanguageModels", "Model/FoundationModelsBridge", "Model/ModelArtifactStore",
                  "Model/ModelHub", "Providers/AppleSystemModel", "Providers/MLX", "Providers/LiteRT",
                  "Providers/LEAP", "Providers/ChatGPT/Account", "Providers/ChatGPT/Text",
@@ -76,7 +76,7 @@ for relative in ("Agent/NativeAgentPackage", "Model/LanguageModelCore", "Model/L
                  "Knowledge/ASK/Packages/ASKAgentTools"):
     check("required package exists: " + relative, (ROOT / relative / "Package.swift").is_file(), relative)
 
-check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/NativeAgentPackage"]) == {
+check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/RunoPackage"]) == {
     ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}, "Agent root manifest")
 check("Runtime selects only Core", set(graph[ROOT / "Model/LanguageModelRuntime"]) == {
     ROOT / "Model/LanguageModelCore"}, "Runtime manifest")
@@ -90,18 +90,18 @@ for manifest in manifests:
     relative = str(package.relative_to(ROOT))
     if package.is_relative_to(ROOT / "Providers"):
         check("provider has no Agent/ASK imports: " + relative,
-              not any(name.startswith("NativeAgent") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
-    if package == ROOT / "Agent/NativeAgentPackage":
+              not any(name.startswith("Runo") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
+    if package == ROOT / "Agent/RunoPackage":
         check("Agent has no concrete provider imports", not actual_imports.intersection({
             "FoundationModels", "MLX", "MLXProvider", "LiteRTProvider", "LEAPProvider", "LeapSDK",
             "ChatGPTAccount", "ChatGPTText", "ChatGPTTextProvider", "ChatGPTImage", "ASK"}), relative + "/Sources")
     if package in {ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}:
         check("common model has no Agent/vendor/knowledge imports: " + relative,
-              not any(name.startswith("NativeAgent") or name in {
+              not any(name.startswith("Runo") or name in {
                   "FoundationModels", "MLX", "MLXLLM", "LeapSDK", "CLiteRTLM", "ASK", "ChatGPTAccount"
               } for name in actual_imports), relative + "/Sources")
     if package == ROOT / "Knowledge/ASK":
-        check("ASK root has no Agent imports", not any(name.startswith("NativeAgent") for name in actual_imports), relative + "/Sources")
+        check("ASK root has no Agent imports", not any(name.startswith("Runo") for name in actual_imports), relative + "/Sources")
 
 facade = source_text(ROOT / "Model/NativeLanguageModels")
 check("façade does not create a second task/executor/store/IO authority",
@@ -119,7 +119,7 @@ check("ASK mutation always requires approval and exact bound plan",
       bool(re.search(r"approvalPolicy:\s*\.requireApproval,\s*effect:\s*\.mutation", ask_adapter)) and "call.arguments == expected" in ask_adapter,
       "Kernel performs approval; direct executor calls remain trusted-host operations")
 check("ASK adapter creates no store, replica or worker task", not any(value in ask_adapter for value in ("FileManager", "SQLite", "Task {", "Task.detached")), "ASK adapter is a contract projection")
-factory = read("Agent/NativeAgentPackage/Packages/ChatGPTAgent/Sources/ChatGPTAgent/ChatGPTAgentFactory.swift")
+factory = read("Agent/RunoPackage/Packages/ChatGPTAgent/Sources/ChatGPTAgent/ChatGPTAgentFactory.swift")
 check("ChatGPT Agent factory preserves auth-before-mutation",
       factory.index("admitRuntimeCreation(") < factory.index("manager.createAgent("), "optional ChatGPTAgent adapter")
 check("ChatGPT text factory does not install image effects",
@@ -148,9 +148,9 @@ check("LEAP previous cache/session adoption is absent",
       ".downloads.v1" not in (ROOT / "Providers/LEAP/Sources/LEAPProvider/Downloader.swift").read_text()
       and "func bind(" not in (ROOT / "Providers/LEAP/Sources/LEAPProvider/Downloader.swift").read_text(), "retirement")
 check("MapKit placemark API is absent",
-      ".placemark" not in (ROOT / "Agent/NativeAgentPackage/Sources/NativeAgentTools/Maps/MapSearchToolPack.swift").read_text(), "retirement")
+      ".placemark" not in (ROOT / "Agent/RunoPackage/Sources/RunoTools/Maps/MapSearchToolPack.swift").read_text(), "retirement")
 check("Retired migration entrypoints are absent",
-      not any((HOLD / path).is_file() for path in ("AppleLocalAI/Package.swift", "NativeAgentRelease/scripts/release.py")),
+      not any((HOLD / path).is_file() for path in ("Aco/Package.swift", "RunoRelease/scripts/release.py")),
       "explicit source/API retirement; ignored caches are outside scope")
 for url, version in (("https://github.com/ml-explore/mlx-swift", "0.32.3"),
                      ("https://github.com/ml-explore/mlx-swift-lm", "3.32.3")):

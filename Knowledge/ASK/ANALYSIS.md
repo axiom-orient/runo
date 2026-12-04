@@ -2,7 +2,7 @@
 
 ## Verdict·책임 경계
 
-**방향 MAINTAIN/IMPROVE. 확신도 중간: canonical write/read owner와 호출 추적, 전체 root integration는 미검증.** ASK는 NativeAgent의 하위 memory store가 아니라 source/evidence/approved knowledge를 소유하는 독립 SDK다. caller는 ASKClient를 구성하는 앱/도구/Agent adapter다. 원본 근거·승인 journal·파생 projection을 분리하는 가치가 있다.
+**방향 MAINTAIN/IMPROVE. 확신도 중간: canonical write/read owner와 호출 추적, 전체 root integration는 미검증.** ASK는 Runo의 하위 memory store가 아니라 source/evidence/approved knowledge를 소유하는 독립 SDK다. caller는 ASKClient를 구성하는 앱/도구/Agent adapter다. 원본 근거·승인 journal·파생 projection을 분리하는 가치가 있다.
 
 ## 공개 surface·입출력·호출·활성 조건
 

@@ -18,16 +18,16 @@ Apple Core/Session root에서 LocalModels/LEAP의 vendor manifest를 분리한�
 
 | 이전 | 이후·보존 의미 |
 |---|---|
-| `import NativeAgentChatGPTSubscription` | 사용하는 기능별 `ChatGPTAccount`, `ChatGPTText`, `ChatGPTImage` import |
+| `import RunoChatGPTSubscription` | 사용하는 기능별 `ChatGPTAccount`, `ChatGPTText`, `ChatGPTImage` import |
 | `ChatGPTAccountSession.beginSignIn/completeSignIn/cancelSignIn/status/signOut` | 이름·호출 의미 유지, import만 Account |
 | `account.models/resolvedModel/rateLimits` | `ChatGPTTextSession(account: account).models/resolvedModel/rateLimits`; 재사용 session은 host/connector가 소유 |
 | `ChatGPTModelClient(account:...)` | 같은 공개 이름·account convenience 보존; TextSession 공유 init 추가 |
 | `ChatGPTImageClient(account:...)` | 같은 이름/연산 보존, raw bytes 타입은 `ChatGPTImageContent` |
 | raw image request/result의 `ModelBinaryContent` | `ChatGPTImageContent(mimeType:data:filename:)`. Agent layer 공개 `ModelBinaryContent`는 유지, adapter에서 변환 |
-| `import NativeAgentProviderChatGPT` | Text runtime/factory는 `ChatGPTTextProvider`; image는 `ChatGPTImageCapability` |
+| `import RunoProviderChatGPT` | Text runtime/factory는 `ChatGPTTextProvider`; image는 `ChatGPTImageCapability` |
 | factory `installImageSkills` 및 자동 image 연결 | 삭제. `additionalCapabilities`, `skillIntentService`, `ChatGPTImageSkills.installDefaultSkills`를 host가 명시 호출 |
 | Image 코드의 `ChatGPTRuntime.providerID` 의존 | `ChatGPTImagesCapability.providerID`; 문자열 `chatgpt.subscription` 보존 |
-| `AppleLocalAI` root의 LocalModels/LEAP products | 같은 product/module 이름을 `AppleLocalAI/Packages/AppleLocalAILocalModels`, `.../AppleLocalAILEAP`에서 선택 |
+| `Aco` root의 LocalModels/LEAP products | 같은 product/module 이름을 `Aco/Packages/AcoLocalModels`, `.../AcoLEAP`에서 선택 |
 
 ## 결과·보존 조건
 
@@ -37,6 +37,6 @@ Apple Core/Session root에서 LocalModels/LEAP의 vendor manifest를 분리한�
 
 ## LEAP 바이너리 공통 배포 경계
 
-사용자의 backend owner 수렴 요구 중, 두 frontend가 선언한 동일 `LeapSDK` URL·checksum을 `NativeAILeapSDK`의 한 binary target으로 통합한다. LEAPProvider와 AppleLocalAILEAP는 같은 `LeapSDK` product를 의존한다. 기존 SDK version/checksum·module name·각 public runtime API는 보존한다.
+사용자의 backend owner 수렴 요구 중, 두 frontend가 선언한 동일 `LeapSDK` URL·checksum을 `NativeAILeapSDK`의 한 binary target으로 통합한다. LEAPProvider와 AcoLEAP는 같은 `LeapSDK` product를 의존한다. 기존 SDK version/checksum·module name·각 public runtime API는 보존한다.
 
 이 결정은 package/binary identity의 단일 owner만 확정한다. model install/cache/residency/cancellation owner 통합, MLX exact pin 충돌, 두 runtime의 실제 공존은 별개 조건이다. 단일 바이너리 선언을 단일 native runtime 증거로 간주하지 않는다. 기존 sealed-source 배포 루트에 공통 manifest를 넣어 local dependency가 배포 밖으로 탈출하지 않게 한다.

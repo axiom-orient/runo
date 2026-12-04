@@ -6,7 +6,7 @@
 
 ModelHub의 Hugging Face repository/revision syntax를 `HubRepositorySyntax` 하나의 owner로 수렴했다. Address와 ImportCandidate의 중복·불일치 validation을 제거하고, 공식 repo ID/Git ref 제한을 fail-closed로 적용했다. Candidate identity는 provider authority를 포함하고 artifact path를 UTF-8 length-prefix로 직렬화하여 delimiter collision을 제거했다. public type/function shape와 backend protocol은 유지했다.
 
-변경 경로는 ModelHub 테스트 13개를 3회 반복하고 release build까지 `-warnings-as-errors`로 확인했다. Core 57 / Runtime 99 / Account 50 / Text 3 / Image 3과 NativeAgent target build도 다시 통과했다. `ModelArtifactStore`는 현재 Linux에 CryptoKit module이 없어 NOT_RUN이다. Apple SDK/device/live service gate는 아래 P0/P1에 그대로 남긴다.
+변경 경로는 ModelHub 테스트 13개를 3회 반복하고 release build까지 `-warnings-as-errors`로 확인했다. Core 57 / Runtime 99 / Account 50 / Text 3 / Image 3과 Runo target build도 다시 통과했다. `ModelArtifactStore`는 현재 Linux에 CryptoKit module이 없어 NOT_RUN이다. Apple SDK/device/live service gate는 아래 P0/P1에 그대로 남긴다.
 
 ## 이전 callback 리팩토링에서 구현한 항목
 
@@ -36,4 +36,4 @@ ASKAgentTools/MCP는 실제 dependency resolution과 root/adapter/peer 통합 �
 
 OpenAI API backend, App Server, 추가 native provider, ASK repository 분리는 제품 요구가 확정된 경우만 진행한다. `.transparent` 요청 의도와 실제 alpha 결과는 별개다. provider/manifest pin을 임의 갱신하지 않는다.
 
-MigrationHold와 이전 AppleLocalAI public API는 사용자의 명시적 폐기 요청으로 제거했다. 그 밖의 현재 optional/public surface는 consumer와 실제 계약을 확인한다. 과거 evidence는 imported-baseline으로 보존하며 현재 PASS와 혼합하지 않는다. correctness를 개선하지 않는 추가 추상화·wrapper·문서 복제는 만들지 않는다.
+MigrationHold와 이전 Aco public API는 사용자의 명시적 폐기 요청으로 제거했다. 그 밖의 현재 optional/public surface는 consumer와 실제 계약을 확인한다. 과거 evidence는 imported-baseline으로 보존하며 현재 PASS와 혼합하지 않는다. correctness를 개선하지 않는 추가 추상화·wrapper·문서 복제는 만들지 않는다.

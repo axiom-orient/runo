@@ -3,8 +3,8 @@ options:
   deploymentTarget:
     iOS: "26.5"
 packages:
-  NativeAgent:
-    path: ../../../Agent/NativeAgentPackage
+  Runo:
+    path: ../../../Agent/RunoPackage
   LEAPProvider:
     path: ..
   ModelArtifactStore:
@@ -28,10 +28,10 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.leap-qualification
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.leap-qualification
     dependencies:
-      - package: NativeAgent
-        product: NativeAgent
+      - package: Runo
+        product: Runo
       - package: LEAPProvider
       - package: ModelArtifactStore
   LeapQualificationTests:
@@ -42,7 +42,7 @@ targets:
       - target: LeapQualification
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.leap-qualification-tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.leap-qualification-tests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LeapQualification.app/LeapQualification"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:

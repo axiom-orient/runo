@@ -1,7 +1,7 @@
 # ASKAgentTools
 
 ASK에 Agent 의존성을 넣지 않는 선택형 `ASKClient` → `ToolExecutor` adapter.
-query/plan/receipt/knowledge는 ASK, 승인·effect journal은 NativeAgent가 소유한다.
+query/plan/receipt/knowledge는 ASK, 승인·effect journal은 Runo가 소유한다.
 
 `queryTool(typedQuery)`는 host가 고정한 query를 읽기 도구로 제공한다. 모델 arguments는 빈 object만 허용한다.
 `prepare(command)`는 effect-free plan/dryRun을 수행해 plan/preview/tool을 반환한다.

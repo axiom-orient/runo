@@ -22,7 +22,7 @@ CASES = [
     ('native-language-models', 'test', 'Model/NativeLanguageModels', None, 'Facade projection, not live inference'),
     ('model-hub', 'test', 'Model/ModelHub', None, 'Hub contract tests, not a live download'),
     ('apple-system-contract', 'test', 'Providers/AppleSystemModel', None, 'Common adapter tests; Apple-only tests are conditional and not qualified on Linux'),
-    ('native-root-build', 'build', 'Agent/NativeAgentPackage', 'NativeAgent', 'Actual manifest kernel target; NOT the Manager or full package'),
+    ('native-root-build', 'build', 'Agent/RunoPackage', 'Runo', 'Actual manifest kernel target; NOT the Manager or full package'),
     ('chatgpt-account', 'test', 'Providers/ChatGPT/Account', None, 'Actual account lifecycle; injected credential/authorization ports, no native login proof'),
     ('chatgpt-text', 'test', 'Providers/ChatGPT/Text', None, 'Actual Text + Account composition; controlled transport, no live subscription proof'),
     ('chatgpt-image', 'test', 'Providers/ChatGPT/Image', None, 'Actual Image + Account composition; completion ownership, not pixel/provider quality'),

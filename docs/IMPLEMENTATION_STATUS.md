@@ -1,4 +1,4 @@
-# NativeAgent — IMPLEMENTATION_STATUS
+# Runo — IMPLEMENTATION_STATUS
 
 ## 메인 통합 · 2026-10-08
 
@@ -31,16 +31,16 @@ LEAP background cache/session은 현재 v2만 사용하며 이전 메타데이�
 | Apple 모델 adapter 경계 | [ANALYSIS](../Model/FoundationModelsBridge/ANALYSIS.md) |
 | MLX·LiteRT·LEAP native provider | [ANALYSIS](../Providers/ANALYSIS.md) |
 | ChatGPT Account·Text·Image | [ANALYSIS](../Providers/ChatGPT/ANALYSIS.md) |
-| NativeAgent 실행 시스템 | [ANALYSIS](../Agent/NativeAgentPackage/ANALYSIS.md) |
-| ChatGPT Agent 조립·이미지 capability | [ANALYSIS](../Agent/NativeAgentPackage/Packages/ChatGPTImageCapability/ANALYSIS.md) |
-| NativeAgentMCP | [ANALYSIS](../Agent/NativeAgentPackage/Packages/NativeAgentMCP/ANALYSIS.md) |
+| Runo 실행 시스템 | [ANALYSIS](../Agent/RunoPackage/ANALYSIS.md) |
+| ChatGPT Agent 조립·이미지 capability | [ANALYSIS](../Agent/RunoPackage/Packages/ChatGPTImageCapability/ANALYSIS.md) |
+| RunoMCP | [ANALYSIS](../Agent/RunoPackage/Packages/RunoMCP/ANALYSIS.md) |
 | ASK 지식 실행 시스템 | [ANALYSIS](../Knowledge/ASK/ANALYSIS.md) |
 | ASKAgentTools | [ANALYSIS](../Knowledge/ASK/Packages/ASKAgentTools/ANALYSIS.md) |
 | ASKTutor | [ANALYSIS](../Knowledge/ASK/Packages/ASKTutor/ANALYSIS.md) |
 | UI 프레젠테이션 | [ANALYSIS](../UI/ANALYSIS.md) |
 | Qualification·검증 도구·외부 경계 | [ANALYSIS](../Qualification/ANALYSIS.md) |
 
-각 ANALYSIS가 caller/handler/input/state/effect/output·실제 경로·findings를 소유한다. 독립 제품 정체성은 [NativeAgent](../Agent/NativeAgentPackage/docs/IDENTITY_AND_EVOLUTION.md), [ASK](../Knowledge/ASK/docs/IDENTITY_AND_EVOLUTION.md), [ASKTutor](../Knowledge/ASK/Packages/ASKTutor/docs/IDENTITY_AND_EVOLUTION.md)가 소유한다. root는 이를 단일 제품으로 합치지 않는다.
+각 ANALYSIS가 caller/handler/input/state/effect/output·실제 경로·findings를 소유한다. 독립 제품 정체성은 [Runo](../Agent/RunoPackage/docs/IDENTITY_AND_EVOLUTION.md), [ASK](../Knowledge/ASK/docs/IDENTITY_AND_EVOLUTION.md), [ASKTutor](../Knowledge/ASK/Packages/ASKTutor/docs/IDENTITY_AND_EVOLUTION.md)가 소유한다. root는 이를 단일 제품으로 합치지 않는다.
 
 
 ## 현재 실행 경로와 변경
@@ -61,7 +61,7 @@ listener만 취소하고 accepted connection을 놓던 경로를 제거했다. �
 | Core / Runtime / façade | 57 / 99 / 3 테스트 | controlled provider 계약; native 추론 아님 |
 | Hub / AppleSystem common | 13 / 10 테스트 | Hub는 strict repo/ref identity 포함; 실제 다운로드/Apple 모델 분기 제외 |
 | Account / Text / Image | 50 / 3 / 3 테스트, debug/release, 각 3회 반복 | Account native socket 14개는 Linux에서 NOT_RUN |
-| TextProvider / NativeAgent target | 실제 manifest build PASS | TextProvider release도 PASS; full Manager 아님 |
+| TextProvider / Runo target | 실제 manifest build PASS | TextProvider release도 PASS; full Manager 아님 |
 | Agent exact-source kernel | 571 Swift Testing + 3 XCTest | Manager/NaturalLanguage 제외한 검증 manifest |
 | ChatGPT wire | 44 테스트 × 3회, 실제 local HTTP | 원격 계정/서비스와 loopback 로그인 아님 |
 | 공개 consumer | 재배치 6-package compile/link + Core/미지원 host 거부 실행 | README의 서비스 함수는 컴파일만 하고 호출하지 않음 |
@@ -77,6 +77,6 @@ Network.framework compile/runtime와 callback receipt ordering, native drain dea
 
 ## 2026-10-07 native baseline update
 
-현재 의존성은 MLX Swift 0.32.3, MLX Swift LM 3.32.3, Hugging Face 0.13.0, Transformers 1.3.4, LiteRT-LM 0.18.0, LEAP 0.11.0-SNAPSHOT이다. LEAP upstream은 프리릴리스다. Root는 MLXProvider/MLXModelRegistry를 공개하며 LEAP 형제 inference_engine을 함께 연결한다. 이전 AppleLocalAI/MigrationHold·옛 release 도구·nested LEAP 서명 도구는 명시적 폐기 요청으로 제거했다. 기존 게시 버전은 다시 쓰지 않는다. 실제 실행 상태는 새 검증 보고서에서 확인하며 unrelated SDK gate를 PASS로 승계하지 않는다.
+현재 의존성은 MLX Swift 0.32.3, MLX Swift LM 3.32.3, Hugging Face 0.13.0, Transformers 1.3.4, LiteRT-LM 0.18.0, LEAP 0.11.0-SNAPSHOT이다. LEAP upstream은 프리릴리스다. Root는 MLXProvider/MLXModelRegistry를 공개하며 LEAP 형제 inference_engine을 함께 연결한다. 이전 Aco/MigrationHold·옛 release 도구·nested LEAP 서명 도구는 명시적 폐기 요청으로 제거했다. 기존 게시 버전은 다시 쓰지 않는다. 실제 실행 상태는 새 검증 보고서에서 확인하며 unrelated SDK gate를 PASS로 승계하지 않는다.
 
 최신 dependency update의 범위와 실제 검증은 [0.1.2 보고서](verification/current/native-libraries-20261007/REPORT.md)가 소유한다. Swift Markdown 0.9.0 및 SwiftMCP 0.4.2도 갱신·검증했다. 실기기 실행 미확인은 보고서에 별도로 표시한다.

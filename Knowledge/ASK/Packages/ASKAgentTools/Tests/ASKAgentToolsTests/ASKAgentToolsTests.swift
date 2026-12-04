@@ -2,7 +2,7 @@ import ASK
 import ASKAgentTools
 import Foundation
 import LanguageModelCore
-import NativeAgentDomain
+import RunoDomain
 import Testing
 
 @Suite("ASK optional tools: real ASK client, no substitute storage")

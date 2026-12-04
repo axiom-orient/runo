@@ -1,14 +1,14 @@
-name: NativeAgentMLXDeviceQualification
+name: RunoMLXDeviceQualification
 
 options:
-  bundleIdPrefix: com.nativeagent
+  bundleIdPrefix: com.runo
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "26.5"
 
 packages:
-  NativeAgent:
-    path: ../../../Agent/NativeAgentPackage
+  Runo:
+    path: ../../../Agent/RunoPackage
   ModelArtifactStore:
     path: ../../../Model/ModelArtifactStore
   MLXProvider:
@@ -24,66 +24,66 @@ settings:
     DEVELOPMENT_TEAM: ""
 
 targets:
-  NativeAgentMLXDeviceQualification:
+  RunoMLXDeviceQualification:
     type: application
     platform: iOS
     sources:
       - path: App
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.mlx-device-qualification
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.mlx-device-qualification
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Recognize the bundled synthetic speech fixture on this device.
         INFOPLIST_KEY_CFBundleDisplayName: MLX Qualification
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
     dependencies:
-      - package: NativeAgent
-        product: NativeAgent
+      - package: Runo
+        product: Runo
       - package: ModelArtifactStore
         product: ModelArtifactStore
-      - package: NativeAgent
-        product: NativeAgentTools
-      - package: NativeAgent
-        product: NativeAgentManager
-      - package: NativeAgent
-        product: NativeAgentSkills
-      - package: NativeAgent
-        product: NativeAgentMemory
-      - package: NativeAgent
-        product: NativeAgentGoals
-      - package: NativeAgent
-        product: NativeAgentEvolution
-      - package: NativeAgent
-        product: NativeAgentConsensus
+      - package: Runo
+        product: RunoTools
+      - package: Runo
+        product: RunoManager
+      - package: Runo
+        product: RunoSkills
+      - package: Runo
+        product: RunoMemory
+      - package: Runo
+        product: RunoGoals
+      - package: Runo
+        product: RunoEvolution
+      - package: Runo
+        product: RunoConsensus
       - package: MLXProvider
         product: MLXProvider
 
-  NativeAgentMLXDeviceQualificationTests:
+  RunoMLXDeviceQualificationTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: Tests
     dependencies:
-      - target: NativeAgentMLXDeviceQualification
+      - target: RunoMLXDeviceQualification
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.mlx-device-qualification-tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.mlx-device-qualification-tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/NativeAgentMLXDeviceQualification.app/NativeAgentMLXDeviceQualification"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/RunoMLXDeviceQualification.app/RunoMLXDeviceQualification"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:
-  NativeAgentMLXDeviceQualification:
+  RunoMLXDeviceQualification:
     build:
       targets:
-        NativeAgentMLXDeviceQualification: all
-        NativeAgentMLXDeviceQualificationTests: [test]
+        RunoMLXDeviceQualification: all
+        RunoMLXDeviceQualificationTests: [test]
     test:
       config: Debug
       targets:
-        - name: NativeAgentMLXDeviceQualificationTests
+        - name: RunoMLXDeviceQualificationTests
           parallelizable: false
           randomExecutionOrder: false
       gatherCoverageData: false
       environmentVariables:
-        NATIVE_AGENT_SOURCE_SHA256: "$(NATIVE_AGENT_SOURCE_SHA256)"
+        RUNO_SOURCE_SHA256: "$(RUNO_SOURCE_SHA256)"

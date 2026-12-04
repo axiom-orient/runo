@@ -27,7 +27,7 @@ Text·Image는 `@_spi(Service)`의 opaque authorization lease를 사용합니다
 
 실제 source는 [AccountSession](Sources/ChatGPTAccount/ChatGPTAccountSession.swift), [Credentials](Sources/ChatGPTAccount/ChatGPTCredentials.swift), [protocol](Sources/ChatGPTAccount/ChatGPTProtocol.swift)이 정본입니다. Swift 6.2 / iOS 17을 선언합니다. 조정 코드와 테스트는 Linux에서도 빌드됩니다. 실제 Keychain/PKCE/callback 구현에는 Apple frameworks가 필요하며, 미지원 환경의 공개 생성자는 `invalidConfiguration`으로 실패합니다. 대체 credential 저장소를 만들지 않습니다.
 
-[Agent Current](../../../Agent/NativeAgentPackage/docs/IMPLEMENTATION_STATUS.md) · [검증](../../../docs/verification/README.md). source 보존 대조와 실제 로그인 성공은 별개이며 실계정은 NOT_RUN입니다.
+[Agent Current](../../../Agent/RunoPackage/docs/IMPLEMENTATION_STATUS.md) · [검증](../../../docs/verification/README.md). source 보존 대조와 실제 로그인 성공은 별개이며 실계정은 NOT_RUN입니다.
 
 ## Transport 완료 계약
 

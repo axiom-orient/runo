@@ -1,4 +1,4 @@
-# AGENTS.md — NativeAgent
+# AGENTS.md — Runo
 
 현재 작업 기준: [구현·리뷰](docs/production/IMPLEMENTATION_REVIEW.md), [요구사항](docs/production/REQUIREMENTS.md), [출시 gate](docs/production/QUALIFICATION.md). `docs/verification/current`의 실제 명령·source hash만 현재 실행 증거로 사용한다. imported-baseline/design-input은 과거 증거다. Account/Text/Image의 leaf tests도 직접 실행한다. 전체 release 상태는 BLOCKED이며 native/live/consumer gate를 fixture로 대체하지 않는다.
 
@@ -29,9 +29,9 @@ Resources/PromptSources/SkillSources/LICENSE/NOTICE는 단순 문서가 아니�
 - Core는 request/event/schema 값 계약만 소유한다. Runtime은 실행 수명, Agent는
   승인·effect 상태, provider는 외부 I/O, SDK UI는 표현을 소유한다. 앱 조립은 소비
   앱에 남으며 Core/kernel에서 provider·knowledge·UI를 역으로 의존하지 않는다.
-- Root package/repository identity는 `NativeAgent`다. Nested
-  `Agent/NativeAgentPackage` package identity와 충돌하지 않게 유지한다.
-- Agent root는 `Agent/NativeAgentPackage`; 모델 계층은 `Model`이다. 옛 `NativeAgent/Packages` 사본을 재생성하지 않는다.
+- Root package/repository identity는 `Runo`다. Nested
+  `Agent/RunoPackage` package identity와 충돌하지 않게 유지한다.
+- Agent root는 `Agent/RunoPackage`; 모델 계층은 `Model`이다. 옛 `Runo/Packages` 사본을 재생성하지 않는다.
 - Agent kernel의 로컬 package 의존성은 Core와 Runtime뿐이다. Providers/ASK/façade를 import하지 않는다.
 - Provider는 Agent 실행·승인·저장소를 import하지 않는다. 선택형 Agent 어댑터만 양쪽 계약을 연결한다.
 - `ModelRuntime`: admission/cancel/terminal/drain. `ModelSession`: 한 대화의 committed transcript.
@@ -41,7 +41,7 @@ Resources/PromptSources/SkillSources/LICENSE/NOTICE는 단순 문서가 아니�
 - `NativeLanguageModels`: immutable façade. 별도 Task store/history/loader/provider routing을 만들지 않는다.
 - `ASKAgentTools`: ASK plan/dryRun/query/apply를 투영한다. 승인과 durable effect는 Agent, 지식/receipt는 ASK가 소유한다.
 - 이미지 생성은 텍스트 provider의 capability가 아니라 별도 선택형 effect다.
-- 현재 concrete package만 사용한다. 사용자 승인으로 MigrationHold와 이전 AppleLocalAI API를 폐기했다. 하위 라이브러리 호환 wrapper나 데이터 마이그레이션을 재생성하지 않는다.
+- 현재 concrete package만 사용한다. 사용자 승인으로 MigrationHold와 이전 Aco API를 폐기했다. 하위 라이브러리 호환 wrapper나 데이터 마이그레이션을 재생성하지 않는다.
 
 ## 실패·동시성
 

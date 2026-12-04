@@ -15,7 +15,7 @@ final class ModelArtifactStoreTests: XCTestCase {
     let valid = try entry("model.bin", "model")
     var payload = try XCTUnwrap(
       JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])
-    for path in ["../escape", "/absolute", ".native-agent-stage.lock", "a//b"] {
+    for path in ["../escape", "/absolute", ".runo-stage.lock", "a//b"] {
       payload["path"] = path
       let data = try JSONSerialization.data(withJSONObject: payload)
       XCTAssertThrowsError(try JSONDecoder().decode(ArtifactEntry.self, from: data), path)
@@ -77,7 +77,7 @@ final class ModelArtifactStoreTests: XCTestCase {
     )
     XCTAssertThrowsError(try ArtifactEntry(path: "../escape", byteCount: 1, sha256: digest("a")))
     XCTAssertThrowsError(
-      try ArtifactEntry(path: ".native-agent-hidden", byteCount: 1, sha256: digest("a")))
+      try ArtifactEntry(path: ".runo-hidden", byteCount: 1, sha256: digest("a")))
   }
 
   func testPublishOpenLeaseAndRemoveAcrossStores() async throws {
@@ -385,7 +385,7 @@ final class ModelArtifactStoreTests: XCTestCase {
     // Release a regressed blocking open so the test can fail without leaving a worker behind.
     let rescue = rejectedPromptly ? -1 : fifo.path.withCString { open($0, O_RDWR | O_NONBLOCK) }
     defer {
-      if rescue >= 0 { nativeAgentClose(rescue) }
+      if rescue >= 0 { runoClose(rescue) }
       staging.abandon()
     }
     switch await task.value {
@@ -485,7 +485,7 @@ final class ModelArtifactStoreTests: XCTestCase {
       artifactID: "model", files: [entry("weight.bin", "good")])
     let staging = try await store.beginStaging(for: manifest)
     try Data("good".utf8).write(to: staging.directoryURL.appending(path: "weight.bin"))
-    let locks = try nativeAgentOpenDirectory(path: root.appending(path: "locks").path)
+    let locks = try runoOpenDirectory(path: root.appending(path: "locks").path)
     let blocker = try ArtifactFileLock(
       directory: locks, name: "staging.lock", exclusive: true, nonblocking: true)
     let task = Task {
@@ -495,7 +495,7 @@ final class ModelArtifactStoreTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(30))
     task.cancel()
     blocker.close()
-    nativeAgentClose(locks)
+    runoClose(locks)
     do {
       try await task.value
       XCTFail("cancelled publish must not commit")
@@ -574,7 +574,7 @@ final class ModelArtifactStoreTests: XCTestCase {
 
   private func temporaryDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(
-      path: "native-agent-artifact-tests-\(UUID().uuidString)")
+      path: "runo-artifact-tests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
     addTeardownBlock { try? FileManager.default.removeItem(at: url) }
     return url
@@ -646,8 +646,8 @@ private struct DirectoryIdentity: Equatable, Sendable {
   }
 
   init(url: URL) throws {
-    let descriptor = try nativeAgentOpenDirectory(path: url.path)
-    defer { nativeAgentClose(descriptor) }
+    let descriptor = try runoOpenDirectory(path: url.path)
+    defer { runoClose(descriptor) }
     try self.init(descriptor: descriptor)
   }
 }
@@ -672,6 +672,6 @@ private final class DirectorySynchronizationProbe: @unchecked Sendable {
     let shouldFail = synchronizedDirectories.count == failingCall
     lock.unlock()
     if shouldFail { throw ArtifactStoreError.storageFailure }
-    try nativeAgentSynchronize(descriptor)
+    try runoSynchronize(descriptor)
   }
 }

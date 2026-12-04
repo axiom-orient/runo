@@ -99,7 +99,7 @@ for doc in DOCS:
 # Canonical product navigation lives in root AGENTS; nested README indices remain complete.
 products = [
     ROOT,
-    ROOT / "Agent/NativeAgentPackage",
+    ROOT / "Agent/RunoPackage",
     ROOT / "Knowledge/ASK",
     ROOT / "Knowledge/ASK/Packages/ASKTutor",
 ]

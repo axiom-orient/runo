@@ -20,7 +20,7 @@ let turn = try await client.generate(request: request)
 
 `stream`은 validated ModelRequest → started → delta/tool events → completed → EOF 또는 오류입니다. ToolCall은 실행 제안이며 직접 tool I/O를 수행하지 않습니다. Agent 사용은 [Text adapter](../TextProvider/README.md)를 통합니다. 명시 취소·HTTP 오류·잘린 SSE·응답 한도를 성공으로 숨기지 않습니다. 재인증 retry는 기존 bounded policy를 따르며 Image/다른 provider로 fallback하지 않습니다.
 
-[manifest](Package.swift) · [Agent Current](../../../Agent/NativeAgentPackage/docs/IMPLEMENTATION_STATUS.md) · [ModelCore 계약](../../../Model/LanguageModelCore/Sources/LanguageModelCore) · [검증](../../../docs/verification/README.md). 전체 Apple client/실계정 E2E는 NOT_RUN입니다.
+[manifest](Package.swift) · [Agent Current](../../../Agent/RunoPackage/docs/IMPLEMENTATION_STATUS.md) · [ModelCore 계약](../../../Model/LanguageModelCore/Sources/LanguageModelCore) · [검증](../../../docs/verification/README.md). 전체 Apple client/실계정 E2E는 NOT_RUN입니다.
 
 ## 완료를 소유하는 스트림 소비
 

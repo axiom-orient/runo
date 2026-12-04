@@ -16,7 +16,7 @@ let input = ChatGPTImageContent(mimeType: "image/png", data: pngData, filename: 
 let edited = try await client.edit(.init(images: [input], prompt: "새의 색만 초록색으로 바꾼다."))
 ```
 
-`ChatGPTImageContent`가 request/result bytes를 소유합니다. Agent의 `ModelBinaryContent` 변환은 [Image adapter](../../../Agent/NativeAgentPackage/Packages/ChatGPTImageCapability/README.md)에만 있습니다. 파일·사진 권한·저장·artifact publication·승인·UI는 raw SDK 책임이 아닙니다.
+`ChatGPTImageContent`가 request/result bytes를 소유합니다. Agent의 `ModelBinaryContent` 변환은 [Image adapter](../../../Agent/RunoPackage/Packages/ChatGPTImageCapability/README.md)에만 있습니다. 파일·사진 권한·저장·artifact publication·승인·UI는 raw SDK 책임이 아닙니다.
 
 공백 원문은 background 문장을 붙이기 전에 거부합니다. 크기/PNG 구조/입력 개수/출력 bytes의 한도는 `ChatGPTImageLimits`와 기존 public `ChatGPTImageClient` aliases가 소유합니다. 구조 검사는 이미지 의미·닮음·실제 alpha 조건의 성공 보증이 아닙니다.
 
@@ -24,7 +24,7 @@ let edited = try await client.edit(.init(images: [input], prompt: "새의 색만
 
 `ChatGPTImageFailure`는 안정적인 code/message와 선택적 HTTP status/request ID/제한된 code/reason만 반환합니다. 전체 오류 response body는 보존하지 않습니다. 403은 서비스 거부로 구분합니다. raw client가 반환하지 못한 remote effect는 Agent adapter에서 `outcomeUnknown`으로 처리할 수 있으며, 성공 여부가 불명확한 요청을 자동 재실행하지 않습니다.
 
-[Agent Current](../../../Agent/NativeAgentPackage/docs/IMPLEMENTATION_STATUS.md) · [manifest](Package.swift) · [검증](../../../docs/verification/README.md). codec 검사는 실제 이미지 생성/편집 성공을 대체하지 않습니다.
+[Agent Current](../../../Agent/RunoPackage/docs/IMPLEMENTATION_STATUS.md) · [manifest](Package.swift) · [검증](../../../docs/verification/README.md). codec 검사는 실제 이미지 생성/편집 성공을 대체하지 않습니다.
 
 ## 독립 실행·완료
 

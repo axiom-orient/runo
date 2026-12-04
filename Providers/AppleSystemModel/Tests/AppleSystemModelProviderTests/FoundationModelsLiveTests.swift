@@ -5,7 +5,7 @@
   import LanguageModelRuntime
   import AppleSystemModelProvider
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_FOUNDATION"] == "1"))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_FOUNDATION"] == "1"))
   @available(macOS 26.0, iOS 26.0, *)
   func foundationModelsRealGeneration() async throws {
     let runtime = try AppleSystemModelProvider.makeRuntime()
@@ -24,7 +24,7 @@
     }
   }
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_FOUNDATION"] == "1"))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_FOUNDATION"] == "1"))
   @available(macOS 26.0, iOS 26.0, *)
   func foundationModelsRealCancellationAndReuse() async throws {
     let runtime = try AppleSystemModelProvider.makeRuntime()

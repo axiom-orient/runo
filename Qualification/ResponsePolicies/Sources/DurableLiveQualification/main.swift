@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
-import NativeAgent
-import NativeAgentManager
+import Runo
+import RunoManager
 import AppleSystemModelProvider
 
 enum QualificationFailure: Error { case invalidArguments, expectation(String) }
@@ -31,7 +31,7 @@ actor StreamWitness: RuntimeObserver {
 struct DurableLiveQualification {
   static func main() async throws {
     guard CommandLine.arguments.count == 3,
-          ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_FOUNDATION"] == "1" else {
+          ProcessInfo.processInfo.environment["RUNO_LIVE_FOUNDATION"] == "1" else {
       throw QualificationFailure.invalidArguments
     }
     let mode = CommandLine.arguments[1]
@@ -47,13 +47,13 @@ struct DurableLiveQualification {
       guard first.status == .completed, let output = first.output, !output.isEmpty else {
         throw QualificationFailure.expectation("first real managed generation incomplete")
       }
-      try JSONEncoder.nativeAgent().encode(first.snapshot).write(to: expectedURL, options: .atomic)
+      try JSONEncoder.runo().encode(first.snapshot).write(to: expectedURL, options: .atomic)
       print("MANAGER_REAL_GENERATION completed session=\(first.sessionID) output=\(output)")
     } else if mode == "interrupt" {
       _ = try await manager.send(agentID: "qualification", input: "Describe ten different animals and their habitats in separate sentences.", to: "durable-live")
       throw QualificationFailure.expectation("interruption boundary was not reached")
     } else if mode == "reopen" {
-      let expected = try JSONDecoder.nativeAgent().decode(SessionSnapshot.self, from: Data(contentsOf: expectedURL))
+      let expected = try JSONDecoder.runo().decode(SessionSnapshot.self, from: Data(contentsOf: expectedURL))
       let reopened = try await manager.session(agentID: "qualification", id: "durable-live")
       guard prefixMatches(reopened.messages, expected.messages), reopened.status == .running else {
         throw QualificationFailure.expectation("durable prefix or interrupted running state lost")
@@ -76,7 +76,7 @@ struct DurableLiveQualification {
             prefixMatches(retried.messages, expected.messages) else {
         throw QualificationFailure.expectation("explicit retry did not preserve durable history")
       }
-      try JSONEncoder.nativeAgent().encode(retried.snapshot).write(to: root.appendingPathComponent("reopened.json"), options: .atomic)
+      try JSONEncoder.runo().encode(retried.snapshot).write(to: root.appendingPathComponent("reopened.json"), options: .atomic)
       print("MANAGER_FRESH_PROCESS prefix=preserved pending=observed blindReplay=blocked explicitRetry=completed")
     } else { throw QualificationFailure.invalidArguments }
   }
