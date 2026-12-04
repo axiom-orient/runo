@@ -3,16 +3,16 @@ import PackageDescription
 
 // Optional rendering and immutable view inputs; no runtime, provider or knowledge dependencies.
 let package = Package(
-    name: "NativeAgentUI",
+    name: "RunoUI",
     platforms: [.iOS(.v17), .macOS(.v15)],
     products: [
-        .library(name: "NativeAgentUI", targets: ["NativeAgentUI"]),
-        .library(name: "NativeAgentPresentation", targets: ["NativeAgentPresentation"]),
+        .library(name: "RunoUI", targets: ["RunoUI"]),
+        .library(name: "RunoPresentation", targets: ["RunoPresentation"]),
     ],
     targets: [
-        .target(name: "NativeAgentPresentation"),
-        .target(name: "NativeAgentUI", dependencies: ["NativeAgentPresentation"]),
-        .testTarget(name: "NativeAgentPresentationTests", dependencies: ["NativeAgentPresentation"]),
+        .target(name: "RunoPresentation"),
+        .target(name: "RunoUI", dependencies: ["RunoPresentation"]),
+        .testTarget(name: "RunoPresentationTests", dependencies: ["RunoPresentation"]),
     ],
     swiftLanguageModes: [.v6]
 )

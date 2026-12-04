@@ -20,7 +20,7 @@
 
 ## 독립 제품의 선택 계약
 
-NativeAgent를 선택하면 [Agent SPEC](../Agent/NativeAgentPackage/docs/SPEC.md)의 approval/effect identity/revision/persistence/recovery 의미를 지킨다. 모델의 tool suggestion은 실행 승인이 아니다. ASK를 선택하면 [ASK SPEC](../Knowledge/ASK/docs/SPEC.md)의 source/evidence/plan/receipt/journal 의미를 지킨다.
+Runo를 선택하면 [Agent SPEC](../Agent/RunoPackage/docs/SPEC.md)의 approval/effect identity/revision/persistence/recovery 의미를 지킨다. 모델의 tool suggestion은 실행 승인이 아니다. ASK를 선택하면 [ASK SPEC](../Knowledge/ASK/docs/SPEC.md)의 source/evidence/plan/receipt/journal 의미를 지킨다.
 
 ASKAgentTools의 mutation은 host-bound plan/actionID, dryRun, Agent의 requireApproval, 실제 apply 순서를 사용한다. 모델이 path/plan을 바꾸지 못한다. 직접 executor를 호출하는 host는 승인 책임을 직접 가진다. apply 후 결과 불명확성은 outcomeUnknown이며 자동 replay를 허용하지 않는다.
 

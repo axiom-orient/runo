@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import Testing
-@testable import AppleLocalAILEAP
+@testable import AcoLEAP
 
 @Suite("LEAP cached artifact admission")
 struct LEAPArtifactAdmissionTests {

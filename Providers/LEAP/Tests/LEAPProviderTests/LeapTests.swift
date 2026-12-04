@@ -1666,7 +1666,7 @@ private func audio() -> LeapAudioInput {
 
 private func temporaryDirectory() throws -> URL {
   let url = FileManager.default.temporaryDirectory.appending(
-    path: "native-agent-leap-\(UUID().uuidString)", directoryHint: .isDirectory)
+    path: "runo-leap-\(UUID().uuidString)", directoryHint: .isDirectory)
   try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
   return url
 }

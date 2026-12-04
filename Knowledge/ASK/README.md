@@ -1,6 +1,6 @@
 # ASK
 
-ASK는 문서 source, 원문 근거, 승인 지식과 journal을 관리하는 독립 headless knowledge SDK다. NativeAgent는 선택 consumer이며 필수 dependency가 아니다. 앱의 UI, 계정, OS 권한, storage placement, egress와 composition root는 소비자가 소유한다.
+ASK는 문서 source, 원문 근거, 승인 지식과 journal을 관리하는 독립 headless knowledge SDK다. Runo는 선택 consumer이며 필수 dependency가 아니다. 앱의 UI, 계정, OS 권한, storage placement, egress와 composition root는 소비자가 소유한다.
 
 ## Consumer 시작점
 
@@ -14,7 +14,7 @@ SwiftPM consumer는 [ASK package manifest](Package.swift)와 필요한 optional 
 - root query는 workspace나 presentation을 몰래 만들거나 복구하지 않는다.
 - 한 workspace의 root writes는 host가 조정하는 single-writer 경계를 따른다.
 - read permission, external model egress와 knowledge approval은 별도다.
-- NativeAgent와의 same-process composition은 consuming application의 책임이다.
+- Runo와의 same-process composition은 consuming application의 책임이다.
 
 ## 검증 harness
 

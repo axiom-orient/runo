@@ -1,9 +1,9 @@
-import AppleLocalAICore
+import AcoCore
 import Foundation
 import FoundationModels
 
 @MainActor
-public final class AppleLocalAISession {
+public final class AcoSession {
   public enum Phase: Equatable, Sendable {
     case idle
     case running
@@ -14,14 +14,14 @@ public final class AppleLocalAISession {
   private let operations = OperationController()
 
   public init(
-    profile: AppleLocalAIProfile,
+    profile: AcoProfile,
     history: [Transcript.Entry] = []
   ) {
     let session = LanguageModelSession(
-      profile: AppleLocalAIRootProfile(),
+      profile: AcoRootProfile(),
       history: history
     )
-    session.properties.appleLocalAIProfile = profile
+    session.properties.acoProfile = profile
     self.nativeSession = session
   }
 
@@ -38,31 +38,31 @@ public final class AppleLocalAISession {
   public var usage: LanguageModelSession.Usage { nativeSession.usage }
   /// The model currently installed in the native session's dynamic profile.
   public var activeModel: (any LanguageModel)? {
-    nativeSession.properties.appleLocalAIProfile?.model
+    nativeSession.properties.acoProfile?.model
   }
-  public var modelCapabilities: AppleLocalAIModelCapabilities? {
-    activeModel.map { AppleLocalAIModelCapabilities($0.capabilities) }
+  public var modelCapabilities: AcoModelCapabilities? {
+    activeModel.map { AcoModelCapabilities($0.capabilities) }
   }
   public var isBusy: Bool { operations.isBusy }
 
   /// Changes the active dynamic profile without creating another transcript owner.
-  public func reconfigure(_ profile: AppleLocalAIProfile) throws {
-    guard !operations.isBusy else { throw AppleLocalAIError.operationInProgress }
-    nativeSession.properties.appleLocalAIProfile = profile
+  public func reconfigure(_ profile: AcoProfile) throws {
+    guard !operations.isBusy else { throw AcoError.operationInProgress }
+    nativeSession.properties.acoProfile = profile
   }
 
   /// Explicitly starts a new conversation. This is the only API that replaces the
   /// native session and therefore discards the old transcript authority.
   public func reset(
-    profile: AppleLocalAIProfile,
+    profile: AcoProfile,
     history: [Transcript.Entry] = []
   ) throws {
-    guard !operations.isBusy else { throw AppleLocalAIError.operationInProgress }
+    guard !operations.isBusy else { throw AcoError.operationInProgress }
     let session = LanguageModelSession(
-      profile: AppleLocalAIRootProfile(),
+      profile: AcoRootProfile(),
       history: history
     )
-    session.properties.appleLocalAIProfile = profile
+    session.properties.acoProfile = profile
     nativeSession = session
   }
 
@@ -71,7 +71,7 @@ public final class AppleLocalAISession {
     issues: [LanguageModelFeedback.Issue] = [],
     desiredResponseText: String? = nil
   ) throws -> Data {
-    guard !operations.isBusy else { throw AppleLocalAIError.operationInProgress }
+    guard !operations.isBusy else { throw AcoError.operationInProgress }
     return nativeSession.logFeedbackAttachment(
       sentiment: sentiment,
       issues: issues,
@@ -80,7 +80,7 @@ public final class AppleLocalAISession {
   }
 
   public func prewarm(promptPrefix: Prompt? = nil) throws {
-    guard !operations.isBusy else { throw AppleLocalAIError.operationInProgress }
+    guard !operations.isBusy else { throw AcoError.operationInProgress }
     nativeSession.prewarm(promptPrefix: promptPrefix)
   }
 
@@ -89,7 +89,7 @@ public final class AppleLocalAISession {
   }
 
   public func respond(
-    _ request: AppleLocalAIRequest,
+    _ request: AcoRequest,
     options: GenerationOptions = GenerationOptions(),
     contextOptions: ContextOptions = ContextOptions(),
     metadata: [String: any ConvertibleToGeneratedContent] = [:]
@@ -106,14 +106,14 @@ public final class AppleLocalAISession {
   }
 
   public func stream(
-    _ request: AppleLocalAIRequest,
+    _ request: AcoRequest,
     options: GenerationOptions = GenerationOptions(),
     contextOptions: ContextOptions = ContextOptions(),
     metadata: [String: any ConvertibleToGeneratedContent] = [:],
-    onSnapshot: @escaping @MainActor (AppleLocalAITextSnapshot) -> Void
-  ) async throws -> AppleLocalAITextSnapshot {
+    onSnapshot: @escaping @MainActor (AcoTextSnapshot) -> Void
+  ) async throws -> AcoTextSnapshot {
     try await perform {
-      var latest: AppleLocalAITextSnapshot?
+      var latest: AcoTextSnapshot?
       let stream = self.nativeSession.streamResponse(
         options: options,
         contextOptions: contextOptions,
@@ -123,7 +123,7 @@ public final class AppleLocalAISession {
       }
       for try await snapshot in stream {
         try Task.checkCancellation()
-        let value = AppleLocalAITextSnapshot(
+        let value = AcoTextSnapshot(
           text: snapshot.content,
           rawContent: snapshot.rawContent,
           usage: snapshot.usage,
@@ -132,7 +132,7 @@ public final class AppleLocalAISession {
         latest = value
         onSnapshot(value)
       }
-      guard let latest else { throw AppleLocalAIStreamError.emptyStream }
+      guard let latest else { throw AcoStreamError.emptyStream }
       return latest
     }
   }
@@ -140,16 +140,16 @@ public final class AppleLocalAISession {
   /// Streams native structured output while preserving Foundation Models'
   /// partial-generation type and raw generated content.
   public func streamGenerated<Content: Generable & Sendable>(
-    _ request: AppleLocalAIRequest,
+    _ request: AcoRequest,
     generating type: Content.Type = Content.self,
     options: GenerationOptions = GenerationOptions(),
     contextOptions: ContextOptions = ContextOptions(includeSchemaInPrompt: true),
     metadata: [String: any ConvertibleToGeneratedContent] = [:],
-    onSnapshot: @escaping @MainActor (AppleLocalAIGeneratedSnapshot<Content>) -> Void
-  ) async throws -> AppleLocalAIGeneratedSnapshot<Content>
+    onSnapshot: @escaping @MainActor (AcoGeneratedSnapshot<Content>) -> Void
+  ) async throws -> AcoGeneratedSnapshot<Content>
   where Content.PartiallyGenerated: Sendable {
     try await perform {
-      var latest: AppleLocalAIGeneratedSnapshot<Content>?
+      var latest: AcoGeneratedSnapshot<Content>?
       let stream = self.nativeSession.streamResponse(
         generating: type,
         options: options,
@@ -160,7 +160,7 @@ public final class AppleLocalAISession {
       }
       for try await snapshot in stream {
         try Task.checkCancellation()
-        let value = AppleLocalAIGeneratedSnapshot<Content>(
+        let value = AcoGeneratedSnapshot<Content>(
           content: snapshot.content,
           rawContent: snapshot.rawContent,
           usage: snapshot.usage,
@@ -169,13 +169,13 @@ public final class AppleLocalAISession {
         latest = value
         onSnapshot(value)
       }
-      guard let latest else { throw AppleLocalAIStreamError.emptyStream }
+      guard let latest else { throw AcoStreamError.emptyStream }
       return latest
     }
   }
 
   public func generate<Content: Generable & Sendable>(
-    _ request: AppleLocalAIRequest,
+    _ request: AcoRequest,
     generating type: Content.Type = Content.self,
     options: GenerationOptions = GenerationOptions(),
     contextOptions: ContextOptions = ContextOptions(includeSchemaInPrompt: true),
@@ -194,7 +194,7 @@ public final class AppleLocalAISession {
   }
 
   public func generate(
-    _ request: AppleLocalAIRequest,
+    _ request: AcoRequest,
     schema: GenerationSchema,
     options: GenerationOptions = GenerationOptions(),
     contextOptions: ContextOptions = ContextOptions(includeSchemaInPrompt: true),
@@ -216,7 +216,7 @@ public final class AppleLocalAISession {
   /// Local model conformers and Private Cloud Compute do not expose an
   /// equivalent token-counting API in the iOS 27 SDK, so this method reports a
   /// typed unavailability error for those active models.
-  public func tokenCount(for request: AppleLocalAIRequest) async throws -> Int {
+  public func tokenCount(for request: AcoRequest) async throws -> Int {
     try await tokenCount(for: request.prompt)
   }
 
@@ -251,16 +251,16 @@ public final class AppleLocalAISession {
     do {
       return try await operations.perform(effect)
     } catch is CancellationError {
-      throw AppleLocalAIError.cancelled
+      throw AcoError.cancelled
     } catch OperationLifecycle.TransitionError.operationAlreadyActive {
-      throw AppleLocalAIError.operationInProgress
+      throw AcoError.operationInProgress
     }
   }
 
   private func systemModelForTokenCounting() throws -> SystemLanguageModel {
-    guard !operations.isBusy else { throw AppleLocalAIError.operationInProgress }
+    guard !operations.isBusy else { throw AcoError.operationInProgress }
     guard let model = activeModel as? SystemLanguageModel else {
-      throw AppleLocalAIError.tokenCountUnavailable
+      throw AcoError.tokenCountUnavailable
     }
     return model
   }
@@ -268,7 +268,7 @@ public final class AppleLocalAISession {
 
 }
 
-public struct AppleLocalAITextSnapshot: Sendable {
+public struct AcoTextSnapshot: Sendable {
   public let text: String
   public let rawContent: GeneratedContent
   public let usage: LanguageModelSession.Usage
@@ -277,7 +277,7 @@ public struct AppleLocalAITextSnapshot: Sendable {
   public var transcriptEntryCount: Int { transcriptEntries.count }
 }
 
-public struct AppleLocalAIGeneratedSnapshot<Content: Generable & Sendable>: Sendable
+public struct AcoGeneratedSnapshot<Content: Generable & Sendable>: Sendable
 where Content.PartiallyGenerated: Sendable {
   public let content: Content.PartiallyGenerated
   public let rawContent: GeneratedContent
@@ -287,6 +287,6 @@ where Content.PartiallyGenerated: Sendable {
   public var transcriptEntryCount: Int { transcriptEntries.count }
 }
 
-public enum AppleLocalAIStreamError: Error, Sendable {
+public enum AcoStreamError: Error, Sendable {
   case emptyStream
 }

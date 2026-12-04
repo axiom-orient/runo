@@ -1,21 +1,21 @@
 import Foundation
-import NativeAgent
-import NativeAgentManager
+import Runo
+import RunoManager
 import AppleSystemModelProvider
 
 /// Real, local model evidence. Nonempty text is never labeled semantic or character-fidelity PASS.
 @main
 struct ResponsePolicyQualification {
   static func main() async throws {
-    if let export = ProcessInfo.processInfo.environment["NATIVEAGENT_RESPONSE_EXPORT"] {
+    if let export = ProcessInfo.processInfo.environment["RUNO_RESPONSE_EXPORT"] {
       try exportPrompts(to: URL(fileURLWithPath: export))
       return
     }
-    guard ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_FOUNDATION"] == "1" else {
+    guard ProcessInfo.processInfo.environment["RUNO_LIVE_FOUNDATION"] == "1" else {
       throw QualificationError.optInRequired
     }
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "NativeAgent-response-live-\(UUID().uuidString)")
+      "Runo-response-live-\(UUID().uuidString)")
     let connector = try FoundationModelsProviderConnector()
     print("Availability: \(try await connector.availability())")
     let manager = AgentManager(dataStore: .directory(root), providers: try .init([connector]))
@@ -134,7 +134,7 @@ struct ResponsePolicyQualification {
             status: "failed", protectedTokensPresent: nil))
       }
     }
-    if ProcessInfo.processInfo.environment["NATIVEAGENT_RESPONSE_EXTENDED"] == "1" {
+    if ProcessInfo.processInfo.environment["RUNO_RESPONSE_EXTENDED"] == "1" {
       try await extendedDialogue(manager: manager, emit: emit)
     }
     print("Durable evidence: \(root.path)")

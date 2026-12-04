@@ -7,12 +7,12 @@ import hashlib, json, os, re, shutil, signal, subprocess, tempfile
 
 from apple_package_runner import uses_xcode_ios_runner, xcodebuild_command
 ROOT=Path(__file__).resolve().parents[1]
-SOURCE=ROOT/'Agent/NativeAgentPackage'
+SOURCE=ROOT/'Agent/RunoPackage'
 OUT=ROOT/'docs/verification/current'; OUT.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as temporary:
     work=Path(temporary); hashes={}
-    for group,excluded in [('Sources','NativeAgentManager'),('Tests','NativeAgentManagerTests')]:
+    for group,excluded in [('Sources','RunoManager'),('Tests','RunoManagerTests')]:
         for source in (SOURCE/group).rglob('*'):
             if not source.is_file() or excluded in source.relative_to(SOURCE/group).parts or source.name=='.DS_Store': continue
             relative=source.relative_to(SOURCE)
@@ -25,8 +25,8 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
         for source in [dependency/'Package.swift', *sorted((dependency/'Sources').rglob('*.swift'))]:
             hashes[str(source.relative_to(ROOT))] = hashlib.sha256(source.read_bytes()).hexdigest()
     manifest=(SOURCE/'Package.swift').read_text()
-    manifest=manifest.replace('  "NativeAgentManager",\n','',1)
-    for kind,name in [('target','NativeAgentManager'),('testTarget','NativeAgentManagerTests')]:
+    manifest=manifest.replace('  "RunoManager",\n','',1)
+    for kind,name in [('target','RunoManager'),('testTarget','RunoManagerTests')]:
         pattern=rf'    \.{kind}\(\s*name: "{name}"'
         match=re.search(pattern,manifest)
         if not match: raise RuntimeError(f'Manifest changed; cannot locate {name}')
@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
       'exitCode':returncode,
       'command':command,
       'sourceHashes':hashes,
-      'excluded':['NativeAgentManager','NativeAgentManagerTests','Apple-only conditional branches','actual providers/OS permissions/consumer UI'],
+      'excluded':['RunoManager','RunoManagerTests','Apple-only conditional branches','actual providers/OS permissions/consumer UI'],
       'note':'Generated qualification manifest only; byte-identical selected source. On macOS the test runs on the discovered iOS Simulator. Model test fixtures are not evidence of live model inference.'
     },ensure_ascii=False,indent=2)+'\n')
     print('PASS' if returncode==0 else 'FAIL')

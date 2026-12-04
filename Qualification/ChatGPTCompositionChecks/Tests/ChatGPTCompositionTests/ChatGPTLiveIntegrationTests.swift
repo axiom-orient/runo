@@ -5,15 +5,15 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgent
-import NativeAgentDomain
-import NativeAgentTools
-import NativeAgentManager
-import NativeAgentSkills
-import NativeAgentMemory
-import NativeAgentGoals
-import NativeAgentEvolution
-import NativeAgentConsensus
+import Runo
+import RunoDomain
+import RunoTools
+import RunoManager
+import RunoSkills
+import RunoMemory
+import RunoGoals
+import RunoEvolution
+import RunoConsensus
 import LanguageModelCore
 import LanguageModelRuntime
 
@@ -23,9 +23,9 @@ import LanguageModelRuntime
 struct ChatGPTLiveIntegrationTests {
   /// Actual-model quality sample with independently specified value/qualifier
   /// oracles. Deterministic forgetting tests cover the race/migration cases.
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"] != nil))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"] != nil))
   func subscriptionMemoryGroundingAndForgetting() async throws {
-    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"]))
+    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"]))
     let runtime = try await ChatGPTRuntime.makeRuntime(account: account, model: .exact("gpt-5.6-luna"))
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("memory-quality-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -86,15 +86,15 @@ struct ChatGPTLiveIntegrationTests {
     }
   }
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"] != nil))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"] != nil))
   func subscriptionLunaRealKernelAndFiles() async throws {
-    let path = try #require(ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"])
+    let path = try #require(ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"])
     let account = try liveAccount(path: path)
     let catalog = try await ChatGPTTextSession(account: account).models()
     try #require(catalog.contains { $0.slug == "gpt-5.6-luna" })
     print("LIVE catalog: exact Luna available")
     let runtime = try await ChatGPTRuntime.makeRuntime(account: account, model: .exact("gpt-5.6-luna"))
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("nativeagent-live-" + UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("runo-live-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     do {
       let stream = try await runtime.start(ModelRequest(
@@ -167,11 +167,11 @@ struct ChatGPTLiveIntegrationTests {
     }
   }
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"] != nil))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"] != nil))
   func subscriptionLunaOptionalModules() async throws {
-    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"]))
+    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"]))
     let runtime = try await ChatGPTRuntime.makeRuntime(account: account, model: .exact("gpt-5.6-luna"))
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("nativeagent-optional-" + UUID().uuidString)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("runo-optional-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     do {
       let registry = try ModelProviderRegistry([ChatGPTProviderConnector(account: account)])
@@ -239,9 +239,9 @@ struct ChatGPTLiveIntegrationTests {
     } catch { try await runtime.shutdown(); try FileManager.default.removeItem(at: root); throw error }
   }
 
-  @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_IMAGES"] == "1"))
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_IMAGES"] == "1"))
   func subscriptionImagesRealEndpoint() async throws {
-    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_AUTH_FILE"]))
+    let account = try liveAccount(path: #require(ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"]))
     let client = try ChatGPTImageClient(account: account)
     let image = try await client.generate(ChatGPTImageGenerationRequest(prompt: "A solid blue square on a white background. No text.", quality: .low, size: "1024x1024"))
     try #require(!image.image.data.isEmpty)

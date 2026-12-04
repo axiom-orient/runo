@@ -79,14 +79,14 @@ struct LEAPTranscriptPlan: Sendable, Equatable {
     guard let last = messages.last, last.role == .user,
       !last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     else {
-      throw AppleLocalAILEAPError.noPrompt
+      throw AcoLEAPError.noPrompt
     }
 
     let promptBytes = messages.reduce(0) { partial, message in
       partial + message.content.utf8.count
     }
     guard promptBytes <= maximumPromptBytes else {
-      throw AppleLocalAILEAPError.invalidGenerationOptions(
+      throw AcoLEAPError.invalidGenerationOptions(
         "The LEAP prompt history cannot exceed \(maximumPromptBytes) UTF-8 bytes.")
     }
 
@@ -105,7 +105,7 @@ struct LEAPTranscriptPlan: Sendable, Equatable {
     if request.generationOptions.temperature != nil
       || request.generationOptions.samplingMode != nil
     {
-      throw AppleLocalAILEAPError.invalidGenerationOptions(
+      throw AcoLEAPError.invalidGenerationOptions(
         "LEAP owns its native sampling policy; temperature and sampling mode are unsupported by this adapter.")
     }
     if request.contextOptions.reasoningLevel != nil {
@@ -120,11 +120,11 @@ struct LEAPTranscriptPlan: Sendable, Equatable {
   private static func maximumTokens(for options: GenerationOptions) throws -> Int32 {
     let requested = options.maximumResponseTokens ?? Int(defaultMaximumTokens)
     guard (1...maximumSupportedTokens).contains(requested) else {
-      throw AppleLocalAILEAPError.invalidGenerationOptions(
+      throw AcoLEAPError.invalidGenerationOptions(
         "maximumResponseTokens must be between 1 and \(maximumSupportedTokens) for LEAP.")
     }
     guard requested <= Int(Int32.max) else {
-      throw AppleLocalAILEAPError.invalidGenerationOptions(
+      throw AcoLEAPError.invalidGenerationOptions(
         "maximumResponseTokens is outside LEAP's native Int32 range.")
     }
     return Int32(requested)
@@ -135,18 +135,18 @@ struct LEAPTranscriptPlan: Sendable, Equatable {
     do {
       let encoded = try JSONEncoder().encode(schema)
       let object = try JSONSerialization.jsonObject(with: encoded, options: [])
-      guard object is [String: Any] else { throw AppleLocalAILEAPError.invalidSchema }
+      guard object is [String: Any] else { throw AcoLEAPError.invalidSchema }
       let canonical = try JSONSerialization.data(
         withJSONObject: object,
         options: [.sortedKeys])
       guard let string = String(data: canonical, encoding: .utf8), !string.isEmpty else {
-        throw AppleLocalAILEAPError.invalidSchema
+        throw AcoLEAPError.invalidSchema
       }
       return string
-    } catch let error as AppleLocalAILEAPError {
+    } catch let error as AcoLEAPError {
       throw error
     } catch {
-      throw AppleLocalAILEAPError.invalidSchema
+      throw AcoLEAPError.invalidSchema
     }
   }
 

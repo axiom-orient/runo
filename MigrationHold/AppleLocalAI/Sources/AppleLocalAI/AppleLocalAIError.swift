@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AppleLocalAIError: Error, LocalizedError, Sendable {
+public enum AcoError: Error, LocalizedError, Sendable {
   case emptyPrompt
   case operationInProgress
   case invalidMaximumResponseTokens

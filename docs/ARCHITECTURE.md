@@ -7,14 +7,14 @@
 ```text
 Host composition
 ├─ NativeLanguageModels → ModelSession → ModelRuntime → LanguageModelCore
-├─ NativeAgent → LanguageModelRuntime / LanguageModelCore
+├─ Runo → LanguageModelRuntime / LanguageModelCore
 │  └─ 선택 AgentManager / Skills / Memory / Goals / Evolution / Consensus / OS tools
 ├─ ASK → 자체 knowledge/source/evidence/application packages
 │  └─ 선택 ASKTutor / document / capture / UI / MCP / Apple adapter
 └─ 선택 integration adapters
    ├─ ChatGPTAgent / ChatGPTImageCapability → Agent + 해당 ChatGPT service
-   ├─ ASKAgentTools → NativeAgent tool contract + ASKClient
-   └─ NativeAgentMCP → Agent + external MCP
+   ├─ ASKAgentTools → Runo tool contract + ASKClient
+   └─ RunoMCP → Agent + external MCP
 
 Providers → Core/Runtime + vendor SDK / ModelHub / ModelArtifactStore
 FoundationModelsBridge → Core + Apple FoundationModels
@@ -35,7 +35,7 @@ Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Provi
 | host config별 runtime 재사용 | ModelExecutorStore | 전역 자동 dedup/병렬 pool/provider 선택 |
 | 직접 native backend load/final release | LocalBackend + 해당 provider resident | Agent operation cleanup |
 | credential/transport/native mechanism | 구체 provider | Agent/ASK domain authority |
-| Agent 승인·effect identity·복구 | NativeAgent domain/execution | knowledge 정본, remote rollback 보장 |
+| Agent 승인·effect identity·복구 | Runo domain/execution | knowledge 정본, remote rollback 보장 |
 | session/effect durable refs | Agent Store | 외부 서비스 전체 transaction |
 | source/knowledge/receipt/journal | ASK의 domain별 owner | Agent execution approval |
 | artifact bytes/lease/publication | ModelArtifactStore 또는 해당 artifact adapter | 모델 선택·대화 transcript |

@@ -57,7 +57,7 @@ class DistributionManifestTests(unittest.TestCase):
         cls.providers = {
             'ChatGPTTextProvider': dump(ROOT / 'Providers/ChatGPT/TextProvider'),
             'AppleSystemModelProvider': dump(ROOT / 'Providers/AppleSystemModel'),
-            'ChatGPTImageCapability': dump(ROOT / 'Agent/NativeAgentPackage/Packages/ChatGPTImageCapability'),
+            'ChatGPTImageCapability': dump(ROOT / 'Agent/RunoPackage/Packages/ChatGPTImageCapability'),
         }
 
     def test_external_edges_preserve_leaf_product_url_and_version(self):
@@ -79,7 +79,7 @@ class DistributionManifestTests(unittest.TestCase):
     def test_products_select_concrete_modules_without_composition_targets(self):
         self.assertEqual(concrete_product_errors(self.root), [])
         products = {product['name'] for product in self.root['products']}
-        for required in ['NativeAgent', 'NativeAgentDomain', 'LanguageModelCore',
+        for required in ['Runo', 'RunoDomain', 'LanguageModelCore',
                          'LanguageModelRuntime', 'ChatGPTAccount', 'ChatGPTTextProvider',
                          'ChatGPTImage', 'ChatGPTImageCapability', 'AppleSystemModelProvider']:
             self.assertIn(required, products)
@@ -99,8 +99,8 @@ class DistributionManifestTests(unittest.TestCase):
 
     def test_core_and_kernel_preserve_dependency_direction(self):
         for name, forbidden in {
-            'LanguageModelCore': {'NativeAgent', 'ChatGPTAccount', 'ChatGPTText', 'ChatGPTImage', 'ASK', 'NativeAgentUI'},
-            'NativeAgentDomain': {'ChatGPTAccount', 'ChatGPTText', 'ChatGPTImage', 'ASK', 'NativeAgentUI'},
+            'LanguageModelCore': {'Runo', 'ChatGPTAccount', 'ChatGPTText', 'ChatGPTImage', 'ASK', 'RunoUI'},
+            'RunoDomain': {'ChatGPTAccount', 'ChatGPTText', 'ChatGPTImage', 'ASK', 'RunoUI'},
         }.items():
             target = next(target for target in self.root['targets'] if target['name'] == name)
             self.assertFalse(dependency_names(target) & forbidden)

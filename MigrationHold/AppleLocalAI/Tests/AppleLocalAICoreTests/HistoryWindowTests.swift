@@ -1,5 +1,5 @@
 import Testing
-@testable import AppleLocalAICore
+@testable import AcoCore
 
 @Test func keepsToolRoundTripWithInitiatingPrompt() {
   let entries: [HistoryEntryKind] = [.prompt, .other, .prompt, .toolCalls, .toolOutput]

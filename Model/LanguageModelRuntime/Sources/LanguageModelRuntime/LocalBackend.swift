@@ -45,7 +45,7 @@ public enum LocalBackendFailure: Error, LocalizedError, Sendable, Equatable {
 
 /// Host-owned lifetime for one explicitly selected local backend configuration.
 ///
-/// Construct once, then pass the SAME loaded ModelRuntime to NativeAgent and
+/// Construct once, then pass the SAME loaded ModelRuntime to Runo and
 /// the Apple session adapter. This actor coalesces loading and owns shutdown;
 /// ModelRuntime alone owns invocation admission. No routing, fallback, model
 /// download, singleton cache, or implicit retry lives here.

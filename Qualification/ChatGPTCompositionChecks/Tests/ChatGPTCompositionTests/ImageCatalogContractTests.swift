@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 
 @Suite("Catalog binding shares the final image byte contract")
 struct ImageCatalogContractTests {

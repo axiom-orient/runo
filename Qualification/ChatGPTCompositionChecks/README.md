@@ -6,7 +6,7 @@
 
 ```sh
 # workspace root; CryptoKit/Security/Network/NaturalLanguage/Apple image SDK 필요
-swift test --package-path NativeAgent/Qualification/ChatGPTCompositionChecks
+swift test --package-path Runo/Qualification/ChatGPTCompositionChecks
 ```
 
 전체 suite는 이번 Linux 환경에서 **NOT_RUN**입니다. `tools/verify-chatgpt-wire.py`는 그중 portable metadata/SSE/image codec와 bounded transport의 실제 선택 source만 따로 컴파일합니다. Account actor, Keychain, callback, Text/Image client 전체, native image raster·AgentManager는 그 portable 범위에 포함되지 않습니다.

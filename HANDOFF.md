@@ -10,7 +10,7 @@
 
 `HubModelImportCandidate.id`는 backend뿐 아니라 provider authority를 포함하고 artifact path를 길이-prefix로 직렬화한다. 따라서 `a,b + c`와 `a + b,c` 같은 서로 다른 file set 및 같은 backend 아래 다른 provider가 같은 candidate ID를 만들 수 없다. 기존 문자열 포맷을 intentional contract로 입증하는 caller/persistence evidence는 없었으므로 collision-safe identity를 정본으로 삼았다.
 
-검증: ModelHub 13 tests × 3, release build, Core 57, Runtime 99, Account 50, Text 3, Image 3, NativeAgent target build 모두 Swift 6.2.1 `-warnings-as-errors` PASS. ModelArtifactStore는 Linux CryptoKit 부재로 NOT_RUN. Apple/native/live gate는 미확인이다.
+검증: ModelHub 13 tests × 3, release build, Core 57, Runtime 99, Account 50, Text 3, Image 3, Runo target build 모두 Swift 6.2.1 `-warnings-as-errors` PASS. ModelArtifactStore는 Linux CryptoKit 부재로 NOT_RUN. Apple/native/live gate는 미확인이다.
 
 ## 구현한 것
 
@@ -39,6 +39,6 @@ swift test --package-path Qualification/ChatGPTCompositionChecks --scratch-path 
 
 먼저 실제 Network.framework compile/link와 `CallbackNativeTests`를 검증한다. stalled connection, 정상 callback, 취소, timeout, admission 초과, port 충돌 후 resource count와 rebind를 관측한다. callback queue의 SDK 실행·deadline 분기와 Keychain/PKCE는 여기서 NOT_RUN이다. Linux source parse를 native typecheck라고 보고하지 않는다.
 
-나머지 provider load→generate→cancel→settle→reuse→unload, Keychain 다중 process/device, artifact crash durability, 앱 lifecycle와 실제 서비스는 [Qualification](docs/production/QUALIFICATION.md)의 남은 gate다. 실계정 opt-in `NATIVEAGENT_LIVE_AUTH_FILE` / `NATIVEAGENT_LIVE_IMAGES`는 기존 계약을 지킨다. 계정·quota·이미지·tool effect 승인 없이 실행하지 않는다. credential을 로그/패키지에 넣지 않는다.
+나머지 provider load→generate→cancel→settle→reuse→unload, Keychain 다중 process/device, artifact crash durability, 앱 lifecycle와 실제 서비스는 [Qualification](docs/production/QUALIFICATION.md)의 남은 gate다. 실계정 opt-in `RUNO_LIVE_AUTH_FILE` / `RUNO_LIVE_IMAGES`는 기존 계약을 지킨다. 계정·quota·이미지·tool effect 승인 없이 실행하지 않는다. credential을 로그/패키지에 넣지 않는다.
 
 **소스 refactor 완료와 생산 배포 승인은 다르다. 현재 production release는 BLOCKED다.**

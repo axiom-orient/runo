@@ -9,11 +9,11 @@ a remote Git consumer does not traverse `.package(path:)` edges. The product add
 no provider routing, credential state, storage, or runtime lifecycle.
 
 Add the repository once as an SPM dependency and select only the products needed
-by each consumer target. Products include `NativeAgent`, `NativeAgentDomain`,
-`NativeAgentManager`, `LanguageModelCore`, `LanguageModelRuntime`,
+by each consumer target. Products include `Runo`, `RunoDomain`,
+`RunoManager`, `LanguageModelCore`, `LanguageModelRuntime`,
 `ModelArtifactStore`, `LEAPProvider`, `ChatGPTAccount`, `ChatGPTText`,
 `ChatGPTTextProvider`, `ChatGPTImage`, `ChatGPTImageCapability`,
-`AppleSystemModelProvider`, `ASK`, `NativeAgentUI`, and `NativeAgentPresentation`.
+`AppleSystemModelProvider`, `ASK`, `RunoUI`, and `RunoPresentation`.
 App source imports the same concrete module names. There is no app-specific
 distribution product or umbrella runtime. Consumer composition stays in the app.
 
@@ -23,11 +23,11 @@ a Git URL select an arbitrary nested `Package.swift`. Do not combine remote root
 products with source copies of the same leaf packages.
 
 ```swift
-.package(url: "https://github.com/axiom-orient/NativeAgent.git", revision: "<reviewed-commit>")
+.package(url: "https://github.com/axiom-orient/runo.git", revision: "<reviewed-commit>")
 // Select capabilities directly used by this consumer target:
-.product(name: "NativeAgent", package: "NativeAgent"),
-.product(name: "ChatGPTTextProvider", package: "NativeAgent"),
-.product(name: "AppleSystemModelProvider", package: "NativeAgent"),
+.product(name: "Runo", package: "Runo"),
+.product(name: "ChatGPTTextProvider", package: "Runo"),
+.product(name: "AppleSystemModelProvider", package: "Runo"),
 ```
 
 Core keeps request/event/schema values. Runtime owns invocation lifecycle, Agent
@@ -55,8 +55,8 @@ python3 tools/package-closure.py \
   --output ../ChatGPTTextAndImage.zip
 
 python3 tools/package-closure.py \
-  --entry Agent/NativeAgentPackage/Packages/ChatGPTAgent \
-  --entry Agent/NativeAgentPackage/Packages/ChatGPTImageCapability \
+  --entry Agent/RunoPackage/Packages/ChatGPTAgent \
+  --entry Agent/RunoPackage/Packages/ChatGPTImageCapability \
   --output ../ChatGPTAgent.zip
 ```
 

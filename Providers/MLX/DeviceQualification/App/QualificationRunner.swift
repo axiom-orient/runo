@@ -1,5 +1,5 @@
 import Foundation
-import NativeAgent
+import Runo
 import ModelArtifactStore
 import MLXProvider
 
@@ -7,7 +7,7 @@ import MLXProvider
 ///
 /// The source identity is supplied by the qualification command. The host does
 /// not infer an archive digest from its own build products.
-public struct NativeAgentMLXDeviceQualificationReceipt: Codable, Equatable, Sendable {
+public struct RunoMLXDeviceQualificationReceipt: Codable, Equatable, Sendable {
   public let sourceIdentity: String
   public let modelRepositoryID: String
   public let modelRevision: String
@@ -44,20 +44,20 @@ public struct NativeAgentMLXDeviceQualificationReceipt: Codable, Equatable, Send
   }
 }
 
-public enum NativeAgentMLXDeviceQualificationRunner {
-  public static let appName = "NativeAgentMLXDeviceQualification"
+public enum RunoMLXDeviceQualificationRunner {
+  public static let appName = "RunoMLXDeviceQualification"
   public static let modelRepositoryID = "mlx-community/Qwen3.5-0.8B-MLX-4bit"
   public static let modelRevision = "5d894f8cc4ef3e6c88537bf3746ed262f549da6a"
   public static let requiredToken = "DEVICE_OK"
   public static let prompt =
     "Reply with one short sentence containing the token \(requiredToken). Do not use tools."
 
-  /// Runs the real MLX → ModelRuntime → NativeAgent path and reloads the
+  /// Runs the real MLX → ModelRuntime → Runo path and reloads the
   /// resulting durable session through a newly composed runtime and Agent.
   ///
   /// This method intentionally has no fixture or mock branch. It is expected
   /// to run only from an app-hosted XCTest on a physical iOS device.
-  public static func run() async throws -> NativeAgentMLXDeviceQualificationReceipt {
+  public static func run() async throws -> RunoMLXDeviceQualificationReceipt {
     let sourceIdentity = try sourceIdentityFromEnvironment()
     let model = try MLXModel(
       repositoryID: modelRepositoryID,
@@ -77,7 +77,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
     var cleanupActions: [(name: String, action: () async throws -> Void)] = []
 
     print(
-      "NATIVE_AGENT_MLX_DEVICE_START source=\(sourceIdentity) "
+      "RUNO_MLX_DEVICE_START source=\(sourceIdentity) "
         + "model=\(modelRepositoryID) revision=\(modelRevision)"
     )
 
@@ -90,7 +90,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
       let prepared = try await runtime.prepare(model) { progress in
         guard progress.currentFile == nil else { return }
         print(
-          "NATIVE_AGENT_MLX_DEVICE_DOWNLOAD model=\(modelRepositoryID) "
+          "RUNO_MLX_DEVICE_DOWNLOAD model=\(modelRepositoryID) "
             + "bytes=\(progress.completedBytes)/\(progress.totalBytes)"
         )
       }
@@ -114,12 +114,12 @@ public enum NativeAgentMLXDeviceQualificationRunner {
       let output = try requireNonEmptyOutput(firstRun.output)
       guard output.contains(requiredToken) else {
         throw QualificationFailure(
-          "NativeAgent output did not preserve the required token \(requiredToken)."
+          "Runo output did not preserve the required token \(requiredToken)."
         )
       }
       guard firstRun.status == .completed else {
         throw QualificationFailure(
-          "NativeAgent run ended with status \(firstRun.status.rawValue)."
+          "Runo run ended with status \(firstRun.status.rawValue)."
         )
       }
       let firstSnapshot = try await agent.session(id: sessionID)
@@ -228,7 +228,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
         throw QualificationFailure("Model runtime cleanup was not observed as closed.")
       }
 
-      let receipt = NativeAgentMLXDeviceQualificationReceipt(
+      let receipt = RunoMLXDeviceQualificationReceipt(
         sourceIdentity: sourceIdentity,
         modelRepositoryID: modelRepositoryID,
         modelRevision: modelRevision,
@@ -241,7 +241,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
         cleanupObserved: cleanupObserved
       )
       print(
-        "NATIVE_AGENT_MLX_DEVICE_PASS source=\(sourceIdentity) "
+        "RUNO_MLX_DEVICE_PASS source=\(sourceIdentity) "
           + "model=\(modelRepositoryID) revision=\(modelRevision) "
           + "session=\(sessionID) outputBytes=\(receipt.outputByteCount) "
           + "restoredMessages=\(receipt.restoredMessageCount) "
@@ -250,14 +250,14 @@ public enum NativeAgentMLXDeviceQualificationRunner {
       return receipt
     } catch {
       print(
-        "NATIVE_AGENT_MLX_DEVICE_FAILURE source=\(sourceIdentity) "
+        "RUNO_MLX_DEVICE_FAILURE source=\(sourceIdentity) "
           + "model=\(modelRepositoryID) revision=\(modelRevision) "
           + "error=\(boundedDescription(error))"
       )
       let cleanupFailures = await cleanup(actions: cleanupActions)
       if cleanupFailures.isEmpty == false {
         let details = cleanupFailures.joined(separator: "; ")
-        print("NATIVE_AGENT_MLX_DEVICE_CLEANUP_FAILURE details=\(details)")
+        print("RUNO_MLX_DEVICE_CLEANUP_FAILURE details=\(details)")
         throw QualificationFailure(
           "Qualification failed and cleanup was incomplete: \(details). Primary error: \(boundedDescription(error))"
         )
@@ -267,7 +267,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
   }
 
   // One owner for every qualification entrypoint. The pre-clean-break cache
-  // remains untouched; its AMA manifest identities are not NativeAgent data.
+  // remains untouched; its AMA manifest identities are not Runo data.
   static func qualificationRoot() throws -> URL {
     guard let applicationSupport = FileManager.default.urls(
       for: .applicationSupportDirectory, in: .userDomainMask
@@ -281,7 +281,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
   }
 
   private static func sourceIdentityFromEnvironment() throws -> String {
-    let value = ProcessInfo.processInfo.environment["NATIVE_AGENT_SOURCE_SHA256"] ?? ""
+    let value = ProcessInfo.processInfo.environment["RUNO_SOURCE_SHA256"] ?? ""
     guard value.utf8.count == 64,
           value.utf8.allSatisfy({ byte in
             (byte >= 48 && byte <= 57)
@@ -289,7 +289,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
               || (byte >= 97 && byte <= 102)
           }) else {
       throw QualificationFailure(
-        "NATIVE_AGENT_SOURCE_SHA256 must be a 64-character SHA-256 digest supplied by the qualification command."
+        "RUNO_SOURCE_SHA256 must be a 64-character SHA-256 digest supplied by the qualification command."
       )
     }
     return value.lowercased()
@@ -298,7 +298,7 @@ public enum NativeAgentMLXDeviceQualificationRunner {
   private static func requireNonEmptyOutput(_ output: String?) throws -> String {
     let trimmed = output?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     guard trimmed.isEmpty == false else {
-      throw QualificationFailure("NativeAgent returned empty assistant output.")
+      throw QualificationFailure("Runo returned empty assistant output.")
     }
     return trimmed
   }

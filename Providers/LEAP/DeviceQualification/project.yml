@@ -3,8 +3,8 @@ options:
   deploymentTarget:
     iOS: "17.0"
 packages:
-  NativeAgent:
-    path: ../../../Agent/NativeAgentPackage
+  Runo:
+    path: ../../../Agent/RunoPackage
   LEAPProvider:
     path: ..
   ModelArtifactStore:
@@ -28,14 +28,14 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.leap-qualification
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.leap-qualification
     postBuildScripts:
       - name: Sign embedded LEAP libraries
-        script: '/bin/bash "${SRCROOT}/../../../Agent/NativeAgentPackage/scripts/sign_leap_embedded.sh"'
+        script: '/bin/bash "${SRCROOT}/../../../Agent/RunoPackage/scripts/sign_leap_embedded.sh"'
         basedOnDependencyAnalysis: false
     dependencies:
-      - package: NativeAgent
-        product: NativeAgent
+      - package: Runo
+        product: Runo
       - package: LEAPProvider
       - package: ModelArtifactStore
   LeapQualificationTests:
@@ -46,7 +46,7 @@ targets:
       - target: LeapQualification
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.nativeagent.leap-qualification-tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.axiomorient.runo.leap-qualification-tests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LeapQualification.app/LeapQualification"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:

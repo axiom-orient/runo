@@ -6,7 +6,7 @@ import FoundationModels
 /// Foundation Models intentionally exposes capabilities as individual checks
 /// rather than as an enumerable collection. This value keeps that native
 /// contract while making capability inspection convenient for host products.
-public struct AppleLocalAIModelCapabilities: Sendable, Equatable {
+public struct AcoModelCapabilities: Sendable, Equatable {
   public let supportsVision: Bool
   public let supportsGuidedGeneration: Bool
   public let supportsReasoning: Bool

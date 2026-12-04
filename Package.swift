@@ -4,12 +4,12 @@ import PackageDescription
 // Flattened remote distribution graph. Independent subpackage manifests remain
 // for local development; the Git package root has no local package dependencies.
 let package = Package(
-    name: "NativeAgent",
+    name: "Runo",
     platforms: [.iOS(.v17), .macOS(.v15)],
     products: [
-        .library(name: "NativeAgent", targets: ["NativeAgent"]),
-        .library(name: "NativeAgentDomain", targets: ["NativeAgentDomain"]),
-        .library(name: "NativeAgentManager", targets: ["NativeAgentManager"]),
+        .library(name: "Runo", targets: ["Runo"]),
+        .library(name: "RunoDomain", targets: ["RunoDomain"]),
+        .library(name: "RunoManager", targets: ["RunoManager"]),
         .library(name: "LanguageModelCore", targets: ["LanguageModelCore"]),
         .library(name: "LanguageModelRuntime", targets: ["LanguageModelRuntime"]),
         .library(name: "ModelArtifactStore", targets: ["ModelArtifactStore"]),
@@ -21,8 +21,8 @@ let package = Package(
         .library(name: "ChatGPTImageCapability", targets: ["ChatGPTImageCapability"]),
         .library(name: "AppleSystemModelProvider", targets: ["AppleSystemModelProvider"]),
         .library(name: "ASK", targets: ["ASK"]),
-        .library(name: "NativeAgentUI", targets: ["NativeAgentUI"]),
-        .library(name: "NativeAgentPresentation", targets: ["NativeAgentPresentation"]),
+        .library(name: "RunoUI", targets: ["RunoUI"]),
+        .library(name: "RunoPresentation", targets: ["RunoPresentation"]),
     ],
     dependencies: [
         .package(url: "https://github.com/huggingface/swift-huggingface", exact: "0.10.2"),
@@ -55,7 +55,7 @@ let package = Package(
             path: "Knowledge/ASK/Packages/ASKApplication/Sources/ASKApplication"
         ),
         .systemLibrary(name: "ASKCSQLite", path: "Knowledge/ASK/Packages/KnowledgeRuntime/Sources/CSQLite"),
-        .systemLibrary(name: "CSQLite", path: "Agent/NativeAgentPackage/Sources/CSQLite"),
+        .systemLibrary(name: "CSQLite", path: "Agent/RunoPackage/Sources/CSQLite"),
         .target(
             name: "ChatGPTAccount",
             path: "Providers/ChatGPT/Account/Sources/ChatGPTAccount",
@@ -84,13 +84,13 @@ let package = Package(
         .target(
             name: "ChatGPTImageCapability",
             dependencies: [
-                .target(name: "NativeAgentDomain"),
-                .target(name: "NativeAgentSkills"),
+                .target(name: "RunoDomain"),
+                .target(name: "RunoSkills"),
                 .target(name: "ChatGPTAccount"),
                 .target(name: "ChatGPTImage"),
                 .target(name: "LanguageModelCore")
             ],
-            path: "Agent/NativeAgentPackage/Packages/ChatGPTImageCapability/Sources/ChatGPTImageCapability",
+            path: "Agent/RunoPackage/Packages/ChatGPTImageCapability/Sources/ChatGPTImageCapability",
             resources: [.copy("Resources/ImageCatalog")],
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
@@ -209,75 +209,75 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgent",
+            name: "Runo",
             dependencies: [
                 .target(name: "LanguageModelCore"),
                 .target(name: "LanguageModelRuntime"),
-                .target(name: "NativeAgentDomain"),
-                .target(name: "NativeAgentExecution"),
-                .target(name: "NativeAgentStore")
+                .target(name: "RunoDomain"),
+                .target(name: "RunoExecution"),
+                .target(name: "RunoStore")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgent",
+            path: "Agent/RunoPackage/Sources/Runo",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentDomain",
+            name: "RunoDomain",
             dependencies: [
                 .target(name: "LanguageModelCore")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgentDomain",
+            path: "Agent/RunoPackage/Sources/RunoDomain",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentExecution",
+            name: "RunoExecution",
             dependencies: [
-                .target(name: "NativeAgentDomain"),
+                .target(name: "RunoDomain"),
                 .target(name: "LanguageModelRuntime")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgentExecution",
+            path: "Agent/RunoPackage/Sources/RunoExecution",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentManager",
+            name: "RunoManager",
             dependencies: [
-                .target(name: "NativeAgent"),
-                .target(name: "NativeAgentDomain"),
-                .target(name: "NativeAgentSkills"),
+                .target(name: "Runo"),
+                .target(name: "RunoDomain"),
+                .target(name: "RunoSkills"),
                 .target(name: "LanguageModelCore"),
                 .target(name: "LanguageModelRuntime")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgentManager",
+            path: "Agent/RunoPackage/Sources/RunoManager",
             resources: [.copy("ResponsePolicies")],
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentPresentation",
-            path: "UI/Sources/NativeAgentPresentation"
+            name: "RunoPresentation",
+            path: "UI/Sources/RunoPresentation"
         ),
         .target(
-            name: "NativeAgentSkills",
+            name: "RunoSkills",
             dependencies: [
-                .target(name: "NativeAgentDomain"),
+                .target(name: "RunoDomain"),
                 .target(name: "LanguageModelCore")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgentSkills",
+            path: "Agent/RunoPackage/Sources/RunoSkills",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentStore",
+            name: "RunoStore",
             dependencies: [
-                .target(name: "NativeAgentDomain"),
+                .target(name: "RunoDomain"),
                 .target(name: "CSQLite")
             ],
-            path: "Agent/NativeAgentPackage/Sources/NativeAgentStore",
+            path: "Agent/RunoPackage/Sources/RunoStore",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
-            name: "NativeAgentUI",
+            name: "RunoUI",
             dependencies: [
-                .target(name: "NativeAgentPresentation")
+                .target(name: "RunoPresentation")
             ],
-            path: "UI/Sources/NativeAgentUI"
+            path: "UI/Sources/RunoUI"
         ),
         .target(
             name: "PageIndex",

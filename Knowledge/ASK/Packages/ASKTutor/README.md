@@ -14,7 +14,7 @@ TutorKernel(
 
 arbitrary knowledge provider는 public API가 아니다. deterministic test injection만 module 내부에서 허용한다.
 
-ASKTutor은 NativeAgent의 필수 dependency가 아니며 first-party 앱에 억지로 통합하지 않는다. Agent chat과 structured tutoring은 서로 다른 state scope다.
+ASKTutor은 Runo의 필수 dependency가 아니며 first-party 앱에 억지로 통합하지 않는다. Agent chat과 structured tutoring은 서로 다른 state scope다.
 
 [ASK 규격](../../docs/SPEC.md) · [ASK 아키텍처](../../docs/ARCHITECTURE.md) · [package catalog](../README.md)
 

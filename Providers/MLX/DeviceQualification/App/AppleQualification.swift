@@ -1,7 +1,7 @@
 import SwiftUI
 import AppIntents
-import NativeAgentTools
-import NativeAgent
+import RunoTools
+import Runo
 import Speech
 
 /// Synthetic fixtures only; this host never records microphone audio.
@@ -80,7 +80,7 @@ private enum QualificationIntentStore {
     static var url: URL {
         get throws {
             try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                appropriateFor: nil, create: true).appendingPathComponent("nativeagent-intent-proof.txt")
+                appropriateFor: nil, create: true).appendingPathComponent("runo-intent-proof.txt")
         }
     }
     static func write(origin: String) throws -> String {

@@ -242,12 +242,12 @@ public struct AgentMessage: Codable, Sendable, Equatable, Hashable, Identifiable
 
     private static func terminalCodableComponent<T: Encodable>(_ value: T?) -> String {
         guard let value else { return "none" }
-        guard let data = try? JSONEncoder.nativeAgent().encode(value) else { return "invalid" }
+        guard let data = try? JSONEncoder.runo().encode(value) else { return "invalid" }
         return "some:\(SHA256HexDigest.digest(data))"
     }
 
     private static func contentPartsComponent(_ parts: [ModelContentPart]) -> String {
-        guard let data = try? JSONEncoder.nativeAgent().encode(parts) else { return "" }
+        guard let data = try? JSONEncoder.runo().encode(parts) else { return "" }
         return SHA256HexDigest.digest(data)
     }
 

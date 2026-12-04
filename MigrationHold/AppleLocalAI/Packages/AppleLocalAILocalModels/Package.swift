@@ -1,9 +1,9 @@
 // swift-tools-version: 6.4
 import PackageDescription
 let package = Package(
-  name: "AppleLocalAILocalModels",
+  name: "AcoLocalModels",
   platforms: [.macOS("27.0"), .iOS("27.0")],
-  products: [.library(name: "AppleLocalAILocalModels", targets: ["AppleLocalAILocalModels"])],
+  products: [.library(name: "AcoLocalModels", targets: ["AcoLocalModels"])],
   dependencies: [
     .package(
       url: "https://github.com/apple/coreai-models",
@@ -30,7 +30,7 @@ let package = Package(
   ],
   targets: [
     .target(
-      name: "AppleLocalAILocalModels",
+      name: "AcoLocalModels",
       dependencies: [
         .product(name: "CoreAILM", package: "coreai-models"),
         .product(name: "MLXFoundationModels", package: "mlx-swift-lm"),

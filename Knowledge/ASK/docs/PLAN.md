@@ -14,11 +14,11 @@
 - HWP/HWPX 및 document renderer는 representative corpus와 접근성/렌더 결과로 qualification한다.
 - ASKTutor는 learner/session lifecycle, model 오류, store 재시작, insight 승인 이후 post-commit failure를 확인한다.
 
-## P1 — root/NativeAgent composition
+## P1 — root/Runo composition
 
 원본 의존성을 resolve한 뒤 ASK root/ASKAgentTools 원본 manifest 테스트를 실행한다. deny/no-write, approval/apply/receipt, late/duplicate action, post-commit failure와 restart/reconcile을 확인한다. local KnowledgeCore/Runtime 성공은 이 gate를 대체하지 않는다.
 
-같은 앱에서 ASK는 source/evidence/knowledge authority를, NativeAgent는 agent execution authority를 유지한다. 동일 상태를 두 writer가 소유하게 만들지 않고, adapter는 명시적으로 필요한 read/write만 노출한다.
+같은 앱에서 ASK는 source/evidence/knowledge authority를, Runo는 agent execution authority를 유지한다. 동일 상태를 두 writer가 소유하게 만들지 않고, adapter는 명시적으로 필요한 read/write만 노출한다.
 
 ## 완료 기준
 

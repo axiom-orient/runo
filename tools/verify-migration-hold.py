@@ -12,9 +12,9 @@ from apple_package_runner import uses_xcode_ios_runner, xcodebuild_command
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'docs/verification/current'
 OUT.mkdir(parents=True, exist_ok=True)
-APPLE = ROOT / 'MigrationHold/AppleLocalAI'
+APPLE = ROOT / 'MigrationHold/Aco'
 PACKAGES = ROOT / 'Model'
-PROVIDER = ROOT / 'MigrationHold/AppleLocalAI/Packages/NativeAgentProviderAppleLocalAI'
+PROVIDER = ROOT / 'MigrationHold/Aco/Packages/RunoProviderAco'
 files = []
 
 def copy(source: Path, destination: Path):
@@ -24,28 +24,28 @@ def copy(source: Path, destination: Path):
 
 with tempfile.TemporaryDirectory(prefix='native-boundary-qualification-') as directory:
     work = Path(directory)
-    for source in (APPLE / 'Sources/AppleLocalAICore').glob('*.swift'):
-        copy(source, work / 'Sources/AppleLocalAICore' / source.name)
-    copy(APPLE / 'Sources/AppleLocalAI/OperationController.swift', work / 'Sources/AppleLocalAI/OperationController.swift')
-    copy(PROVIDER / 'Sources/NativeAgentProviderAppleLocalAI/AppleLocalAITextClient.swift', work / 'Sources/NativeAgentProviderAppleLocalAI/AppleLocalAITextClient.swift')
-    copy(PROVIDER / 'Sources/NativeAgentProviderAppleLocalAI/NativeRuntimeBinding.swift', work / 'Sources/NativeAgentProviderAppleLocalAI/NativeRuntimeBinding.swift')
-    for source in (APPLE / 'Tests/AppleLocalAICoreTests').glob('*.swift'):
-        copy(source, work / 'Tests/AppleLocalAICoreTests' / source.name)
-    copy(APPLE / 'Tests/AppleLocalAITests/OperationControllerTests.swift', work / 'Tests/AppleLocalAITests/OperationControllerTests.swift')
-    for source in (PROVIDER / 'Tests/NativeAgentProviderAppleLocalAITests').glob('*.swift'):
-        copy(source, work / 'Tests/NativeAgentProviderAppleLocalAITests' / source.name)
+    for source in (APPLE / 'Sources/AcoCore').glob('*.swift'):
+        copy(source, work / 'Sources/AcoCore' / source.name)
+    copy(APPLE / 'Sources/Aco/OperationController.swift', work / 'Sources/Aco/OperationController.swift')
+    copy(PROVIDER / 'Sources/RunoProviderAco/AcoTextClient.swift', work / 'Sources/RunoProviderAco/AcoTextClient.swift')
+    copy(PROVIDER / 'Sources/RunoProviderAco/NativeRuntimeBinding.swift', work / 'Sources/RunoProviderAco/NativeRuntimeBinding.swift')
+    for source in (APPLE / 'Tests/AcoCoreTests').glob('*.swift'):
+        copy(source, work / 'Tests/AcoCoreTests' / source.name)
+    copy(APPLE / 'Tests/AcoTests/OperationControllerTests.swift', work / 'Tests/AcoTests/OperationControllerTests.swift')
+    for source in (PROVIDER / 'Tests/RunoProviderAcoTests').glob('*.swift'):
+        copy(source, work / 'Tests/RunoProviderAcoTests' / source.name)
     manifest = '''// swift-tools-version: 6.2
 import PackageDescription
 let package = Package(name: "PortableBoundaryQualification", platforms: [.iOS(.v17)], dependencies: [
 .package(name: "LanguageModelCore", path: CORE),
 .package(name: "LanguageModelRuntime", path: RUNTIME)
 ], targets: [
-.target(name: "AppleLocalAICore"),
-.target(name: "AppleLocalAI", dependencies: ["AppleLocalAICore"]),
-.target(name: "NativeAgentProviderAppleLocalAI", dependencies: [.product(name: "LanguageModelCore", package: "LanguageModelCore"), .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime")]),
-.testTarget(name: "AppleLocalAICoreTests", dependencies: ["AppleLocalAICore"]),
-.testTarget(name: "AppleLocalAITests", dependencies: ["AppleLocalAI"]),
-.testTarget(name: "NativeAgentProviderAppleLocalAITests", dependencies: ["NativeAgentProviderAppleLocalAI", .product(name: "LanguageModelCore", package: "LanguageModelCore"), .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime")])
+.target(name: "AcoCore"),
+.target(name: "Aco", dependencies: ["AcoCore"]),
+.target(name: "RunoProviderAco", dependencies: [.product(name: "LanguageModelCore", package: "LanguageModelCore"), .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime")]),
+.testTarget(name: "AcoCoreTests", dependencies: ["AcoCore"]),
+.testTarget(name: "AcoTests", dependencies: ["Aco"]),
+.testTarget(name: "RunoProviderAcoTests", dependencies: ["RunoProviderAco", .product(name: "LanguageModelCore", package: "LanguageModelCore"), .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime")])
 ], swiftLanguageModes: [.v6])
 '''.replace('path: CORE', 'path: ' + json.dumps(str(PACKAGES / 'LanguageModelCore'))).replace('path: RUNTIME', 'path: ' + json.dumps(str(PACKAGES / 'LanguageModelRuntime')))
     (work / 'Package.swift').write_text(manifest)
@@ -61,7 +61,7 @@ let package = Package(name: "PortableBoundaryQualification", platforms: [.iOS(.v
         'exitCode': completed.returncode,
         'command': command,
         'scope': files,
-        'excluded': ['AppleLocalAISession.swift, native FoundationModels factory, NativeRuntimeLanguageModel.swift', 'Apple SDK build/link', 'vendor dependency resolution', 'native model inference', 'physical device', 'NativeRuntimeLanguageModelTests: 5 tests guarded by canImport(FoundationModels)'],
+        'excluded': ['AcoSession.swift, native FoundationModels factory, NativeRuntimeLanguageModel.swift', 'Apple SDK build/link', 'vendor dependency resolution', 'native model inference', 'physical device', 'NativeRuntimeLanguageModelTests: 5 tests guarded by canImport(FoundationModels)'],
         'note': 'On macOS the test runs on the discovered iOS Simulator. Effect closures in provider tests are deterministic test fixtures, not evidence of production model availability or inference.'
     }
     (OUT / 'migration-hold.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')

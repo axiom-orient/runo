@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
 
 @Suite("Image capability wiring and external effect boundaries")

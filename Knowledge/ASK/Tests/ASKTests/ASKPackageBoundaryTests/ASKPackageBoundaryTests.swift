@@ -88,7 +88,7 @@ final class ASKPackageBoundaryTests: XCTestCase {
         let askRoot = try repositoryRoot()
         let workspaceRoot = askRoot.deletingLastPathComponent()
         let askManifest = try String(contentsOf: askRoot.appendingPathComponent("Package.swift"), encoding: .utf8)
-        XCTAssertFalse(askManifest.contains("NativeAgent"), "ASK must remain independent from the agent runtime")
+        XCTAssertFalse(askManifest.contains("Runo"), "ASK must remain independent from the agent runtime")
 
         let appsRoot = workspaceRoot.appendingPathComponent("Apps", isDirectory: true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: appsRoot.path), "SDK workspace must not own a production app composition root")

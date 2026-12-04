@@ -16,7 +16,7 @@ enum LEAPArtifactStore {
     files: [LEAPArtifactFile],
     rootURL: URL,
     minimumFreeBytes: UInt64,
-    progress: (@Sendable (AppleLocalAILEAPDownloadProgress) -> Void)?
+    progress: (@Sendable (AcoLEAPDownloadProgress) -> Void)?
   ) async throws -> [URL] {
     try Task.checkCancellation()
     guard !files.isEmpty else { return [] }
@@ -111,7 +111,7 @@ enum LEAPArtifactStore {
   private static func download(
     _ file: LEAPArtifactFile,
     to staging: URL,
-    progress: (@Sendable (AppleLocalAILEAPDownloadProgress) -> Void)?
+    progress: (@Sendable (AcoLEAPDownloadProgress) -> Void)?
   ) async throws {
     let initialBytes = try byteCount(of: staging)
     emit(
@@ -170,7 +170,7 @@ enum LEAPArtifactStore {
     let actualBytes = try byteCount(of: url)
     let actualSHA256 = try sha256(of: url)
     guard actualBytes == expected.byteCount, actualSHA256 == expected.sha256 else {
-      throw AppleLocalAILEAPError.invalidArtifact(
+      throw AcoLEAPError.invalidArtifact(
         expectedBytes: expected.byteCount,
         actualBytes: actualBytes,
         expectedSHA256: expected.sha256,
@@ -187,13 +187,13 @@ enum LEAPArtifactStore {
     let available = values.volumeAvailableCapacityForImportantUsage.map(UInt64.init)
     let (doubleBytes, doubleOverflow) = requiredArtifactBytes.multipliedReportingOverflow(by: 2)
     guard !doubleOverflow else {
-      throw AppleLocalAILEAPError.insufficientDisk(
+      throw AcoLEAPError.insufficientDisk(
         requiredBytes: .max,
         availableBytes: available)
     }
     let (required, requiredOverflow) = doubleBytes.addingReportingOverflow(minimumFreeBytes)
     guard !requiredOverflow, available.map({ $0 >= required }) ?? true else {
-      throw AppleLocalAILEAPError.insufficientDisk(
+      throw AcoLEAPError.insufficientDisk(
         requiredBytes: required,
         availableBytes: available)
     }
@@ -210,13 +210,13 @@ enum LEAPArtifactStore {
   }
 
   private static func emit(
-    _ progress: (@Sendable (AppleLocalAILEAPDownloadProgress) -> Void)?,
-    phase: AppleLocalAILEAPDownloadProgress.Phase,
+    _ progress: (@Sendable (AcoLEAPDownloadProgress) -> Void)?,
+    phase: AcoLEAPDownloadProgress.Phase,
     bytes: UInt64,
     total: UInt64,
     file: String
   ) {
-    progress?(AppleLocalAILEAPDownloadProgress(
+    progress?(AcoLEAPDownloadProgress(
       phase: phase,
       completedBytes: bytes,
       totalBytes: total,
@@ -289,7 +289,7 @@ private final class LEAPStreamingDownloadDelegate: NSObject, URLSessionDataDeleg
     guard let http = response as? HTTPURLResponse,
       (200..<300).contains(http.statusCode)
     else {
-      finish(.failure(AppleLocalAILEAPError.downloadFailed(
+      finish(.failure(AcoLEAPError.downloadFailed(
         statusCode: (response as? HTTPURLResponse)?.statusCode)))
       completionHandler(.cancel)
       return
@@ -326,7 +326,7 @@ private final class LEAPStreamingDownloadDelegate: NSObject, URLSessionDataDeleg
       if shouldReport { lastReportedBytes = total }
       lock.unlock()
       guard total <= expectedBytes else {
-        finish(.failure(AppleLocalAILEAPError.downloadFailed(statusCode: nil)))
+        finish(.failure(AcoLEAPError.downloadFailed(statusCode: nil)))
         dataTask.cancel()
         return
       }
@@ -347,7 +347,7 @@ private final class LEAPStreamingDownloadDelegate: NSObject, URLSessionDataDeleg
       return
     }
     guard let statusCode, (200..<300).contains(statusCode), totalBytes == expectedBytes else {
-      finish(.failure(AppleLocalAILEAPError.downloadFailed(statusCode: statusCode)))
+      finish(.failure(AcoLEAPError.downloadFailed(statusCode: statusCode)))
       return
     }
     finish(.success(()))

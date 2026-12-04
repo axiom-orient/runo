@@ -6,23 +6,23 @@ let package = Package(
   platforms: [.macOS("27.0")],
   products: [.executable(name: "LocalBackendSmoke", targets: ["LocalBackendSmoke"])],
   dependencies: [
-    .package(name: "NativeAgentPackage", path: "../../../../Agent/NativeAgentPackage"),
+    .package(name: "RunoPackage", path: "../../../../Agent/RunoPackage"),
     .package(path: "../../../../Model/LanguageModelRuntime"),
     .package(name: "LiteRTProvider", path: "../../../../Providers/LiteRT"),
     .package(path: "../.."),
-    .package(path: "../../Packages/NativeAgentProviderAppleLocalAI"),
+    .package(path: "../../Packages/RunoProviderAco"),
   ],
   targets: [
     .executableTarget(
       name: "LocalBackendSmoke",
       dependencies: [
-        .product(name: "NativeAgent", package: "NativeAgentPackage"),
-        .product(name: "NativeAgentManager", package: "NativeAgentPackage"),
+        .product(name: "Runo", package: "RunoPackage"),
+        .product(name: "RunoManager", package: "RunoPackage"),
         .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime"),
         .product(name: "LiteRTProvider", package: "LiteRTProvider"),
-        .product(name: "AppleLocalAI", package: "AppleLocalAI"),
+        .product(name: "Aco", package: "Aco"),
         .product(
-          name: "NativeAgentProviderAppleLocalAI", package: "NativeAgentProviderAppleLocalAI"),
+          name: "RunoProviderAco", package: "RunoProviderAco"),
       ])
   ], swiftLanguageModes: [.v6]
 )

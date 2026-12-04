@@ -177,7 +177,7 @@ struct ASKFMToolTests {
 
 @Suite("ASK Foundation Models live", .serialized)
 struct ASKFoundationModelsLiveTests {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["NATIVEAGENT_LIVE_FOUNDATION"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_FOUNDATION"] == "1"))
     func actualModelUsesIndexedNotes() async throws {
         guard #available(iOS 26.0, macOS 26.0, *) else { return }
         try #require(ASKFoundationModelAvailability.current().isUsable)

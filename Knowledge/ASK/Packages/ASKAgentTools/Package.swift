@@ -11,7 +11,7 @@ let package = Package(
   products: [.library(name: "ASKAgentTools", targets: ["ASKAgentTools"])],
   dependencies: [
     .package(path: "../.."),
-    .package(name: "NativeAgentPackage", path: "../../../../Agent/NativeAgentPackage"),
+    .package(name: "RunoPackage", path: "../../../../Agent/RunoPackage"),
     .package(path: "../../../../Model/LanguageModelCore"),
   ],
   targets: [
@@ -19,7 +19,7 @@ let package = Package(
       name: "ASKAgentTools",
       dependencies: [
         .product(name: "ASK", package: "ASK"),
-        .product(name: "NativeAgentDomain", package: "NativeAgentPackage"),
+        .product(name: "RunoDomain", package: "RunoPackage"),
         .product(name: "LanguageModelCore", package: "LanguageModelCore"),
       ], swiftSettings: strict),
     .testTarget(name: "ASKAgentToolsTests", dependencies: ["ASKAgentTools"], swiftSettings: strict),

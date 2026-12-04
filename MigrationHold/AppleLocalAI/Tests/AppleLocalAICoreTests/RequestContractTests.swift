@@ -1,5 +1,5 @@
 import Testing
-@testable import AppleLocalAICore
+@testable import AcoCore
 
 @Suite("Request contract")
 struct RequestContractTests {

@@ -5,7 +5,7 @@
 @testable import ChatGPTImageCapability
 import Foundation
 import Testing
-import NativeAgentDomain
+import RunoDomain
 
 @Suite("PNG framing and bounded decode")
 struct PNGStructureTests {

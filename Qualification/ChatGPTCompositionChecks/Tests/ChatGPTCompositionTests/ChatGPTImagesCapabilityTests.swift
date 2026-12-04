@@ -4,9 +4,9 @@
 @testable import ChatGPTTextProvider
 @testable import ChatGPTImageCapability
 import Foundation
-import NativeAgentDomain
+import RunoDomain
 import LanguageModelCore
-import NativeAgentSkills
+import RunoSkills
 import Testing
 
 

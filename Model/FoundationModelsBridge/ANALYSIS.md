@@ -32,7 +32,7 @@ native framework가 실제 inference를 소유하고 공통 Runtime은 admission
 
 **F09 / 미검증.** source에 조건부 compilation과 availability가 있다고 설치 SDK에서 API가 맞는 것은 아니다. native symbols가 Linux compilation에서 제외되는 성공은 qualification으로 세지 않는다.
 
-**CONFLICT 방지:** 이 단방향 text bridge를 AppleLocalAISession 전체 대체로 기록하면 보존된 structured/audio/profile 계약이 사라진다. 실제 public parity가 검증되기 전 MigrationHold 제거 금지. 이번 검토는 OS/API version을 새로 확정하지 않았다.
+**CONFLICT 방지:** 이 단방향 text bridge를 AcoSession 전체 대체로 기록하면 보존된 structured/audio/profile 계약이 사라진다. 실제 public parity가 검증되기 전 MigrationHold 제거 금지. 이번 검토는 OS/API version을 새로 확정하지 않았다.
 
 ## Gap·검증·근거
 

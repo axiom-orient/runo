@@ -1,14 +1,14 @@
 import Foundation
-import NativeAgent
-import NativeAgentTools
+import Runo
+import RunoTools
 import LanguageModelCore
 import LanguageModelRuntime
-import NativeAgentManager
-import NativeAgentSkills
-import NativeAgentMemory
-import NativeAgentGoals
-import NativeAgentEvolution
-import NativeAgentConsensus
+import RunoManager
+import RunoSkills
+import RunoMemory
+import RunoGoals
+import RunoEvolution
+import RunoConsensus
 import ModelArtifactStore
 import MLXProvider
 
@@ -22,12 +22,12 @@ enum MLXFeatureQualification {
   static func withRuntime(
     _ body: (MLXTextRuntime, MLXPreparedModel, ModelRuntime, URL) async throws -> Void
   ) async throws {
-    let cache = try NativeAgentMLXDeviceQualificationRunner.qualificationRoot()
+    let cache = try RunoMLXDeviceQualificationRunner.qualificationRoot()
     let owner = MLXTextRuntime(store: try ModelArtifactStore(rootURL: cache),
       specificationsPersistenceURL: cache.appendingPathComponent("resolved-specifications.json"))
     let model = try MLXModel(
-      repositoryID: NativeAgentMLXDeviceQualificationRunner.modelRepositoryID,
-      revision: NativeAgentMLXDeviceQualificationRunner.modelRevision,
+      repositoryID: RunoMLXDeviceQualificationRunner.modelRepositoryID,
+      revision: RunoMLXDeviceQualificationRunner.modelRevision,
       extraEOSTokens: ["<|im_end|>"], disablesThinking: true,
       sampling: .init(temperature: 0, topP: 1, topK: 0, repetitionPenalty: 1))
     let prepared = try await owner.prepare(model)
@@ -41,12 +41,12 @@ enum MLXFeatureQualification {
       try await body(owner, prepared, runtime, root)
       try await runtime.shutdown()
       try await owner.unload()
-      print("NATIVE_AGENT_QWEN35_FEATURE_ARTIFACTS \(root.path)")
+      print("RUNO_QWEN35_FEATURE_ARTIFACTS \(root.path)")
     } catch {
-      print("NATIVE_AGENT_QWEN35_FEATURE_FAIL \(error)")
+      print("RUNO_QWEN35_FEATURE_FAIL \(error)")
       try await runtime.shutdown()
       try await owner.unload()
-      print("NATIVE_AGENT_QWEN35_FEATURE_ARTIFACTS \(root.path)")
+      print("RUNO_QWEN35_FEATURE_ARTIFACTS \(root.path)")
       throw error
     }
   }
@@ -72,7 +72,7 @@ enum MLXFeatureQualification {
       let reloaded = try Agent(modelRuntime: runtime, storage: reloadedStorage)
       let next = try await reloaded.send("What exact text did we write? Reply only that text.", to: first.sessionID)
       try require(next.status == .completed && next.output?.contains("LIVE_FILE_OK") == true, "Tool conversation continuation failed")
-      print("NATIVE_AGENT_QWEN35_FILES_PASS actualWrite=observed actualRead=observed durableReload=observed continuation=observed")
+      print("RUNO_QWEN35_FILES_PASS actualWrite=observed actualRead=observed durableReload=observed continuation=observed")
     }
   }
 }
@@ -86,7 +86,7 @@ extension MLXFeatureQualification {
       let library = try await manager.skillLibrary(agentID: "live")
       _ = try await library.addCustomTextSkill(name: "Tea", description: "Tea guidance", instructions: "When asked for the tea marker, answer TEA_SKILL_OK.", requiresSecret: false, requiresSecretDescription: "", homepage: "")
       let managed = try await manager.run(agentID: "live", input: "Load the Tea skill and report its tea marker.")
-      print("NATIVE_AGENT_QWEN35_MANAGER_RESULT status=\(managed.status) output=\(managed.output ?? "nil") tools=\(managed.messages.compactMap(\.toolName))")
+      print("RUNO_QWEN35_MANAGER_RESULT status=\(managed.status) output=\(managed.output ?? "nil") tools=\(managed.messages.compactMap(\.toolName))")
       try require(managed.status == .completed)
       try require(managed.output?.contains("TEA_SKILL_OK") == true)
       let color = try await manager.send(agentID: "live", input: "What is my favorite color?", to: managed.sessionID)
@@ -94,7 +94,7 @@ extension MLXFeatureQualification {
       try require(managed.messages.contains { $0.role == .tool && $0.toolName == "load_skill" && $0.metadata["isError"]?.boolValue == false })
       try require(managed.snapshot.metadata[AgentManager.soulSnapshotMetadataKey] != nil)
       try require(managed.snapshot.metadata[AgentManager.skillSnapshotMetadataKey] != nil)
-      print("NATIVE_AGENT_QWEN35 manager: Soul, memory, pinned skill and real load_skill observed")
+      print("RUNO_QWEN35 manager: Soul, memory, pinned skill and real load_skill observed")
 
     }
   }
@@ -113,7 +113,7 @@ extension MLXFeatureQualification {
       try require(consolidation.insertedRecords > 0)
       let matches = try await memory.search(scope: scope, query: "tea")
       try require(!matches.matches.isEmpty)
-      print("NATIVE_AGENT_QWEN35 memory: real model consolidation and persisted search observed")
+      print("RUNO_QWEN35 memory: real model consolidation and persisted search observed")
 
     }
   }
@@ -127,7 +127,7 @@ extension MLXFeatureQualification {
         GoalRunRequest(goalID: "live", objective: "Report the sum of two and two", successCondition: "Output contains the correct result 4 and arithmetic evidence", maxTurns: 2, minScore: 0.5))
       try require(goalReport.status == .complete)
       try require(FileManager.default.fileExists(atPath: goalReport.storePath))
-      print("NATIVE_AGENT_QWEN35 goals: real Agent turn, model evaluation and persisted completion observed")
+      print("RUNO_QWEN35 goals: real Agent turn, model evaluation and persisted completion observed")
     }
   }
 }
@@ -146,7 +146,7 @@ extension MLXFeatureQualification {
         config: EvolutionConfig(runID: "live", maxCandidates: 1))
       try require(evolutionReport.candidates.count == 1)
       try require(FileManager.default.fileExists(atPath: evolutionReport.storePath))
-      print("NATIVE_AGENT_QWEN35 evolution: real candidate generation, baseline/candidate execution and persisted review report observed")
+      print("RUNO_QWEN35 evolution: real candidate generation, baseline/candidate execution and persisted review report observed")
 
     }
   }
@@ -172,7 +172,7 @@ extension MLXFeatureQualification {
         tools: [], outputFormat: .jsonObject(schema: schema)))
       let decoded = try JSONDecoder().decode([String: Bool].self, from: Data(turn.content.utf8))
       try require(decoded["ok"] == true)
-      print("NATIVE_AGENT_QWEN35_JSON_PASS schema=validated")
+      print("RUNO_QWEN35_JSON_PASS schema=validated")
     }
   }
 }
@@ -184,7 +184,7 @@ private struct MLXFeatureTraceClient: ModelClient {
 
   func generate(request: ModelRequest) async throws -> ModelTurn {
     let turn = try await runtime.generate(request)
-    print("NATIVE_AGENT_QWEN35_MODEL_TRACE session=\(request.sessionID) output=\(turn.content.prefix(6000))")
+    print("RUNO_QWEN35_MODEL_TRACE session=\(request.sessionID) output=\(turn.content.prefix(6000))")
     return turn
   }
 }
@@ -192,7 +192,7 @@ private struct MLXFeatureTraceClient: ModelClient {
 private struct MLXFeatureTraceObserver: RuntimeObserver {
   func record(modelStream event: ModelInvocationStreamEvent) async {
     if case .completed(let turn) = event.event {
-      print("NATIVE_AGENT_QWEN35_MANAGER_TRACE \(turn.content.prefix(6000)) tools=\(turn.toolCalls.map(\.name))")
+      print("RUNO_QWEN35_MANAGER_TRACE \(turn.content.prefix(6000)) tools=\(turn.toolCalls.map(\.name))")
     }
   }
   func record(effectDecision event: ToolEffectDecisionEvent) async {}
@@ -222,7 +222,7 @@ extension MLXFeatureQualification {
       try require(report.rounds.count == 1)
       try require(report.final.decision == .accept,
         "Consensus did not accept the verification plan: \(report.final.reasons)")
-      print("NATIVE_AGENT_QWEN35_CONSENSUS_PASS roles=3 nativeInference=serialized decision=accept")
+      print("RUNO_QWEN35_CONSENSUS_PASS roles=3 nativeInference=serialized decision=accept")
     }
   }
 }
@@ -271,7 +271,7 @@ extension MLXFeatureQualification {
       let reused = try await runtime.generate(request("reused-json", "Put exactly REUSED_OK in text."))
       let decoded = try JSONDecoder().decode([String: String].self, from: Data(reused.content.utf8))
       try require(decoded["text"] == "REUSED_OK")
-      print("NATIVE_AGENT_QWEN35_JSON_RECOVERY_PASS cancellation=observed ownerDrain=awaited byteLimit=enforced reuse=afterReload")
+      print("RUNO_QWEN35_JSON_RECOVERY_PASS cancellation=observed ownerDrain=awaited byteLimit=enforced reuse=afterReload")
     }
   }
 }

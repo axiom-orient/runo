@@ -1,0 +1,229 @@
+{
+  "schema": "native-agent.release-surfaces/1",
+  "distribution": {
+    "kind": "SEALED_SOURCE_WORKSPACE",
+    "isInstallContract": true,
+    "remoteSwiftPMInstallContract": false,
+    "versionAuthority": "SURFACE_CONTENT_SHA256",
+    "description": "The sealed source archive is the authoritative distribution. Hosts select Runo at its Package.swift root and optional Packages/<name> roots as local SwiftPM dependencies. Remote SCM/registry publication is outside this contract."
+  },
+  "surfaces": [
+    {
+      "name": "Runo",
+      "tier": "STABLE",
+      "releaseAuthority": "INDEPENDENT",
+      "versionAuthority": "SURFACE_CONTENT_SHA256",
+      "packages": [
+        "RunoModelCore",
+        "RunoModelRuntime",
+        "Runo"
+      ],
+      "qualificationSubjects": [
+        "kernel",
+        "app-group-recovery"
+      ],
+      "capabilities": [
+        {
+          "package": "RunoModelCore",
+          "product": "RunoModelCore",
+          "state": "REACHABLE"
+        },
+        {
+          "package": "RunoModelRuntime",
+          "product": "RunoModelRuntime",
+          "state": "REACHABLE"
+        },
+        {
+          "package": "Runo",
+          "product": "Runo",
+          "state": "REACHABLE"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoDomain",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoManager",
+          "state": "REACHABLE"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoSkills",
+          "state": "PUBLIC_LIBRARY"
+        }
+      ]
+    },
+    {
+      "name": "RunoProviders",
+      "tier": "QUALIFICATION_GATED",
+      "releaseAuthority": "INDEPENDENT",
+      "versionAuthority": "SURFACE_CONTENT_SHA256",
+      "packages": [
+        "RunoArtifactStore",
+        "RunoChatGPTAccount",
+        "ChatGPTText",
+        "ChatGPTImage",
+        "RunoModelHub",
+        "RunoMCP",
+        "RunoProviderChatGPTText",
+        "RunoCapabilityChatGPTImage",
+        "RunoProviderFoundationModels",
+        "NativeAILeapSDK",
+        "RunoProviderLEAP",
+        "RunoProviderLiteRT",
+        "RunoProviderMLX"
+      ],
+      "qualificationSubjects": [
+        "artifact-store",
+        "chatgpt",
+        "mcp",
+        "foundation-models",
+        "leap",
+        "litert",
+        "mlx"
+      ],
+      "capabilities": [
+        {
+          "package": "RunoArtifactStore",
+          "product": "RunoArtifactStore",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "RunoChatGPTAccount",
+          "product": "RunoChatGPTAccount",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "ChatGPTText",
+          "product": "ChatGPTText",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "ChatGPTImage",
+          "product": "ChatGPTImage",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoModelHub",
+          "product": "RunoModelHub",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "RunoMCP",
+          "product": "RunoMCP",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "RunoProviderChatGPTText",
+          "product": "RunoProviderChatGPTText",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoCapabilityChatGPTImage",
+          "product": "RunoCapabilityChatGPTImage",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoProviderFoundationModels",
+          "product": "RunoProviderFoundationModels",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoProviderLEAP",
+          "product": "RunoProviderLEAP",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoProviderLiteRT",
+          "product": "RunoProviderLiteRT",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoProviderMLX",
+          "product": "RunoProviderMLX",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "RunoProviderMLX",
+          "product": "RunoMLXRegistry",
+          "state": "OPTIONAL_PROVIDER"
+        },
+        {
+          "package": "NativeAILeapSDK",
+          "product": "LeapSDK",
+          "state": "PUBLIC_LIBRARY"
+        }
+      ]
+    },
+    {
+      "name": "RunoLabs",
+      "tier": "EXPERIMENTAL",
+      "releaseAuthority": "INDEPENDENT",
+      "versionAuthority": "SURFACE_CONTENT_SHA256",
+      "packages": [
+        "Runo"
+      ],
+      "qualificationSubjects": [
+        "labs"
+      ],
+      "capabilities": [
+        {
+          "package": "Runo",
+          "product": "RunoMemory",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoGoals",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoEvolution",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoEvolutionSkills",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoConsensus",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoSkillsWeb",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoBrowser",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoHTML",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoTools",
+          "state": "PUBLIC_LIBRARY"
+        },
+        {
+          "package": "Runo",
+          "product": "RunoWeb",
+          "state": "PUBLIC_LIBRARY"
+        }
+      ]
+    }
+  ],
+  "remotePublication": {
+    "status": "OUT_OF_CONTRACT",
+    "reason": "No SCM or Swift package-registry identity is part of this repository. Remote URLs, registry scopes and semantic versions are not invented by the source distribution."
+  }
+}

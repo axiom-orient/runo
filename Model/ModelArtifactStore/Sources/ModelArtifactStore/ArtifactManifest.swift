@@ -53,7 +53,7 @@ public struct ArtifactManifest: Codable, Hashable, Sendable {
   public static let maximumPathUTF8Bytes = 4_096
   public static let maximumPathComponents = 32
   public static let maximumPathComponentUTF8Bytes = 255
-  private static let digestDomain = "NativeAgent-ARTIFACT-MANIFEST-V1\0"
+  private static let digestDomain = "Runo-ARTIFACT-MANIFEST-V1\0"
   public let formatVersion: Int
   public let artifactID: String
   public let files: [ArtifactEntry]
@@ -115,7 +115,7 @@ public struct ArtifactManifest: Codable, Hashable, Sendable {
   static func validate(path: String) throws {
     let bytes = path.utf8
     guard (1...Self.maximumPathUTF8Bytes).contains(bytes.count), !path.hasPrefix("/"), !path.hasSuffix("/"),
-      !path.contains("\\"), !path.contains("\0"), !path.hasPrefix(".native-agent-")
+      !path.contains("\\"), !path.contains("\0"), !path.hasPrefix(".runo-")
     else { throw ArtifactStoreError.invalidPath }
     let components = path.split(separator: "/", omittingEmptySubsequences: false)
     guard components.count <= Self.maximumPathComponents,

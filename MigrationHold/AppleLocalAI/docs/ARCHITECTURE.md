@@ -1,23 +1,23 @@
-# AppleLocalAI — Architecture
+# Aco — Architecture
 
 ## Layers
 
 ```text
 Host
-└─ AppleLocalAI
-   ├─ AppleLocalAICore
+└─ Aco
+   ├─ AcoCore
    │  ├─ prompt normalization
    │  ├─ history window rules
    │  └─ operation lifecycle
-   └─ AppleLocalAI session
+   └─ Aco session
       ├─ profile / request projection
       ├─ Foundation Models session
       └─ cancellation / late-result control
 
 Optional packages
-├─ AppleLocalAILocalModels → CoreAI / MLX / LiteRT
-├─ AppleLocalAILEAP       → shared LeapSDK binary
-└─ NativeAgentProviderAppleLocalAI → borrowed NativeAgent runtime adapter
+├─ AcoLocalModels → CoreAI / MLX / LiteRT
+├─ AcoLEAP       → shared LeapSDK binary
+└─ RunoProviderAco → borrowed Runo runtime adapter
 ```
 
 Root package가 optional packages를 역으로 import하지 않는다.
@@ -26,17 +26,17 @@ Root package가 optional packages를 역으로 import하지 않는다.
 
 | Concern | Owner |
 |---|---|
-| prompt/history pure rules | `AppleLocalAICore` |
-| active session operation | `OperationController` / `AppleLocalAISession` |
+| prompt/history pure rules | `AcoCore` |
+| active session operation | `OperationController` / `AcoSession` |
 | transcript | underlying `LanguageModelSession` |
 | selected model | host/profile |
 | vendor model resident | selected vendor runtime 또는 external host |
-| shared NativeAgent resident | workspace `LocalBackend` |
+| shared Runo resident | workspace `LocalBackend` |
 
 ## Operation flow
 
 ```text
-AppleLocalAIRequest
+AcoRequest
 → validate/normalize
 → reserve operation
 → Foundation Models request
@@ -48,6 +48,6 @@ AppleLocalAIRequest
 
 `cancel()`은 active task/native model에 취소를 전달하지만 이미 시작된 native 작업이 실제 종료됐다는 증거는 아니다. session state는 늦은 completion을 검증한 뒤 한 번만 settle한다.
 
-## Shared NativeAgent composition
+## Shared Runo composition
 
-Shared runtime 사용 시 AppleLocalAI root가 model을 다시 load하지 않는다. `AppleLocalAI/Packages/NativeAgentProviderAppleLocalAI`가 host-owned `ModelRuntime`을 Apple `LanguageModel`로 projection한다. 상세 owner는 workspace [`ARCHITECTURE`](../../../docs/ARCHITECTURE.md)가 소유한다.
+Shared runtime 사용 시 Aco root가 model을 다시 load하지 않는다. `Aco/Packages/RunoProviderAco`가 host-owned `ModelRuntime`을 Apple `LanguageModel`로 projection한다. 상세 owner는 workspace [`ARCHITECTURE`](../../../docs/ARCHITECTURE.md)가 소유한다.

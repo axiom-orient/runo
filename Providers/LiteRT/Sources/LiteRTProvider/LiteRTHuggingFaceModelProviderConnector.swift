@@ -124,7 +124,7 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
     let modelPath = candidate.artifactPaths[0]
     let temporaryDirectory = FileManager.default.temporaryDirectory
       .appending(
-        path: "native-agent-litert-hub-\(UUID().uuidString.lowercased())",
+        path: "runo-litert-hub-\(UUID().uuidString.lowercased())",
         directoryHint: .isDirectory)
     try FileManager.default.createDirectory(
       at: temporaryDirectory, withIntermediateDirectories: true,

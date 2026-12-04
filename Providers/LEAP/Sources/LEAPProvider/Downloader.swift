@@ -552,7 +552,7 @@ private final class LeapBackgroundDownloadCoordinator: NSObject, URLSessionDownl
     guard let bundleIdentifier = Bundle.main.bundleIdentifier, !bundleIdentifier.isEmpty else {
       return nil
     }
-    return bundleIdentifier + ".nativeagent.leap.downloads.v1"
+    return bundleIdentifier + ".runo.leap.downloads.v1"
   }
 
   private struct Pending {

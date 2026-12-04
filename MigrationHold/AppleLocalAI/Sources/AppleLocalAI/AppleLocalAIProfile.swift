@@ -1,6 +1,6 @@
 import FoundationModels
 
-public enum AppleLocalAIHistoryPolicy: Sendable {
+public enum AcoHistoryPolicy: Sendable {
   case full
   case recentEntries(Int)
 }
@@ -8,7 +8,7 @@ public enum AppleLocalAIHistoryPolicy: Sendable {
 /// Session configuration, not session state.
 /// Foundation Models remains the authority for transcript, tools, model execution,
 /// token usage, guided generation, and errors.
-public struct AppleLocalAIProfile: Sendable {
+public struct AcoProfile: Sendable {
   private static let temperatureRange = 0.0...1.0
 
   public let model: any LanguageModel
@@ -21,7 +21,7 @@ public struct AppleLocalAIProfile: Sendable {
   public let reasoningLevel: ContextOptions.ReasoningLevel?
   public let toolCallingMode: GenerationOptions.ToolCallingMode?
   public let transcriptErrorHandlingPolicy: TranscriptErrorHandlingPolicy?
-  public let historyPolicy: AppleLocalAIHistoryPolicy
+  public let historyPolicy: AcoHistoryPolicy
 
   public init(
     model: any LanguageModel = SystemLanguageModel.default,
@@ -33,7 +33,7 @@ public struct AppleLocalAIProfile: Sendable {
     reasoningLevel: ContextOptions.ReasoningLevel? = nil,
     toolCallingMode: GenerationOptions.ToolCallingMode? = nil,
     transcriptErrorHandlingPolicy: TranscriptErrorHandlingPolicy? = .revertTranscript,
-    historyPolicy: AppleLocalAIHistoryPolicy = .full
+    historyPolicy: AcoHistoryPolicy = .full
   ) throws {
     try self.init(
       model: model,
@@ -63,7 +63,7 @@ public struct AppleLocalAIProfile: Sendable {
     reasoningLevel: ContextOptions.ReasoningLevel? = nil,
     toolCallingMode: GenerationOptions.ToolCallingMode? = nil,
     transcriptErrorHandlingPolicy: TranscriptErrorHandlingPolicy? = .revertTranscript,
-    historyPolicy: AppleLocalAIHistoryPolicy = .full
+    historyPolicy: AcoHistoryPolicy = .full
   ) throws {
     try self.init(
       model: model,
@@ -91,19 +91,19 @@ public struct AppleLocalAIProfile: Sendable {
     reasoningLevel: ContextOptions.ReasoningLevel?,
     toolCallingMode: GenerationOptions.ToolCallingMode?,
     transcriptErrorHandlingPolicy: TranscriptErrorHandlingPolicy?,
-    historyPolicy: AppleLocalAIHistoryPolicy
+    historyPolicy: AcoHistoryPolicy
   ) throws {
     if let maximumResponseTokens, maximumResponseTokens <= 0 {
-      throw AppleLocalAIError.invalidMaximumResponseTokens
+      throw AcoError.invalidMaximumResponseTokens
     }
     if let temperature, !temperature.isFinite || !Self.temperatureRange.contains(temperature) {
-      throw AppleLocalAIError.invalidTemperature
+      throw AcoError.invalidTemperature
     }
     if case .recentEntries(let count) = historyPolicy, count <= 0 {
-      throw AppleLocalAIError.invalidHistoryLimit
+      throw AcoError.invalidHistoryLimit
     }
     if toolCallingMode == .required, tools.isEmpty {
-      throw AppleLocalAIError.requiredToolCallingWithoutTools
+      throw AcoError.requiredToolCallingWithoutTools
     }
 
     self.model = model

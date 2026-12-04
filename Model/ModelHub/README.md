@@ -37,7 +37,7 @@ let appSupport = try FileManager.default.url(
   create: true
 )
 let modelsRoot = appSupport.appending(
-  path: "NativeAgent/Models", directoryHint: .isDirectory)
+  path: "Runo/Models", directoryHint: .isDirectory)
 
 let mlxRoot = modelsRoot.appending(path: "MLX", directoryHint: .isDirectory)
 let mlxStore = try ModelArtifactStore(rootURL: mlxRoot)
@@ -165,7 +165,7 @@ saveToAppSettings(savedSelection) // 앱의 설정 저장 코드
 let runtime = try await providers.makeRuntime(savedSelection)
 ```
 
-대화가 끝나거나 runtime을 교체할 때는 기존 runtime을 `try await runtime.shutdown()`으로 종료하고 오류를 처리하세요. 종료는 설치된 모델 파일을 삭제하지 않습니다. LEAP과 MLX는 process 안에서 native 모델을 공유할 수 있으므로 runtime wrapper 종료와 모델 상주 메모리 해제는 같지 않습니다. 모델을 교체할 때는 [provider 수명 안내](../../Agent/NativeAgentPackage/docs/PROVIDERS.md#native-resource-lifecycle)도 따르세요.
+대화가 끝나거나 runtime을 교체할 때는 기존 runtime을 `try await runtime.shutdown()`으로 종료하고 오류를 처리하세요. 종료는 설치된 모델 파일을 삭제하지 않습니다. LEAP과 MLX는 process 안에서 native 모델을 공유할 수 있으므로 runtime wrapper 종료와 모델 상주 메모리 해제는 같지 않습니다. 모델을 교체할 때는 [provider 수명 안내](../../Agent/RunoPackage/docs/PROVIDERS.md#native-resource-lifecycle)도 따르세요.
 
 설치된 파일을 지우는 일은 runtime 종료와 별개입니다. MLX connector에는 `removeModel(modelID:)`가 있습니다. 현재 LEAP·LiteRT Hub connector에는 같은 공개 삭제 API가 없으므로 파일을 임의 삭제하지 말고, 앱에서 지원한다고 안내하기 전에 해당 provider의 삭제 경로를 마련해야 합니다.
 

@@ -83,7 +83,7 @@ backup/restore는 raw·canonical records/journal/receipts·필수 representation
 | MCP | static 24-tool 계약; read-only 11/staging 21/full 24. full은 startup operator 필수. managed route/read-root를 model이 확대할 수 없음. staging도 memory/repair 쓰기가 있음을 구분 |
 | MCP HTTP | bearer 없는 allow-all 구성의 의미를 host가 인지. bind/network exposure와 인증은 배포 환경에서 확인. stateless transport를 workspace 비영속으로 해석하지 않음 |
 | FoundationModels | 조건부 import·OS availability·provider readiness; 6 observation tools. write/승인 tool로 확대하지 않음 |
-| Consumer app | 앱이 NativeAgent durable conversation과 ASK current-source evidence tool을 필요에 따라 직접 조립한다. account/provider/UI/storage root/egress policy는 consumer owner이며 ASK는 이를 소유하지 않는다. raw snapshots·backup/restore·qualification·operation identity 계약을 보존하고 knowledge 승격은 명시적 요청으로 제한 |
+| Consumer app | 앱이 Runo durable conversation과 ASK current-source evidence tool을 필요에 따라 직접 조립한다. account/provider/UI/storage root/egress policy는 consumer owner이며 ASK는 이를 소유하지 않는다. raw snapshots·backup/restore·qualification·operation identity 계약을 보존하고 knowledge 승격은 명시적 요청으로 제한 |
 | SourceCapture | capture/staging과 trusted public runtime API를 구별. JSON bridge의 apply/rebuild 금지는 raw import 등 모든 효과 금지가 아님 |
 | ASKTutor | learner/session/practice/grade/plan·insight state와 model/store provider 경계 보존. iPhone conversation state와 자동 동일시하지 않음 |
 | document/HWP/UI/wiki | 독립 public contracts·포맷 limits·typed errors·source references 유지. HWP source indexing/OCR·모든 포맷 pixel 동등성은 별도 명시 계약 없이는 필수 core로 보지 않음 |
