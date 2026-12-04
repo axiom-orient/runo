@@ -2,6 +2,8 @@
 
 ChatGPT 계정 기반 Text service SDK입니다. `ChatGPTTextSession`이 catalog/model selection/quota를, `ChatGPTModelClient`가 ModelCore request·SSE·tool proposal·structured output을 소유합니다. Image와 Agent kernel에는 의존하지 않습니다.
 
+사용자 메시지의 PNG/JPEG/WebP 이미지 입력은 Responses `input_image` data URL로 순서를 보존해 전달합니다. 한 이미지 8MiB, 한 요청 16개·합계 64MiB 이하로 제한하고 음성·다른 역할의 이미지 입력은 거절합니다. 이것은 사진 이해 입력이며 이미지 생성 effect가 아닙니다. 계정·선택 모델의 실제 서비스 허용과 시각적 이해 품질은 별도 실행 확인이 필요합니다.
+
 ```swift
 import ChatGPTAccount
 import LanguageModelCore
