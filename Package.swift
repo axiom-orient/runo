@@ -46,11 +46,11 @@ let package = Package(
         .library(name: "RunoPresentation", targets: ["RunoPresentation"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/huggingface/swift-huggingface", exact: "1.0.1", traits: []),
+        .package(url: "https://github.com/huggingface/swift-huggingface", exact: "1.0.0", traits: []),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.0"),
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0", traits: []),
-        .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", revision: "c48e55e908b24fc8e54b3bc7db3ef33c965ec60e", traits: []),
+        .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.3.5"),
     ],
     targets: [
         .target(

@@ -20,7 +20,7 @@
   ],
   "note": "Self-excluding Git-index inventory of the published Runo SwiftPM source. Entries reflect staged source bytes, not unstaged local edits. Build outputs, SwiftPM state, editor state, ignored files and this manifest are excluded. This inventory does not qualify native or live behavior.",
   "fileCount": 1978,
-  "uncompressedBytes": 19158546,
+  "uncompressedBytes": 19158583,
   "files": [
     {
       "path": ".gitignore",
@@ -7029,8 +7029,8 @@
     },
     {
       "path": "Package.swift",
-      "bytes": 19767,
-      "sha256": "8bdf32cf3673f98870b6075174a273d4353edc441ba5ffe8d0fa3c5207fc9b7f"
+      "bytes": 19804,
+      "sha256": "5fb4b832e3cebfa999b0699665e91177a6f399eb40f71954413aab8dbd6c87f9"
     },
     {
       "path": "Providers/ANALYSIS.md",
