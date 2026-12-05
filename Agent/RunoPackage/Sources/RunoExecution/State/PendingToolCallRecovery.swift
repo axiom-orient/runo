@@ -20,6 +20,7 @@ struct PendingToolCallRecovery: Sendable {
                 snapshot: updatedSnapshot,
                 context: context
             )
+            if updatedSnapshot.status == .waiting { return updatedSnapshot }
         }
         return updatedSnapshot
     }

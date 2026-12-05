@@ -2,7 +2,7 @@ import RunoDomain
 
 /// Coherent Agent capability for the managed skill subsystem.
 ///
-/// The capability contributes the three skill tools and the catalog prompt
+/// The capability contributes the skill tools and the catalog prompt
 /// augmentation as one unit. The host still owns concrete script and native
 /// intent adapters; Runo never fabricates an execution surface.
 public struct SkillAgentIntegration: AgentCapability {

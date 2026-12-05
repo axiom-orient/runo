@@ -28,6 +28,10 @@ extension AgentLoopToolProcessor {
                 )
             }
 
+            let defersToHost = approvalRouter is HostApprovalRouter
+            if defersToHost, approvalLedger.store == nil {
+                throw AgentError.invalidConfiguration("Approval resolution requires an EffectLedgerStore.")
+            }
             let request = ApprovalRequest(
                 sessionID: snapshot.sessionID,
                 toolCall: call,
@@ -45,25 +49,17 @@ extension AgentLoopToolProcessor {
             )
 
             try Task.checkCancellation()
+            if defersToHost {
+                return ApprovalResolution(snapshot: waitingSnapshot, errorMessage: nil)
+            }
             let decision = await approvalRouter.resolve(request: request)
             try Task.checkCancellation()
 
-            guard let approvalRecord = try approvalLedger.completedRecord(
+            let persistedResumedSnapshot = try await approvalLedger.persistDecision(
+                decision,
                 request: request,
-                decision: decision
-            ) else {
-                throw AgentError.invalidConfiguration(
-                    "Approval resolution requires an EffectLedgerStore."
-                )
-            }
-            let resumedReduction = try transitions.clearingWait(in: waitingSnapshot)
-            let persistedResumedSnapshot = try await snapshotWriter.persist(
-                resumedReduction,
-                effects: [approvalRecord],
-                journalEntries: [
-                    .waitCleared(waitingSnapshot.waitState),
-                    .approvalResolved(request, decision)
-                ]
+                waiting: waitingSnapshot,
+                writer: snapshotWriter
             )
             return ApprovalResolution(
                 snapshot: persistedResumedSnapshot,

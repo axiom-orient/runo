@@ -17,6 +17,14 @@ public struct DenyAllApprovalRouter: ApprovalRouter {
     }
 }
 
+package struct HostApprovalRouter: ApprovalRouter {
+    package init() {}
+
+    package func resolve(request: ApprovalRequest) async -> ApprovalDecision {
+        .denied(reason: "host_decision_required")
+    }
+}
+
 public struct ClosureApprovalRouter: ApprovalRouter {
     private let closure: @Sendable (ApprovalRequest) async -> ApprovalDecision
 

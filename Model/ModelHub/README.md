@@ -1,6 +1,6 @@
 # Hugging Face 주소로 앱에 모델 추가하기
 
-이 안내서는 `ModelHub`를 연결하는 **소비 앱 개발자와 앱 사용자 경험**을 설명합니다. 이 저장소는 SDK 패키지 모음이라 모델 주소 입력 화면은 제공하지 않습니다. 앱은 입력란, 다운로드 진행 표시, 백엔드 선택 화면을 만들고 아래 SDK에 연결합니다.
+이 안내서는 임의의 Hugging Face 주소를 가져오는 하위 `ModelHub` API를 설명합니다. 기본 모델 선택·다운로드·채팅·설정 화면은 [RunoUIIntegration](../../UI/Integration/README.md)을 재사용합니다. 앱에 별도 주소 입력 기능이 필요할 때만 아래 API를 연결합니다.
 
 완성된 사용 흐름은 간단합니다.
 
@@ -176,8 +176,10 @@ let runtime = access.runtime
 | Backend | 자동으로 찾는 파일 | 동작과 조건 |
 |---|---|---|
 | MLX (`mlx`) | MLX text policy에 맞는 `config.json`과 safetensors | 호환 파일을 설치하고 commit revision을 카탈로그에 보관합니다. 모델 아키텍처는 앱에 포함된 `mlx-swift-lm`이 지원해야 합니다. |
-| LEAP / LFM (`leap-lfm`) | LFM2 text 모델의 GGUF | GGUF 하나를 선택합니다. 선호 순서는 Q4_0, Q4_K_M, Q4_K_S, Q5, Q8, 기타이며 같은 순위에서는 파일이 작은 쪽을 고릅니다. Audio/Vision 모델·부속 파일은 대상이 아닙니다. |
-| LiteRT-LM (`litert-lm`) | `.litertlm` 파일 정확히 하나 | `CLiteRTLM` native backend를 포함한 iOS/macOS 빌드에서만 후보가 됩니다. |
+| LEAP / LFM (`leap-lfm`) | LFM2/LFM3 text 모델의 GGUF | GGUF 하나를 선택합니다. 선호 순서는 QAD Q4_0, Q4_0, Q4_K_M, Q4_K_S, Q5, Q8, 기타이며 같은 순위에서는 파일이 작은 쪽을 고릅니다. Audio/Vision 모델·부속 파일은 대상이 아닙니다. |
+| LiteRT-LM (`litert-lm`) | `.litertlm` 파일 하나 선택 | `CLiteRTLM` native backend를 포함한 iOS/macOS 빌드에서만 후보가 됩니다. |
+
+공통 `HubModelInstaller.candidates(for:artifactPath:)` 또는 LEAP·LiteRT connector의 `inspectModel(at:artifactPath:)`로 정확한 파일을 지정할 수 있습니다. 지정하지 않은 LiteRT 저장소에는 지원 파일이 하나여야 합니다. 선택한 경로·크기·digest를 검증한 뒤 native runtime이 실제 호환성을 판단합니다.
 
 모든 backend는 내려받을 revision을 고정 commit으로 해석합니다. MLX의 가져오기 전체 크기와 LEAP/LiteRT에서 선택한 파일에는 각각 8 GiB 상한이 있습니다. 파일 확장자는 후보 형식을 고르는 데 쓰이며, 실제 실행 가능 여부는 해당 native runtime이 판단합니다. 앱에는 필요한 디스크 공간과 네트워크 오류를 처리하는 UI가 필요합니다.
 
@@ -192,4 +194,4 @@ let runtime = access.runtime
 | 비공개 모델을 읽을 수 없음 | Hugging Face 권한·로그인 상태를 확인하고 인증 설정을 안내합니다. |
 | 저장 공간·다운로드 오류 | 남은 공간, 네트워크 연결, Hugging Face 접근 상태를 표시하고 재시도를 제공합니다. |
 
-현재 선택된 앱 화면이나 iOS consuming app은 이 SDK 저장소에 포함되지 않습니다. 이 문서는 소비 앱에서 실제로 연결할 초기화·설치·선택·실행 흐름을 제공합니다.
+공통 UI의 기본 모델 목록은 라이브러리가 제공합니다. 이 문서의 임의 주소 입력 흐름은 그 목록 밖의 모델을 추가할 때 사용하는 선택형 확장입니다.

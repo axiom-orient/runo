@@ -130,11 +130,12 @@ let package = Package(
       swiftSettings: strict
     ),
     .testTarget(
-      name: "LanguageModelRuntimeTests",
+      name: "RunoModelRuntimeTests",
       dependencies: [
         "Runo", "RunoDomain", "RunoExecution", "RunoStore",
         modelCore, modelRuntime,
       ],
+      path: "Tests/LanguageModelRuntimeTests",
       swiftSettings: strict
     ),
     .testTarget(

@@ -65,7 +65,6 @@ enum ChatGPTImageArtifactInspector {
   ) throws -> ChatGPTImageVerification {
     let header = try ChatGPTPNGStructure.parse(data)
     guard !header.isAnimated else { throw AgentError.invalidToolCall("One static PNG is required") }
-    let normalizedSize = try ChatGPTImageInputPolicy.size(requestedSize)
     let transparency: ChatGPTImageTransparencyObservation
     #if canImport(CoreGraphics) && canImport(ImageIO)
     // A down-converted 16-bit alpha plane cannot prove that all original samples were opaque.
@@ -78,9 +77,65 @@ enum ChatGPTImageArtifactInspector {
     #else
     transparency = .unknown
     #endif
+    return try verification(data, width: header.width, height: header.height, transparency: transparency,
+      requestedBackground: requestedBackground, requestedSize: requestedSize)
+  }
+
+  static func inspectGIF(
+    _ data: Data,
+    requestedBackground: ChatGPTImageBackground,
+    requestedSize: String
+  ) throws -> (verification: ChatGPTImageVerification, metadata: ChatGPTImageGIFMetadata) {
+    let metadata = try ChatGPTImageGIFMetadata.inspect(data)
+    let transparency: ChatGPTImageTransparencyObservation
+    #if canImport(CoreGraphics) && canImport(ImageIO)
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    let decodeOptions = [kCGImageSourceShouldCache: true,
+      kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+    guard let source = CGImageSourceCreateWithData(data as CFData, options),
+      CGImageSourceGetStatus(source) == .statusComplete,
+      CGImageSourceGetCount(source) == metadata.frameCount,
+      let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
+      throw AgentError.invalidToolCall("GIF frames could not be completely decoded")
+    }
+    var hasTransparentPixels = false
+    for index in 0..<metadata.frameCount {
+      try autoreleasepool {
+        guard let image = CGImageSourceCreateImageAtIndex(source, index, decodeOptions),
+          image.width == metadata.width, image.height == metadata.height,
+          CGImageSourceGetStatusAtIndex(source, index) == .statusComplete else {
+          throw AgentError.invalidToolCall("GIF frame could not be completely decoded")
+        }
+        var pixels = [UInt8](repeating: 0, count: metadata.width * metadata.height * 4)
+        let decoded = pixels.withUnsafeMutableBytes { storage -> Bool in
+          guard let context = CGContext(data: storage.baseAddress, width: metadata.width, height: metadata.height,
+            bitsPerComponent: 8, bytesPerRow: metadata.width * 4, space: colorSpace,
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+          context.setBlendMode(.copy)
+          context.draw(image, in: CGRect(x: 0, y: 0, width: metadata.width, height: metadata.height))
+          return true
+        }
+        guard decoded, CGImageSourceGetStatusAtIndex(source, index) == .statusComplete else {
+          throw AgentError.invalidToolCall("GIF pixels could not be completely decoded")
+        }
+        hasTransparentPixels = hasTransparentPixels || stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] < 255 }
+      }
+    }
+    transparency = hasTransparentPixels ? .transparentPixelsPresent : .fullyOpaque
+    #else
+    transparency = .unknown
+    #endif
+    return (try verification(data, width: metadata.width, height: metadata.height, transparency: transparency,
+      requestedBackground: requestedBackground, requestedSize: requestedSize), metadata)
+  }
+
+  private static func verification(_ data: Data, width: Int, height: Int,
+    transparency: ChatGPTImageTransparencyObservation, requestedBackground: ChatGPTImageBackground,
+    requestedSize: String) throws -> ChatGPTImageVerification {
+    let normalizedSize = try ChatGPTImageInputPolicy.size(requestedSize)
     var mismatches: [String] = []
-    if normalizedSize != "auto", normalizedSize != "\(header.width)x\(header.height)" {
-      mismatches.append("size requested \(normalizedSize), observed \(header.width)x\(header.height)")
+    if normalizedSize != "auto", normalizedSize != "\(width)x\(height)" {
+      mismatches.append("size requested \(normalizedSize), observed \(width)x\(height)")
     }
     switch (requestedBackground, transparency) {
     case (.transparent, .fullyOpaque):
@@ -94,7 +149,7 @@ enum ChatGPTImageArtifactInspector {
     else if transparency == .unknown { status = .structuralOnly }
     else { status = .verified }
     return ChatGPTImageVerification(
-      width: header.width, height: header.height, contentSHA256: SHA256HexDigest.digest(data),
+      width: width, height: height, contentSHA256: SHA256HexDigest.digest(data),
       transparency: transparency, status: status, mismatches: mismatches)
   }
 }

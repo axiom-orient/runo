@@ -2,7 +2,7 @@ import Foundation
 
 /// Fixed wire and safety bounds. Per-request budgets are validated by the client.
 enum ChatGPTImageLimits {
-  static let model = "gpt-image-2"
+  static let model = ChatGPTImageModel.gptImage26Flare.rawValue
   static let maximumEditImages = 5
   static let maximumInputImageBytes = 50 * 1_024 * 1_024
   static let maximumImageBytes = 32 * 1_024 * 1_024

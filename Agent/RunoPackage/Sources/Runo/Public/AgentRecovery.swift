@@ -142,6 +142,10 @@ package struct AgentRecoveryAccess: Sendable {
         try await reader.pendingApprovalRequest(sessionID: sessionID)
     }
 
+    package func rejectApproval(sessionID: String, requestID: String, decision: ApprovalDecision) async throws -> AgentRun {
+        AgentRun(snapshot: try await reader.rejectApproval(sessionID: sessionID, requestID: requestID, decision: decision))
+    }
+
     package func pendingModelInvocation(
         sessionID: String
     ) async throws -> AgentPendingModelInvocation? {

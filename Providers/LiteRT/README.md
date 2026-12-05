@@ -1,7 +1,7 @@
 # LiteRTProvider
 
 Optional local text generation provider using the shared `../LiteRTNative` package,
-currently official LiteRT-LM **0.18.0**. The embedding provider shares that same native
+currently official LiteRT-LM **0.20.1**. The embedding provider shares that same native
 library; the two frontends can be linked together without duplicate upstream targets.
 
 The existing `LiteRTTextModel`, connector, LocalBackend and ModelRuntime contracts stay
@@ -29,3 +29,5 @@ distinguishes CPU/GPU execution from controlled contract tests. Tool model quali
 multimodal parity and every model family are not certified by one text artifact.
 [Shared binary provenance](../LiteRTNative/README.md) is the current pin authority. Keep
 the official framework's LICENSE/third_party_licenses.bundle when redistributing it.
+
+The Hub connector stores native compilation caches outside immutable model snapshots. `contextWindowTokens:` and `thinkingEnabled:` preserve native defaults when omitted; the shared UI explicitly uses a 2,048-token LFM3 file with thinking disabled. Tool support stays disabled for this generic-format artifact: its XML tool-call text is not treated as an approved native tool invocation. The [LFM3 mobile conversion](https://huggingface.co/litert-community/LFM3-1.7B-LiteRT) has Android CPU/GPU measurements. Library-specific execution and iOS limits are in [current evidence](../../docs/verification/current/focused-ui-20261204/REPORT.md).

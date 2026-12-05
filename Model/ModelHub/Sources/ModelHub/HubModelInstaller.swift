@@ -90,10 +90,15 @@ public protocol HubModelImportBackend: Sendable {
   var hubBackendID: String { get }
   var hubProviderID: String { get }
   func inspectModel(at address: HubModelAddress) async throws -> HubModelImportCandidate?
+  func inspectModel(at address: HubModelAddress, artifactPath: String) async throws -> HubModelImportCandidate?
   func installModel(
     _ candidate: HubModelImportCandidate,
     progress: (@Sendable (HubModelDownloadProgress) -> Void)?
   ) async throws -> ModelDescriptor
+}
+
+extension HubModelImportBackend {
+  public func inspectModel(at address: HubModelAddress, artifactPath: String) async throws -> HubModelImportCandidate? { nil }
 }
 
 /// Inspects a pasted model page against the installed backends and automatically installs a
@@ -113,18 +118,29 @@ public struct HubModelInstaller: Sendable {
   }
 
   public func candidates(for address: String) async throws -> [HubModelImportCandidate] {
+    try await inspectCandidates(for: address, artifactPath: nil)
+  }
+
+  public func candidates(for address: String, artifactPath: String) async throws -> [HubModelImportCandidate] {
+    try await inspectCandidates(for: address, artifactPath: artifactPath)
+  }
+
+  private func inspectCandidates(for address: String, artifactPath: String?) async throws -> [HubModelImportCandidate] {
     try Task.checkCancellation()
     let parsed = try HubModelAddress(address)
     return try await withThrowingTaskGroup(of: (Int, HubModelImportCandidate?).self) { group in
       for (index, backend) in backends.enumerated() {
         group.addTask {
           try Task.checkCancellation()
-          let candidate = try await backend.inspectModel(at: parsed)
+          let candidate: HubModelImportCandidate?
+          if let artifactPath { candidate = try await backend.inspectModel(at: parsed, artifactPath: artifactPath) }
+          else { candidate = try await backend.inspectModel(at: parsed) }
           try Task.checkCancellation()
           if let candidate,
             candidate.backendID != backend.hubBackendID
               || candidate.providerID != backend.hubProviderID
               || candidate.repositoryID != parsed.repositoryID
+              || (artifactPath.map { candidate.artifactPaths != [$0] } ?? false)
           {
             throw HubModelImportError.invalidCandidate
           }

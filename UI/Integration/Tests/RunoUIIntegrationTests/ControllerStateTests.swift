@@ -1,0 +1,541 @@
+import Foundation
+import Testing
+import Runo
+import RunoManager
+import LanguageModelCore
+import LanguageModelRuntime
+import ModelHub
+@testable import RunoUIIntegration
+
+@MainActor @Suite(.serialized)
+struct ControllerStateTests {
+    @Test func cancelledDownloadKeepsItsPublishedModelWithoutRepeatingInstallation() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let backend = ControlledDownloadBackend()
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "downloadable", displayName: "Download test", kind: .onDevice),
+            availability: { await backend.published ? .available : .unavailable("Not installed") },
+            models: { await backend.models() }, acquireRuntime: { _ in throw CocoaError(.featureUnsupported) })
+        let preset = downloadPreset()
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: []), extra: [connector]),
+            localModels: [preset], modelInstaller: try HubModelInstaller(backends: [backend]), physicalMemoryBytes: 8_000_000_000)
+        await controller.open(); controller.draft = "Keep this message"
+        let operation = Task { await controller.downloadAndUse(preset) }
+        try await wait { controller.modelDownload?.progress?.completedBytes == 128 }
+        await controller.cancelPreparation(providerID: preset.providerID, attemptID: controller.connectionAttemptID)
+        #expect(await operation.value == false)
+        #expect(controller.installedModel(for: preset) != nil)
+        #expect(controller.definition?.provider.providerID == "local")
+        #expect(controller.draft == "Keep this message")
+        #expect(await backend.installs == 1)
+        #expect(await controller.downloadAndUse(preset))
+        #expect(await backend.installs == 1)
+        #expect(controller.definition?.provider.providerID == "downloadable")
+    }
+
+    @Test func memoryAdmissionRejectsDownloadBeforeAnyEffect() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let backend = ControlledDownloadBackend()
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "downloadable", displayName: "Download test", kind: .onDevice),
+            availability: { .unavailable("Not installed") }, models: { [] }, acquireRuntime: { _ in throw CocoaError(.featureUnsupported) })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: []), extra: [connector]),
+            localModels: [downloadPreset()], modelInstaller: try HubModelInstaller(backends: [backend]), physicalMemoryBytes: 1)
+        await controller.open()
+        #expect(await controller.downloadAndUse(downloadPreset()) == false)
+        #expect(await backend.installs == 0)
+        #expect(controller.definition?.provider.providerID == "local")
+    }
+
+    private func downloadPreset() -> AgentUILocalModel {
+        .init(id: "download-test", title: "Download test", providerID: "downloadable", repositoryID: "acme/model",
+              revision: String(repeating: "a", count: 40), downloadBytes: 128, minimumMemoryBytes: 4_000_000_000)
+    }
+
+    @Test func providerSelectionReturnsOnlyTheVerifiedSelection() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let remote = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { .authenticationRequired }, models: { [] },
+            acquireRuntime: { _ in throw CocoaError(.fileReadUnknown) })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: []), extra: [remote]))
+        await controller.open(); controller.draft = "Keep input"
+        let chosen = try ModelProviderSelection(providerID: "local", modelID: "controlled")
+        #expect(await controller.useProvider(chosen, openURL: { _ in false }))
+        #expect(controller.definition?.provider == chosen)
+        #expect(!controller.isConnecting)
+        #expect(await controller.useProvider(try ModelProviderSelection(providerID: "remote"), openURL: { _ in false }) == false)
+        #expect(controller.definition?.provider == chosen)
+        #expect(controller.draft == "Keep input")
+    }
+
+    @Test func changingModelsSendsThePreservedDraftInTheSameConversation() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let first = ControlledClient(turns: [ModelTurn(content: "First model")])
+        let second = ControlledClient(turns: [ModelTurn(content: "Second model")], providerID: "second")
+        let provider = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "second", displayName: "Second", kind: .onDevice),
+            availability: { .available }, models: { [second.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: second,
+                    descriptor: second.modelDescriptor, cleanup: {}))
+            })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(first, extra: [provider]))
+        await controller.open(); controller.draft = "First request"; controller.submit(); try await settled(controller)
+        let original = try #require(controller.snapshot)
+        controller.draft = "Preserved request"
+        #expect(await controller.useProvider(try ModelProviderSelection(providerID: "second", modelID: "controlled"),
+            continueRequest: true, openURL: { _ in false }))
+        try await settled(controller)
+        #expect(controller.output == "Second model")
+        #expect(controller.snapshot?.providerID == "second")
+        #expect(controller.snapshot?.sessionID == original.sessionID)
+        #expect(await second.requests.first?.messages.last?.content == "Preserved request")
+        #expect(await controller.selectConversation(original.sessionID))
+        #expect(controller.output == "Second model")
+        #expect(controller.snapshot?.messages.contains { $0.role == .assistant && $0.content == "First model" } == true)
+    }
+
+    @Test func restoredAndSelectedConversationsUseTheirOwnProviderReadiness() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let probe = PreparationProbe(); await probe.prepare()
+        let remote = ControlledClient(turns: [ModelTurn(content: "Saved remote answer")], providerID: "remote")
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { await probe.ready ? .available : .authenticationRequired },
+            models: { [remote.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: remote,
+                    descriptor: remote.modelDescriptor, cleanup: {}))
+            })
+        let controller = AgentUIController(dataStore: .directory(root),
+            providers: try registry(ControlledClient(turns: [ModelTurn(content: "Local answer")]), extra: [connector]))
+        _ = try await controller.manager.createAgent(id: "primary", name: "Runo", provider: .init(providerID: "remote"))
+        let saved = try await controller.manager.run(agentID: "primary", input: "Remote question")
+        _ = try await controller.manager.selectProvider(agentID: "primary", .init(providerID: "local"))
+        await probe.reset()
+
+        await controller.open(); controller.draft = "Keep this draft"
+        #expect(controller.snapshot?.sessionID == saved.snapshot.sessionID)
+        #expect(controller.currentProvider?.id == "remote")
+        #expect(controller.availability == .authenticationRequired)
+        #expect(!controller.canSubmit)
+
+        controller.newTask()
+        #expect(controller.currentProvider?.id == "local")
+        #expect(controller.availability == .available)
+        #expect(controller.canSubmit)
+        controller.submit(); try await settled(controller)
+        let localID = try #require(controller.snapshot?.sessionID)
+        #expect(controller.output == "Local answer")
+
+        #expect(await controller.selectConversation(saved.snapshot.sessionID))
+        #expect(controller.availability == .authenticationRequired)
+        #expect(controller.output == "Saved remote answer")
+        #expect(await controller.selectConversation(localID))
+        #expect(controller.availability == .available)
+    }
+
+    @Test func rejectedDocumentSaveDoesNotPoisonChatSettingsAndCanBeCorrected() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: [ModelTurn(content: "Still working")])))
+        await controller.open()
+        let original = try #require(controller.settings?.soul)
+        await #expect(throws: (any Error).self) {
+            try await controller.saveSettingsDocument(.soul, original: original, text: "")
+        }
+        #expect(controller.settings?.soul == original)
+        #expect(!controller.hasUnsavedSettings)
+        #expect(try await controller.manager.soul(agentID: "primary") == original)
+        controller.draft = "Continue chatting"
+        controller.submit(); try await settled(controller)
+        #expect(controller.output == "Still working")
+        try await controller.saveSettingsDocument(.soul, original: original, text: "Preserve the supplied facts.")
+        #expect(controller.settings?.soul == "Preserve the supplied facts.")
+        #expect(!controller.hasUnsavedSettings)
+    }
+
+    @Test func staleDocumentEditorCannotReplaceSavedSettings() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: [])))
+        await controller.open()
+        let original = try #require(controller.settings?.soul)
+        try await controller.saveSettingsDocument(.soul, original: original, text: "First editor")
+        await #expect(throws: (any Error).self) {
+            try await controller.saveSettingsDocument(.soul, original: original, text: "Stale editor")
+        }
+        #expect(controller.settings?.soul == "First editor")
+        #expect(try await controller.manager.soul(agentID: "primary") == "First editor")
+        #expect(!controller.hasUnsavedSettings)
+    }
+
+    @Test func missingConversationKeepsTheCurrentSessionAndItsNextTurn() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: [ModelTurn(content: "First"), ModelTurn(content: "Second")])))
+        await controller.open()
+        controller.draft = "Hello"; controller.submit(); try await settled(controller)
+        let first = try #require(controller.snapshot)
+        #expect(await controller.selectConversation("missing-conversation") == false)
+        #expect(controller.snapshot == first)
+        #expect(controller.errorMessage != nil)
+        controller.draft = "Follow up"; controller.submit(); try await settled(controller)
+        #expect(controller.snapshot?.sessionID == first.sessionID)
+        #expect(controller.output == "Second")
+    }
+
+    @Test func generalChatKeepsBothTurnsAndDoesNotRestoreDocumentTasks() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let client = ControlledClient(turns: [ModelTurn(content: "Document result"), ModelTurn(content: "First answer"), ModelTurn(content: "Second answer")])
+        let providers = try registry(client)
+        let document = AgentUIController(dataStore: .directory(root), providers: providers, context: source("1"))
+        await document.open(); document.draft = "Document request"; document.submit(); try await settled(document)
+        #expect(document.snapshot?.metadata[AgentUIController.initialRequestMetadataKey] == .string("Document request"))
+        let chat = AgentUIController(dataStore: .directory(root), providers: providers)
+        await chat.open()
+        #expect(chat.snapshot == nil)
+        #expect(chat.recentSessions.isEmpty)
+        chat.draft = "Hello"; chat.submit()
+        #expect(chat.pendingPrompt == "Hello")
+        try await settled(chat)
+        let id = try #require(chat.snapshot?.sessionID)
+        chat.draft = "Follow up"; chat.submit(); try await settled(chat)
+        #expect(chat.snapshot?.sessionID == id)
+        #expect(chat.snapshot?.messages.filter { $0.role == .user }.map(\.content) == ["Hello", "Follow up"])
+        #expect(chat.snapshot?.messages.filter { $0.role == .assistant }.map(\.content) == ["First answer", "Second answer"])
+        #expect(chat.pendingPrompt == nil)
+        #expect(chat.recentSessions.count == 1)
+        let restored = AgentUIController(dataStore: .directory(root), providers: providers)
+        await restored.open()
+        #expect(restored.snapshot?.sessionID == id)
+        #expect(restored.output == "Second answer")
+    }
+
+    @Test func firstRunSettingsRestoreAndNewSourceRequiresNewSession() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let client = ControlledClient(turns: [ModelTurn(content: "First result"), ModelTurn(content: "Second result")])
+        let registry = try registry(client)
+        let controller = AgentUIController(dataStore: .directory(root), providers: registry, context: source("1"))
+        await controller.open()
+        #expect(controller.availability == .available)
+        #expect(controller.definition != nil)
+        controller.settings?.instructions = "Preserve original facts."
+        controller.settings?.setAnswerLength(.detailed)
+        try await controller.flushSettings()
+        controller.draft = "Summarize"
+        controller.submit(); try await settled(controller)
+        let first = try #require(controller.snapshot)
+        #expect(first.status == .completed)
+        #expect(controller.output == "First result")
+        #expect(first.metadata[AgentUIController.contextMetadataKey]?.objectValue?["revision"] == .string("1"))
+        controller.context = source("2")
+        controller.draft = "Use current source"
+        #expect(controller.isContextStale)
+        #expect(controller.canSubmit)
+        controller.submit(); try await settled(controller)
+        #expect(controller.snapshot?.sessionID != first.sessionID)
+        #expect(controller.snapshot?.metadata[AgentUIController.contextMetadataKey]?.objectValue?["revision"] == .string("2"))
+        let restored = AgentUIController(dataStore: .directory(root), providers: registry, context: source("2"))
+        await restored.open()
+        #expect(restored.settings?.instructions == "Preserve original facts.")
+        #expect(restored.settings?.answerLength == .detailed)
+        #expect(restored.output == "Second result")
+        #expect(restored.recentSessions.count == 2)
+    }
+
+    @Test func refreshReadsHostSettingsWithoutReplacingAnUnsavedDraft() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: [])))
+        await controller.open()
+        try await controller.manager.setMemory(agentID: "primary", "Authored by host.")
+        await controller.refresh()
+        #expect(controller.settings?.memory == "Authored by host.")
+        controller.settings?.memory = "Current editing draft."
+        await controller.refresh()
+        #expect(controller.settings?.memory == "Current editing draft.")
+        try await controller.flushSettings()
+        #expect(try await controller.manager.memory(agentID: "primary") == "Current editing draft.")
+    }
+
+    @Test func approvalIsExactRestorableAndStaleSourceCannotWrite() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let writes = WriteCounter()
+        let client = ControlledClient(turns: [
+            ModelTurn(content: "", toolCalls: [ToolCall(id: "write-1", name: "record.append", arguments: .object([:]))]),
+            ModelTurn(content: "Saved")
+        ])
+        let providers = try registry(client)
+        let tool = AgentTool(name: "record.append", description: "Append reviewed text.", approvalPolicy: .requireApproval) { _ in
+            await writes.increment(); return .string("saved")
+        }
+        let first = AgentUIController(dataStore: .directory(root), providers: providers, context: source("1"), tools: [tool])
+        await first.open(); first.draft = "Append"
+        first.submit(); try await settled(first)
+        let request = try #require(first.approval)
+        #expect(await writes.value == 0)
+        let restored = AgentUIController(dataStore: .directory(root), providers: providers, context: source("1"), tools: [tool])
+        await restored.open()
+        #expect(restored.approval == request)
+        restored.context = source("2")
+        #expect(!restored.canApprove)
+        restored.decideApproval(approved: true)
+        #expect(!restored.isBusy)
+        #expect(await writes.value == 0)
+        restored.context = source("1")
+        restored.settings?.instructions = "Changed after original request."
+        try await restored.flushSettings()
+        restored.decideApproval(approved: true); try await settled(restored)
+        #expect(restored.snapshot?.status == .completed)
+        #expect(await writes.value == 1)
+        restored.decideApproval(approved: true)
+        #expect(await writes.value == 1)
+        let requests = await client.requests
+        #expect(requests.count == 2)
+        #expect(!requests[1].messages.contains { $0.content.contains("Changed after original request.") })
+    }
+
+    @Test func resumeCannotBypassApprovalOrRepeatCompletedTool() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let writes = WriteCounter()
+        let client = ControlledClient(turns: [ModelTurn(content: "", toolCalls: [.init(id: "once", name: "record.append", arguments: .object([:]))]), ModelTurn(content: "Finished")])
+        let tool = AgentTool(name: "record.append", description: "Append reviewed text.") { _ in await writes.increment(); return .string("saved") }
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(client), tools: [tool])
+        await controller.open(); controller.draft = "Append"
+        controller.submit(); try await settled(controller)
+        let request = try #require(controller.approval)
+        controller.resumeInterruptedTask()
+        #expect(!controller.isBusy)
+        #expect(controller.approval == request)
+        #expect(await writes.value == 0)
+        controller.decideApproval(approved: true); try await settled(controller)
+        #expect(controller.output == "Finished")
+        controller.resumeInterruptedTask()
+        #expect(!controller.isBusy)
+        #expect(await writes.value == 1)
+    }
+
+    @Test func optionalProviderFailureCannotBlockLocalAndNoRemoteCatalogIsEager() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let catalog = WriteCounter()
+        let client = ControlledClient(turns: [])
+        let remote = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { throw CocoaError(.fileReadUnknown) },
+            models: { await catalog.increment(); return [] },
+            acquireRuntime: { _ in throw CocoaError(.fileReadUnknown) })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(client, extra: [remote]))
+        await controller.open()
+        #expect(controller.availability == .available)
+        #expect(controller.providerErrors["remote"] != nil)
+        #expect(await catalog.value == 0)
+        #expect(controller.errorMessage == nil)
+    }
+
+    @Test func importedSkillCannotEnterRequestsBeforeExplicitSelection() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("skill-source")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data("---\nname: imported-review\ndescription: UNSELECTED_SKILL_CATALOG_GUARD\n---\nReview the selected document.\n".utf8)
+            .write(to: source.appendingPathComponent("SKILL.md"))
+        let client = ControlledClient(turns: [ModelTurn(content: "Off"), ModelTurn(content: "On")])
+        let controller = AgentUIController(dataStore: .directory(root.appendingPathComponent("data")), providers: try registry(client))
+        await controller.open(); await controller.importSkill(from: source)
+        let imported = try #require(controller.skills.first { $0.name == "imported-review" })
+        #expect(!imported.selected)
+        controller.draft = "First request"; controller.submit(); try await settled(controller)
+        #expect(await client.requests[0].messages.contains { $0.content.contains("UNSELECTED_SKILL_CATALOG_GUARD") } == false)
+        await controller.setSkill(imported, selected: true)
+        controller.newTask(); controller.draft = "New request"; controller.submit(); try await settled(controller)
+        #expect(await client.requests[1].messages.contains { $0.content.contains("UNSELECTED_SKILL_CATALOG_GUARD") })
+    }
+
+    @Test func registeredLocalPreparationVerifiesReadinessBeforeSelecting() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let probe = PreparationProbe()
+        let local = ClosureModelProviderConnector(descriptor: try ModelProviderDescriptor(id: "downloadable", displayName: "Local", kind: .onDevice),
+            availability: { await probe.ready ? .available : .unavailable("Preparation required") }, models: { [] },
+            acquireRuntime: { _ in throw CocoaError(.fileReadUnknown) })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try ModelProviderRegistry([local]),
+            initialProvider: try ModelProviderSelection(providerID: "downloadable"),
+            providerActions: ["downloadable": .init(prepare: { _ in await probe.prepare() }, cancelPreparation: {})])
+        await controller.open(); controller.draft = "Keep request"
+        #expect(!controller.canSubmit)
+        controller.selectProvider(try ModelProviderSelection(providerID: "downloadable"), openURL: { _ in false })
+        try await wait { !controller.isConnecting }
+        #expect(controller.availability == .available)
+        #expect(controller.canSubmit)
+        #expect(controller.snapshot == nil)
+        #expect(controller.connectionError == nil)
+    }
+
+    @Test func remoteFirstRunRequiresPreparationAndFailurePreservesDraft() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let remote = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { .authenticationRequired }, models: { [] },
+            acquireRuntime: { _ in throw CocoaError(.fileReadUnknown) })
+        let actions = AgentUIProviderActions(prepare: { _ in throw CocoaError(.userCancelled) }, cancelPreparation: {})
+        let controller = AgentUIController(dataStore: .directory(root), providers: try ModelProviderRegistry([remote]),
+            providerActions: ["remote": actions])
+        await controller.open()
+        #expect(controller.definition == nil)
+        controller.draft = "Keep my request"
+        #expect(!controller.canSubmit)
+        controller.selectProvider(try ModelProviderSelection(providerID: "remote"), continueRequest: true, openURL: { _ in true })
+        try await wait { !controller.isConnecting }
+        #expect(controller.connectionError != nil)
+        #expect(controller.definition == nil)
+        #expect(controller.draft == "Keep my request")
+    }
+
+    @Test func stopJoinsProducerAndRetainsUncertainInvocationUntilExplicitEnd() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let client = DelayedClient()
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(client))
+        await controller.open(); controller.draft = "Wait for response"
+        controller.submit()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !(await client.started), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await client.started)
+        controller.stop()
+        #expect(controller.isBusy)
+        try await settled(controller)
+        #expect(await client.drained)
+        #expect(controller.needsOutcomeCheck)
+        #expect(!controller.canSubmit)
+        controller.endInterruptedModelRequest(); try await settled(controller)
+        #expect(!controller.needsOutcomeCheck)
+        #expect(controller.snapshot?.status == .failed)
+    }
+
+    @Test func obsoleteBrowserDismissalCannotCancelNewAttempt() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let calls = WriteCounter()
+        let remote = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { .authenticationRequired }, models: { [] },
+            acquireRuntime: { _ in throw CocoaError(.fileReadUnknown) })
+        let actions = AgentUIProviderActions(prepare: { _ in try await Task.sleep(for: .seconds(20)) },
+            cancelPreparation: { await calls.increment() })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try ModelProviderRegistry([remote]),
+            providerActions: ["remote": actions])
+        await controller.open()
+        let selection = try ModelProviderSelection(providerID: "remote")
+        controller.selectProvider(selection, openURL: { _ in true })
+        let old = try #require(controller.connectionAttemptID)
+        await controller.cancelPreparation(providerID: "remote", attemptID: old)
+        controller.selectProvider(selection, openURL: { _ in true })
+        let current = try #require(controller.connectionAttemptID)
+        await controller.cancelPreparation(providerID: "remote", attemptID: old)
+        #expect(controller.isConnecting)
+        #expect(controller.connectionAttemptID == current)
+        #expect(await calls.value == 1)
+        await controller.cancelPreparation(providerID: "remote", attemptID: current)
+        #expect(!controller.isConnecting)
+        #expect(await calls.value == 2)
+    }
+
+    private func directory() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("runo-ui-tests-" + UUID().uuidString) }
+    private func source(_ revision: String) -> AgentUIContext { .init(id: "doc", revision: revision, title: "Original", content: "Source revision \(revision)") }
+    private func settled(_ controller: AgentUIController) async throws { try await wait { !controller.isBusy } }
+    private func wait(_ predicate: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+        while !predicate(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(15)) }
+        #expect(predicate())
+    }
+    private func registry(_ client: any ModelClient, extra: [any ModelProviderConnector] = []) throws -> ModelProviderRegistry {
+        try ModelProviderRegistry([ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "local", displayName: "Local", kind: .onDevice),
+            availability: { .available }, models: { [client.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: client, descriptor: client.modelDescriptor, cleanup: {}))
+            })] + extra)
+    }
+}
+
+private actor ControlledDownloadBackend: HubModelImportBackend {
+    nonisolated let hubBackendID = "controlled-download"
+    nonisolated let hubProviderID = "downloadable"
+    private(set) var published = false
+    private(set) var installs = 0
+    private let descriptor = ModelDescriptor(id: "published-model", providerID: "downloadable", displayName: "acme/model")
+    func models() -> [ModelDescriptor] { published ? [descriptor] : [] }
+    func inspectModel(at address: HubModelAddress) async throws -> HubModelImportCandidate? {
+        try .init(backendID: hubBackendID, providerID: hubProviderID, repositoryID: "acme/model", revision: String(repeating: "a", count: 40),
+            displayName: "acme/model", artifactPaths: ["model.bin"], totalBytes: 128)
+    }
+    func installModel(_ candidate: HubModelImportCandidate, progress: (@Sendable (HubModelDownloadProgress) -> Void)?) async throws -> ModelDescriptor {
+        installs += 1; published = true
+        progress?(.init(completedBytes: 128, totalBytes: 128, currentFile: "model.bin"))
+        try await Task.sleep(for: .seconds(60))
+        return descriptor
+    }
+}
+
+private actor WriteCounter {
+    private(set) var value = 0
+    func increment() { value += 1 }
+}
+
+/// Controlled model output tests the UI's real Manager/SQLite/approval boundary.
+/// It does not qualify native inference or any remote account.
+private actor ControlledClient: ModelClientWithOwnedInvocation {
+    nonisolated let providerID: String
+    nonisolated let modelDescriptor: ModelDescriptor?
+    private var turns: [ModelTurn]
+    private(set) var requests: [ModelRequest] = []
+    init(turns: [ModelTurn], providerID: String = "local") {
+        self.turns = turns; self.providerID = providerID
+        self.modelDescriptor = .init(id: "controlled", providerID: providerID, capabilities: .allKnown, contextWindowTokens: 100_000)
+    }
+    func generate(request: ModelRequest) async throws -> ModelTurn {
+        requests.append(request)
+        guard !turns.isEmpty else { throw CocoaError(.fileReadUnknown) }
+        return turns.removeFirst()
+    }
+    nonisolated func stream(request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> { invocation(request: request, onStarted: {}).events }
+    nonisolated func invocation(request: ModelRequest, onStarted: @escaping @Sendable () -> Void) -> ModelClientInvocation {
+        let pair = AsyncThrowingStream<ModelEvent, any Error>.makeStream()
+        let producer = Task {
+            do {
+                try Task.checkCancellation(); onStarted()
+                pair.continuation.yield(.started(descriptor: modelDescriptor))
+                let turn = try await generate(request: request)
+                pair.continuation.yield(.completed(turn)); pair.continuation.finish()
+            } catch { pair.continuation.finish(throwing: error) }
+        }
+        return .init(events: pair.stream, cancel: { producer.cancel() }, waitForCompletion: { await producer.value })
+    }
+}
+
+private actor DelayedClient: ModelClientWithOwnedInvocation {
+    nonisolated let providerID = "local"
+    nonisolated let modelDescriptor: ModelDescriptor? = .init(id: "delayed", providerID: "local", capabilities: .textOnly, contextWindowTokens: 100_000)
+    private(set) var started = false
+    private(set) var drained = false
+    func generate(request: ModelRequest) async throws -> ModelTurn {
+        started = true
+        try await Task.sleep(for: .seconds(20))
+        return ModelTurn(content: "Too late")
+    }
+    private func finishDrain() async {
+        // Independent settlement remains live after the caller's cancellation.
+        await Task { try? await Task.sleep(for: .milliseconds(100)) }.value
+        drained = true
+    }
+    nonisolated func stream(request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> { invocation(request: request, onStarted: {}).events }
+    nonisolated func invocation(request: ModelRequest, onStarted: @escaping @Sendable () -> Void) -> ModelClientInvocation {
+        let pair = AsyncThrowingStream<ModelEvent, any Error>.makeStream()
+        let task = Task {
+            do {
+                try Task.checkCancellation(); onStarted(); pair.continuation.yield(.started(descriptor: modelDescriptor))
+                let turn = try await generate(request: request)
+                pair.continuation.yield(.completed(turn)); pair.continuation.finish()
+            } catch { pair.continuation.finish(throwing: error) }
+            await finishDrain()
+        }
+        return .init(events: pair.stream, cancel: { task.cancel() }, waitForCompletion: { await task.value })
+    }
+}
+
+private actor PreparationProbe {
+    private(set) var ready = false
+    func prepare() { ready = true }
+    func reset() { ready = false }
+}

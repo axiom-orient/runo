@@ -19,20 +19,38 @@ struct FoundationSnapshotInvocation: Sendable {
   let snapshots: AsyncThrowingStream<String, any Error>
   let cancel: @Sendable () -> Void
   let waitForCompletion: @Sendable () async throws -> Void
+  let toolCalls: @Sendable () async -> [ToolCall]
+
+  init(
+    snapshots: AsyncThrowingStream<String, any Error>,
+    cancel: @escaping @Sendable () -> Void,
+    waitForCompletion: @escaping @Sendable () async throws -> Void,
+    toolCalls: @escaping @Sendable () async -> [ToolCall] = { [] }
+  ) {
+    self.snapshots = snapshots
+    self.cancel = cancel
+    self.waitForCompletion = waitForCompletion
+    self.toolCalls = toolCalls
+  }
 }
 
 struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
   let providerID: String
   let modelDescriptor: ModelDescriptor?
   private let availabilitySource: @Sendable () -> FoundationModelsAvailability
-  private let responseSource: @Sendable (ModelRequest) -> FoundationSnapshotInvocation
+  private let responseSource:
+    @Sendable (ModelRequest, FoundationModelsToolCallingMode) -> FoundationSnapshotInvocation
+  private let toolCallingMode: @Sendable (ModelRequest) -> FoundationModelsToolCallingMode
 
   #if canImport(FoundationModels)
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     init(
       model: SystemLanguageModel = .default,
       providerID: String = "apple.foundation-models",
-      modelDescriptor: ModelDescriptor? = nil
+      modelDescriptor: ModelDescriptor? = nil,
+      toolCallingMode: @escaping @Sendable (ModelRequest) -> FoundationModelsToolCallingMode = {
+        _ in .automatic
+      }
     ) {
       self.providerID = providerID
       self.modelDescriptor =
@@ -41,21 +59,28 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
           id: "system-language-model",
           providerID: providerID,
           displayName: "Apple Intelligence",
-          capabilities: [.textInput, .textOutput, .streaming])
+          capabilities: Self.liveCapabilities)
       self.availabilitySource = { Self.availability(of: model) }
-      self.responseSource = { request in Self.liveSnapshots(model: model, request: request) }
+      self.toolCallingMode = toolCallingMode
+      self.responseSource = { request, mode in
+        Self.liveSnapshots(model: model, request: request, toolCallingMode: mode)
+      }
     }
 
   #endif
   init(
     providerID: String = "apple.foundation-models", modelDescriptor: ModelDescriptor? = nil,
     availability: @escaping @Sendable () -> FoundationModelsAvailability,
-    responses: @escaping @Sendable (ModelRequest) -> FoundationSnapshotInvocation
+    responses: @escaping @Sendable (ModelRequest) -> FoundationSnapshotInvocation,
+    toolCallingMode: @escaping @Sendable (ModelRequest) -> FoundationModelsToolCallingMode = { _ in
+      .automatic
+    }
   ) {
     self.providerID = providerID
     self.modelDescriptor = modelDescriptor
     self.availabilitySource = availability
-    self.responseSource = responses
+    self.responseSource = { request, _ in responses(request) }
+    self.toolCallingMode = toolCallingMode
   }
   var availability: FoundationModelsAvailability { availabilitySource() }
 
@@ -96,7 +121,25 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
           ?? ModelDescriptor(
             id: request.modelID ?? "system-language-model",
             providerID: providerID, capabilities: [.textInput, .textOutput, .streaming])
-        _ = try ModelTextRequest(request, descriptor: descriptor)
+        if descriptor.capabilities.contains(.toolCalls) {
+          _ = try FoundationToolRequest(request, descriptor: descriptor)
+          #if canImport(FoundationModels, _version: 2)
+            if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+              _ = try request.tools.enumerated().map {
+                try FoundationToolSchema($0.element, index: $0.offset)
+              }
+            }
+          #endif
+        } else {
+          _ = try ModelTextRequest(request, descriptor: descriptor)
+        }
+        let mode = toolCallingMode(request)
+        if case .required = mode {
+          guard !request.tools.isEmpty, descriptor.capabilities.contains(.toolCalls) else {
+            throw ModelGenerationFailure(
+              .invalidRequest, "Required Apple tool calling needs registered tools on OS 27.")
+          }
+        }
         guard availabilitySource() == .available else {
           throw ModelGenerationFailure(
             .sourceUnavailable, "Apple on-device Foundation Models is unavailable.")
@@ -104,12 +147,14 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
         // Signal synchronously before SDK producer creation, not after a buffered event.
         onStarted()
         pair.continuation.yield(.started(descriptor: modelDescriptor))
-        let native = responseSource(request)
+        let native = responseSource(request, mode)
         try await withTaskCancellationHandler {
           do {
             var accumulator = ModelTextSnapshotAccumulator(request: request)
+            var receivedSnapshot = false
             for try await snapshot in native.snapshots {
               try Task.checkCancellation()
+              receivedSnapshot = true
               for delta in try accumulator.receive(snapshot) {
                 if case .terminated = pair.continuation.yield(.textDelta(delta)) {
                   throw CancellationError()
@@ -118,7 +163,27 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
             }
             try await Self.join(native)
             try Task.checkCancellation()
-            pair.continuation.yield(.completed(ModelTurn(content: try accumulator.finish())))
+            let calls = await native.toolCalls()
+            try Task.checkCancellation()
+            if case .required = mode, calls.isEmpty {
+              throw ModelGenerationFailure(
+                .malformedEvent, "Apple model did not return the required tool call.")
+            }
+            if case .disabled = mode, !calls.isEmpty {
+              throw ModelGenerationFailure(
+                .malformedEvent, "Apple model emitted a disabled tool call.")
+            }
+            if !calls.isEmpty, !receivedSnapshot { _ = try accumulator.receive("") }
+            let turn = ModelTurn(
+              content: try accumulator.finish(), toolCalls: calls,
+              stopReason: calls.isEmpty ? nil : .toolUse)
+            try turn.validateGenerationContract(for: request)
+            guard calls.allSatisfy({ call in request.tools.contains { $0.name == call.name } })
+            else {
+              throw ModelGenerationFailure(
+                .malformedEvent, "Apple model emitted an unregistered tool call.")
+            }
+            pair.continuation.yield(.completed(turn))
             pair.continuation.finish()
           } catch let failure as ModelExecutorDrainFailure { throw failure } catch {
             native.cancel()
@@ -154,6 +219,42 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
       return ModelGenerationFailure(.cancelled, "Model generation was cancelled.")
     }
     if let failure = error as? any ModelClientFailure { return failure }
+    #if canImport(FoundationModels, _version: 2)
+      if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+        if let failure = error as? FoundationModels.LanguageModelError {
+          switch failure {
+          case .contextSizeExceeded:
+            return ModelGenerationFailure(
+              .limitExceeded, "Apple model context window was exceeded.")
+          case .guardrailViolation, .refusal:
+            return ModelGenerationFailure(
+              .policyViolation, "Apple model policy rejected the request.")
+          case .unsupportedCapability, .unsupportedTranscriptContent, .unsupportedGenerationGuide:
+            return ModelGenerationFailure(
+              .invalidRequest,
+              "Apple model does not support the requested capability, history, or guide.")
+          case .unsupportedLanguageOrLocale:
+            return ModelGenerationFailure(
+              .sourceUnavailable, "Apple model does not support the active language or locale.")
+          case .rateLimited:
+            return ModelGenerationFailure(
+              .sourceUnavailable, "Apple model is temporarily unavailable.")
+          case .timeout:
+            return ModelGenerationFailure(.deadlineExceeded, "Apple model request timed out.")
+          @unknown default:
+            return ModelGenerationFailure(
+              .transportFailure, "Apple on-device model generation failed.")
+          }
+        }
+        if error is SystemLanguageModel.Error {
+          return ModelGenerationFailure(.sourceUnavailable, "Apple model assets are unavailable.")
+        }
+        if error is LanguageModelSession.Error {
+          return ModelGenerationFailure(
+            .invalidRequest, "Apple session rejected a concurrent request or transcript mutation.")
+        }
+      }
+    #endif
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
         let failure = error as? LanguageModelSession.GenerationError
@@ -165,14 +266,31 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
   }
 
   #if canImport(FoundationModels)
+    static var liveCapabilities: ModelCapabilities {
+      #if canImport(FoundationModels, _version: 2)
+        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+          return [.textInput, .textOutput, .streaming, .toolCalls]
+        }
+      #endif
+      return [.textInput, .textOutput, .streaming]
+    }
+
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private static func liveSnapshots(
       model: SystemLanguageModel,
-      request: ModelRequest
+      request: ModelRequest,
+      toolCallingMode: FoundationModelsToolCallingMode
     ) -> FoundationSnapshotInvocation {
+      #if canImport(FoundationModels, _version: 2)
+        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *),
+          request.effectiveRequiredCapabilities.contains(.toolCalls)
+        {
+          return liveToolSnapshots(model: model, request: request, toolCallingMode: toolCallingMode)
+        }
+      #endif
       let pair = AsyncThrowingStream<String, any Error>.makeStream()
       let continuation = pair.continuation
-      let task = Task {
+      let task = Task { @MainActor in
         do {
           try Task.checkCancellation()
           // Byte bounds are enforced exactly by the common accumulator. A byte
@@ -183,15 +301,23 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
             model: model,
             tools: [],
             transcript: conversation.transcript)
-          let stream = session.streamResponse(
-            to: conversation.prompt,
-            options: options)
-          for try await snapshot in stream {
-            try Task.checkCancellation()
-            if case .terminated = continuation.yield(snapshot.content) {
-              throw CancellationError()
+          do {
+            let stream = session.streamResponse(to: conversation.prompt, options: options)
+            for try await snapshot in stream {
+              // A cancelled iterator can leave the native producer responding.
+              // Stop delivery, drain it, then join isResponding before completion.
+              guard !Task.isCancelled else { continue }
+              if case .terminated = continuation.yield(snapshot.content) {
+                withUnsafeCurrentTask { $0?.cancel() }
+              }
             }
+            try Task.checkCancellation()
+          } catch {
+            await settle(session)
+            throw error
           }
+          await settle(session)
+          try Task.checkCancellation()
           continuation.finish()
         } catch {
           continuation.finish(throwing: error)
@@ -201,6 +327,18 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
       return FoundationSnapshotInvocation(
         snapshots: pair.stream,
         cancel: { task.cancel() }, waitForCompletion: { await task.value })
+    }
+
+    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+    @MainActor
+    static func settle(_ session: LanguageModelSession) async {
+      // Independent cleanup must not inherit cancellation from the response task.
+      let settlement = Task { @MainActor in
+        while session.isResponding {
+          try await Task.sleep(for: .milliseconds(10))
+        }
+      }
+      _ = await settlement.result
     }
 
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)

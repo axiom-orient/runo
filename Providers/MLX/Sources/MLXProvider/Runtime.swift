@@ -173,7 +173,8 @@ public actor MLXTextRuntime {
     let reference = try await resolver.resolveReference(for: address)
     let model = try MLXModel(
       repositoryID: reference.repositoryID,
-      revision: reference.revision)
+      revision: reference.revision,
+      sampling: .hubDefault(repositoryID: reference.repositoryID))
     return try await prepare(model, progress: progress)
   }
 
@@ -194,9 +195,9 @@ public actor MLXTextRuntime {
       let leftID = Self.registryModelID($0)
       let rightID = Self.registryModelID($1)
       if leftID != rightID { return leftID < rightID }
-      let leftDefault = Self.isDefaultRegistryConfiguration($0)
-      let rightDefault = Self.isDefaultRegistryConfiguration($1)
-      if leftDefault != rightDefault { return leftDefault }
+      let leftPriority = Self.registryConfigurationPriority($0)
+      let rightPriority = Self.registryConfigurationPriority($1)
+      if leftPriority != rightPriority { return leftPriority < rightPriority }
       return Self.registryConfigurationKey($0) < Self.registryConfigurationKey($1)
     }
     var selected: [String: MLXModel] = [:]
@@ -211,8 +212,10 @@ public actor MLXTextRuntime {
     "\(model.repositoryID)@\(model.revision)"
   }
 
-  private static func isDefaultRegistryConfiguration(_ model: MLXModel) -> Bool {
-    model.extraEOSTokens.isEmpty && !model.disablesThinking && model.sampling == .default
+  private static func registryConfigurationPriority(_ model: MLXModel) -> Int {
+    guard model.extraEOSTokens.isEmpty, !model.disablesThinking else { return 2 }
+    if model.sampling == .hubDefault(repositoryID: model.repositoryID) { return 0 }
+    return model.sampling == .default ? 1 : 2
   }
 
   private static func registryConfigurationKey(_ model: MLXModel) -> String {

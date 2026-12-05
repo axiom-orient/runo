@@ -30,7 +30,8 @@ extension ChatGPTImagesToolPack {
           prompt: prompt,
           background: arguments.background,
           quality: arguments.quality,
-          size: arguments.size
+          size: arguments.size,
+          outputFormat: arguments.outputFormat, animation: arguments.animation, model: arguments.model
         )
       )
     } catch {
@@ -42,6 +43,8 @@ extension ChatGPTImagesToolPack {
       requestPrompt: prompt,
       requestedBackground: arguments.background,
       requestedSize: arguments.size,
+      requestedOutputFormat: arguments.outputFormat,
+      requestedModelID: arguments.model?.rawValue,
       result: result,
       preferredFilename: arguments.outputFilename
     )
@@ -73,7 +76,8 @@ extension ChatGPTImagesToolPack {
           prompt: prompt,
           background: arguments.background,
           quality: arguments.quality,
-          size: arguments.size
+          size: arguments.size,
+          outputFormat: arguments.outputFormat, animation: arguments.animation, model: arguments.model
         )
       )
     } catch {
@@ -85,6 +89,8 @@ extension ChatGPTImagesToolPack {
       requestPrompt: prompt,
       requestedBackground: arguments.background,
       requestedSize: arguments.size,
+      requestedOutputFormat: arguments.outputFormat,
+      requestedModelID: arguments.model?.rawValue,
       result: result,
       preferredFilename: arguments.outputFilename
     )
@@ -154,6 +160,8 @@ extension ChatGPTImagesToolPack {
     requestPrompt: String,
     requestedBackground: ChatGPTImageBackground,
     requestedSize: String,
+    requestedOutputFormat: ChatGPTImageOutputFormat,
+    requestedModelID: String?,
     result: ChatGPTImageResult,
     preferredFilename: String?
   ) throws -> ToolResult {
@@ -161,7 +169,8 @@ extension ChatGPTImagesToolPack {
       return try ChatGPTImageToolResultBuilder.makeResult(
         callID: callID, toolName: toolName, requestPrompt: requestPrompt,
         requestedBackground: requestedBackground, requestedSize: requestedSize,
-        result: result, preferredFilename: preferredFilename)
+        result: result, preferredFilename: preferredFilename,
+        requestedOutputFormat: requestedOutputFormat, requestedModelID: requestedModelID)
     } catch {
       throw EffectFailure.outcomeUnknown(
         operation: "\(toolName).publication", cause: error.localizedDescription,

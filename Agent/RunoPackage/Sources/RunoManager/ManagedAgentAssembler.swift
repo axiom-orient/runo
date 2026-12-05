@@ -25,7 +25,7 @@ struct ManagedAgentAssembler: Sendable {
     let skillDigest = snapshot.metadata[AgentManager.skillSnapshotMetadataKey]?.stringValue
     let recoveryDefinitions: [ToolDefinition]
     if let skillDigest, skillDigest != AgentSkillSnapshot.emptyDigest {
-      recoveryDefinitions = SkillToolPack.recoveryDefinitions
+      recoveryDefinitions = SkillToolPack.contractDefinitions
     } else {
       recoveryDefinitions = []
     }
@@ -40,27 +40,14 @@ struct ManagedAgentAssembler: Sendable {
   }
 
   func toolCatalog(agentID: String) async throws -> AgentToolCatalog {
-    _ = try await workspace.definition(id: agentID)
     let skillWorkspace = try await workspace.skillWorkspace(agentID: agentID)
     let library = SkillLibrary(workspace: skillWorkspace)
     let skillSnapshot = try await AgentSkillSnapshot.make(library: library)
-
-    var resolvedCapabilities = capabilities
-    if !skillSnapshot.selectedSkills.isEmpty {
-      resolvedCapabilities.append(
-        SkillAgentIntegration(
-          snapshot: skillSnapshot.executionSnapshot,
-          secretLibrary: library,
-          scriptRunner: skillScriptRunner,
-          intentService: skillIntentService
-        )
-      )
-    }
-
     return try AgentToolCatalog(
-      capabilities: resolvedCapabilities,
+      capabilities: capabilities,
       toolPacks: toolPacks,
       tools: tools,
+      contractOnlyDefinitions: skillSnapshot.selectedSkills.isEmpty ? [] : SkillToolPack.contractDefinitions,
       configuration: configuration
     )
   }
@@ -70,13 +57,25 @@ struct ManagedAgentAssembler: Sendable {
     selection: ModelProviderSelection,
     expectedSoulSnapshot: String? = nil,
     expectedSkillSnapshot: String? = nil,
-    expectedResponseSnapshot: String? = nil
+    expectedResponseSnapshot: String? = nil,
+    executionSnapshotID: String? = nil
   ) async throws -> ManagedAgentAssembly {
-    let promptSnapshot = try await workspace.promptSnapshot(agentID: agentID)
+    let stored: ManagedExecutionSnapshot?
+    if let executionSnapshotID {
+      stored = try await workspace.loadExecutionSnapshot(agentID: agentID, digest: executionSnapshotID)
+    } else { stored = nil }
+    let promptSnapshot: AgentPromptSnapshot
+    if let stored {
+      promptSnapshot = AgentPromptSnapshot(systemPrompt: stored.systemPrompt, soulDigest: stored.soulDigest)
+    } else {
+      promptSnapshot = try await workspace.promptSnapshot(agentID: agentID)
+    }
     if let expectedSoulSnapshot, expectedSoulSnapshot != promptSnapshot.soulDigest {
       throw ManagedAgentError.soulSnapshotChanged
     }
-    let response = try await workspace.responseConfiguration(agentID: agentID)
+    let response: AgentResponseConfiguration
+    if let stored { response = stored.response }
+    else { response = try await workspace.responseConfiguration(agentID: agentID) }
     let responseDigest = try response.snapshotDigest()
     if let expectedResponseSnapshot, expectedResponseSnapshot != responseDigest {
       throw AgentResponseError.snapshotChanged
@@ -86,9 +85,26 @@ struct ManagedAgentAssembler: Sendable {
     ]
     let skillWorkspace = try await workspace.skillWorkspace(agentID: agentID)
     let library = SkillLibrary(workspace: skillWorkspace)
-    let skillSnapshot = try await AgentSkillSnapshot.make(library: library)
+    let skillSnapshot: AgentSkillSnapshot
+    if let stored { skillSnapshot = try await AgentSkillSnapshot.restore(library: library, snapshot: stored) }
+    else { skillSnapshot = try await AgentSkillSnapshot.make(library: library) }
     if let expectedSkillSnapshot, expectedSkillSnapshot != skillSnapshot.digest {
       throw ManagedAgentError.skillSnapshotChanged
+    }
+
+    let catalog = try AgentToolCatalog(
+      capabilities: capabilities, toolPacks: toolPacks, tools: tools,
+      contractOnlyDefinitions: skillSnapshot.selectedSkills.isEmpty ? [] : SkillToolPack.contractDefinitions,
+      configuration: configuration
+    )
+    if let stored, stored.tools != catalog.definitions { throw ManagedAgentError.toolSnapshotChanged }
+    let snapshotID: String
+    if let executionSnapshotID { snapshotID = executionSnapshotID }
+    else {
+      snapshotID = try await workspace.saveExecutionSnapshot(
+        ManagedExecutionSnapshot(prompt: promptSnapshot, response: response, skillSnapshot: skillSnapshot, tools: catalog.definitions),
+        agentID: agentID
+      )
     }
 
     if !skillSnapshot.selectedSkills.isEmpty {
@@ -126,12 +142,16 @@ struct ManagedAgentAssembler: Sendable {
         observer: observer,
         configuration: configuration
       )
+      guard await agent.availableTools() == catalog.definitions else {
+        throw ManagedAgentError.toolSnapshotChanged
+      }
       return ManagedAgentAssembly(
         agent: agent,
         runtimeAccess: access,
         soulDigest: promptSnapshot.soulDigest,
         responseDigest: responseDigest,
-        skillSnapshot: skillSnapshot
+        skillSnapshot: skillSnapshot,
+        executionSnapshotID: snapshotID
       )
     } catch {
       let assemblyFailure: Result<ManagedAgentAssembly, any Error> = .failure(error)
@@ -179,4 +199,5 @@ struct ManagedAgentAssembly: Sendable {
   let soulDigest: String
   let responseDigest: String
   let skillSnapshot: AgentSkillSnapshot
+  let executionSnapshotID: String
 }

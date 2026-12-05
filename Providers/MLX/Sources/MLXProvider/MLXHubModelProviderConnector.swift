@@ -137,7 +137,7 @@ public actor MLXHubModelProviderConnector: ModelProviderConnector, HubModelImpor
     modelMutationInProgress = true
   }
 
-  private static func modelID(_ model: MLXModel) -> String {
+  public nonisolated static func modelID(_ model: MLXModel) -> String {
     "\(model.repositoryID)@\(model.revision)"
   }
 

@@ -6,7 +6,17 @@ import LanguageModelCore
 
 /// Shared by direct tools, catalog tools and skill intents. Schema admission is not assumed.
 enum ChatGPTImageInputPolicy {
-  static let commonKeys: Set<String> = ["prompt", "background", "quality", "size", "output_filename"]
+  static let commonKeys: Set<String> = ["prompt", "background", "quality", "size", "output_filename",
+    "model", "output_format", "frame_count", "frame_duration_ms"]
+
+  static func integer(_ key: String, in object: [String: JSONValue], range: ClosedRange<Int>,
+    default fallback: Int) throws -> Int {
+    guard let value = object[key] else { return fallback }
+    guard case .integer(let raw) = value, let number = Int(exactly: raw), range.contains(number) else {
+      throw AgentError.invalidToolCall("Image field \(key) must be an integer in \(range)")
+    }
+    return number
+  }
 
   static func object(_ value: JSONValue, allowing keys: Set<String>) throws -> [String: JSONValue] {
     guard let object = value.objectValue, Set(object.keys).isSubset(of: keys) else {

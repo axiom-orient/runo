@@ -3,6 +3,7 @@
 /// This is a provider- and runtime-neutral value. The runtime validates it
 /// against the authoritative session revision before applying a transition.
 public struct AgentCommandIdentity: Codable, Sendable, Equatable {
+    public static let providerTransitionMetadataKey = "native-agent.command.providerTransitions"
     public let operationID: String
     public let expectedRevision: Int64
 

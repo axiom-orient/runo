@@ -88,7 +88,7 @@ public actor ModelArtifactStore {
     let descriptor = try runoOpenDirectory(parent: stagingDescriptor, name: identifier, create: true)
     do {
       let lock = try ArtifactFileLock(
-        directory: descriptor, name: ".runo-stage.lock", exclusive: true, nonblocking: true)
+        directory: descriptor, name: ".native-agent-stage.lock", exclusive: true, nonblocking: true)
       return ArtifactStaging(
         directoryURL: root.appending(path: "staging/\(identifier)", directoryHint: .isDirectory),
         manifest: manifest, identifier: identifier, lock: lock, directoryDescriptor: descriptor)
@@ -121,7 +121,7 @@ public actor ModelArtifactStore {
         }
       }) == 0
     else { throw ArtifactStoreError.storageFailure }
-    _ = ".runo-stage.lock".withCString { unlinkat(stage, $0, 0) }
+    _ = ".native-agent-stage.lock".withCString { unlinkat(stage, $0, 0) }
     let artifactParent = try runoOpenDirectory(
       parent: artifactsDescriptor, name: staging.manifest.artifactID, create: true)
     defer { runoClose(artifactParent) }
@@ -249,7 +249,7 @@ public actor ModelArtifactStore {
       let directory = try runoOpenDirectory(parent: stagingDescriptor, name: name)
       do {
         let lock = try ArtifactFileLock(
-          directory: directory, name: ".runo-stage.lock", exclusive: true, nonblocking: true)
+          directory: directory, name: ".native-agent-stage.lock", exclusive: true, nonblocking: true)
         lock.close()
         runoClose(directory)
         try runoRemoveTree(parent: stagingDescriptor, name: name)

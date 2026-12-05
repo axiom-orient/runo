@@ -9,7 +9,7 @@ import RunoStore
 /// This immutable value holds one actor-isolated coordinator. The runtime
 /// owns session state, tool effects, persistence, and recovery.
 public struct Agent: Sendable {
-  private let coordinator: SessionCoordinator
+  let coordinator: SessionCoordinator
   private let instructions: String?
 
   public init(

@@ -210,7 +210,7 @@ struct AgentManagerTests {
     let client = try makeClient(
       providerID: "provider.skills",
       capabilities: .allKnown,
-      turns: [ModelTurn(content: "first"), ModelTurn(content: "should-not-run")]
+      turns: [ModelTurn(content: "first"), ModelTurn(content: "frozen"), ModelTurn(content: "new")]
     )
     let registry = try ModelProviderRegistry([try connector(for: client)])
     let manager = AgentManager(dataStore: .directory(root), providers: registry)
@@ -236,21 +236,23 @@ struct AgentManagerTests {
       body: "This is a different workflow revision and must not alter an existing session."
     )
 
-    await #expect(throws: ManagedAgentError.skillSnapshotChanged) {
-      _ = try await manager.send(agentID: "primary", input: "continue", to: first.sessionID)
-    }
-    #expect(await client.callCount() == 1)
+    let continued = try await manager.send(agentID: "primary", input: "continue", to: first.sessionID)
+    #expect(continued.output == "frozen")
+    #expect(continued.snapshot.metadata[AgentManager.skillSnapshotMetadataKey] == first.snapshot.metadata[AgentManager.skillSnapshotMetadataKey])
+    let next = try await manager.run(agentID: "primary", input: "new task")
+    #expect(next.snapshot.metadata[AgentManager.skillSnapshotMetadataKey] != first.snapshot.metadata[AgentManager.skillSnapshotMetadataKey])
+    #expect(await client.callCount() == 3)
   }
 
   @Test
-  func soulRevisionIsPinnedForSessionWhileMemoryCanRefresh() async throws {
+  func settingsChangesAffectNewSessionsAndPreserveExistingInstructions() async throws {
     let root = temporaryRoot("soul-pin")
     defer { try? FileManager.default.removeItem(at: root) }
 
     let client = try makeClient(
       providerID: "provider.identity",
       capabilities: .allKnown,
-      turns: [ModelTurn(content: "first"), ModelTurn(content: "memory-refreshed")]
+      turns: [ModelTurn(content: "first"), ModelTurn(content: "continued"), ModelTurn(content: "frozen"), ModelTurn(content: "new")]
     )
     let registry = try ModelProviderRegistry([try connector(for: client)])
     let manager = AgentManager(dataStore: .directory(root), providers: registry)
@@ -274,14 +276,20 @@ struct AgentManagerTests {
       input: "continue",
       to: first.sessionID
     )
-    #expect(continued.output == "memory-refreshed")
+    #expect(continued.output == "continued")
     #expect(await client.callCount() == 2)
 
     try await manager.setSoul(agentID: "primary", "This is a different identity revision.")
-    await #expect(throws: ManagedAgentError.soulSnapshotChanged) {
-      _ = try await manager.send(agentID: "primary", input: "continue again", to: first.sessionID)
-    }
-    #expect(await client.callCount() == 2)
+    let frozen = try await manager.send(agentID: "primary", input: "continue again", to: first.sessionID)
+    #expect(frozen.output == "frozen")
+    let next = try await manager.run(agentID: "primary", input: "new task")
+    let requests = await client.recordedRequests()
+    #expect(requests[2].messages[0].content.contains("Keep this identity stable."))
+    #expect(!requests[2].messages[0].content.contains("This is a different identity revision."))
+    #expect(requests[3].messages[0].content.contains("This is a different identity revision."))
+    #expect(requests[3].messages[0].content.contains("fact-v2"))
+    #expect(next.snapshot.metadata[AgentManager.executionSnapshotMetadataKey] != first.snapshot.metadata[AgentManager.executionSnapshotMetadataKey])
+    #expect(await client.callCount() == 4)
   }
 
   @Test
@@ -309,6 +317,9 @@ struct AgentManagerTests {
     )
     let library = try await manager.skillLibrary(agentID: "primary")
     _ = try await library.importSkill(fromDirectoryURL: importRoot, selected: true)
+    let definitions = try await manager.availableTools(agentID: "primary")
+    #expect(Set(definitions.map(\.name)) == ["load_skill", "read_skill_file", "run_js", "run_intent"])
+    #expect(try await manager.toolContract(agentID: "primary", named: "load_skill") == definitions.first { $0.name == "load_skill" })
 
     await #expect(
       throws: ManagedAgentError.selectedProviderCannotUseSkills("provider.text-only")
@@ -326,7 +337,7 @@ struct AgentManagerTests {
     let client = try makeClient(
       providerID: "provider.operations",
       capabilities: .allKnown,
-      turns: [ModelTurn(content: "done")]
+      turns: [ModelTurn(content: "done"), ModelTurn(content: "continued")]
     )
     let registry = try ModelProviderRegistry([try connector(for: client)])
     let manager = AgentManager(dataStore: .directory(root), providers: registry)
@@ -347,11 +358,16 @@ struct AgentManagerTests {
     let run = try await primary.run("start", sessionID: "managed-operations-session")
     #expect(run.status == .completed)
     #expect(try await primary.session(id: run.sessionID).sessionID == run.sessionID)
+    let page = try await primary.messages(sessionID: run.sessionID, offset: 0, limit: 1)
+    #expect(page.messages.count == 1)
     #expect(try await primary.pendingApproval(sessionID: run.sessionID) == nil)
     #expect(try await primary.inspectRecovery(sessionID: run.sessionID).requiresHostReconciliation == false)
     #expect(try await primary.availableTools().isEmpty)
 
     let secondary = try await manager.handle(agentID: "secondary")
+    await #expect(throws: ManagedAgentError.sessionOwnedByDifferentAgent) {
+      _ = try await secondary.messages(sessionID: run.sessionID, offset: 0, limit: 1)
+    }
     await #expect(throws: ManagedAgentError.sessionOwnedByDifferentAgent) {
       _ = try await secondary.pendingApproval(sessionID: run.sessionID)
     }
@@ -359,9 +375,9 @@ struct AgentManagerTests {
     try await primary.setSoul("This is a new identity revision.")
     #expect(try await primary.session(id: run.sessionID).sessionID == run.sessionID)
     #expect(try await primary.pendingApproval(sessionID: run.sessionID) == nil)
-    await #expect(throws: ManagedAgentError.soulSnapshotChanged) {
-      _ = try await primary.send("must remain blocked", to: run.sessionID)
-    }
+    let continued = try await primary.send("continue the original session", to: run.sessionID)
+    #expect(continued.output == "continued")
+    #expect(continued.snapshot.metadata[AgentManager.executionSnapshotMetadataKey] == run.snapshot.metadata[AgentManager.executionSnapshotMetadataKey])
   }
 
   @Test
@@ -725,6 +741,7 @@ struct AgentManagerTests {
           ]
         ),
         ModelTurn(content: "done"),
+        ModelTurn(content: "continued"),
       ]
     )
     let descriptor = try #require(client.modelDescriptor)
@@ -776,9 +793,50 @@ struct AgentManagerTests {
     #expect(toolResultText.contains(oldBody))
     #expect(toolResultText.contains(newBody) == false)
 
-    await #expect(throws: ManagedAgentError.skillSnapshotChanged) {
-      _ = try await manager.send(agentID: "primary", input: "continue", to: run.sessionID)
+    let continued = try await manager.send(agentID: "primary", input: "continue", to: run.sessionID)
+    #expect(continued.output == "continued")
+    let restoredRequest = try #require(await client.recordedRequests().last)
+    #expect(restoredRequest.messages[0].content.contains(oldDescription))
+    #expect(!restoredRequest.messages[0].content.contains(newDescription))
+  }
+
+  @Test
+  func invalidManagedMetadataDoesNotAcquireAProvider() async throws {
+    let root = temporaryRoot("metadata-preflight")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let client = try makeClient(providerID: "provider.metadata", capabilities: .allKnown, turns: [ModelTurn(content: "ready"), ModelTurn(content: "next")])
+    let counter = ManagedMetadataAcquisitions()
+    let model = try #require(client.modelDescriptor)
+    let connector = ClosureModelProviderConnector(
+      descriptor: try ModelProviderDescriptor(id: model.providerID, displayName: "Metadata", kind: .onDevice),
+      availability: { .available }, models: { [model] },
+      acquireRuntime: { _ in
+        await counter.record()
+        return .owned(try makeTestModelRuntime(client))
+      })
+    let manager = AgentManager(dataStore: .directory(root), providers: try ModelProviderRegistry([connector]))
+    _ = try await manager.createAgent(id: "primary", name: "Primary", provider: try ModelProviderSelection(providerID: model.providerID), soul: "Keep identity.")
+    let run = try await manager.run(agentID: "primary", input: "start", sessionID: "metadata-session")
+    #expect(await counter.count == 1)
+    let bad: [String: JSONValue] = [AgentManager.agentMetadataKey: .string("override")]
+    let identity = AgentCommandIdentity(operationID: "invalid-metadata", expectedRevision: 0)
+    let operations: [() async throws -> Void] = [
+      { _ = try await manager.run(agentID: "primary", input: "bad", metadata: bad) },
+      { _ = try await manager.run(agentID: "primary", contentParts: [.text("bad")], metadata: bad) },
+      { _ = try await manager.send(agentID: "primary", input: "bad", to: run.sessionID, metadata: bad) },
+      { _ = try await manager.send(agentID: "primary", contentParts: [.text("bad")], to: run.sessionID, metadata: bad) },
+      { _ = try await manager.queue(agentID: "primary", input: "bad", to: run.sessionID, identity: identity, metadata: bad) },
+      { _ = try await manager.edit(agentID: "primary", messageID: "unused", replacingWith: "bad", in: run.sessionID, identity: identity, metadata: bad) },
+      { _ = try await manager.fork(agentID: "primary", sessionID: run.sessionID, throughMessageIndex: 0, newSessionID: "fork", identity: identity, metadata: bad) },
+      { _ = try await manager.resumeSignalWait(agentID: "primary", sessionID: run.sessionID, identifier: "unused", metadata: bad) },
+      { _ = try await manager.resumeTimeWait(agentID: "primary", sessionID: run.sessionID, metadata: bad) },
+    ]
+    for operation in operations {
+      await #expect(throws: AgentError.invalidConfiguration("Managed Agent metadata keys are reserved.")) { try await operation() }
     }
+    #expect(await counter.count == 1)
+    #expect(try await manager.send(agentID: "primary", input: "valid", to: run.sessionID).output == "next")
+    #expect(await counter.count == 2)
   }
 
   private func makeClient(
@@ -979,4 +1037,9 @@ private actor SkillMutationBox {
     )
     self.skillRoot = nil
   }
+}
+
+private actor ManagedMetadataAcquisitions {
+  private(set) var count = 0
+  func record() { count += 1 }
 }

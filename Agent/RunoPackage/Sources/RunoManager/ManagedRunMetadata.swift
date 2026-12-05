@@ -12,7 +12,8 @@ struct ManagedRunMetadata: Sendable {
     agentID: String,
     soulDigest: String,
     skillDigest: String,
-    responseDigest: String
+    responseDigest: String,
+    executionSnapshotID: String? = nil
   ) throws {
     var session = try Self.validateCaller(caller)
     if let options = session.removeValue(forKey: AgentResponseOptions.metadataKey) {
@@ -24,6 +25,9 @@ struct ManagedRunMetadata: Sendable {
     session[AgentManager.soulSnapshotMetadataKey] = .string(soulDigest)
     session[AgentManager.skillSnapshotMetadataKey] = .string(skillDigest)
     session[AgentManager.responseSnapshotMetadataKey] = .string(responseDigest)
+    if let executionSnapshotID {
+      session[AgentManager.executionSnapshotMetadataKey] = .string(executionSnapshotID)
+    }
     self.session = session
   }
 
@@ -32,7 +36,9 @@ struct ManagedRunMetadata: Sendable {
     guard metadata[AgentManager.agentMetadataKey] == nil,
       metadata[AgentManager.soulSnapshotMetadataKey] == nil,
       metadata[AgentManager.skillSnapshotMetadataKey] == nil,
-      metadata[AgentManager.responseSnapshotMetadataKey] == nil
+      metadata[AgentManager.responseSnapshotMetadataKey] == nil,
+      metadata[AgentManager.executionSnapshotMetadataKey] == nil,
+      metadata[AgentCommandIdentity.providerTransitionMetadataKey] == nil
     else {
       throw AgentError.invalidConfiguration("Managed Agent metadata keys are reserved.")
     }

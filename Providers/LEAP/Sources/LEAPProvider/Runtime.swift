@@ -637,9 +637,9 @@ public actor LeapRuntime {
     try await load(prepared)
     let providerID = "leap.text"
     let descriptor = ModelDescriptor(
-      id: "lfm2.5-qad-\(model.manifestDigest.rawValue)",
+      id: model.runtimeModelID,
       providerID: providerID,
-      displayName: model.displayName ?? "LEAP LFM2.5 QAD",
+      displayName: model.displayName ?? model.repositoryID,
       capabilities: LeapModelClient.supportedCapabilities
     )
     try descriptor.validateGenerationContract()

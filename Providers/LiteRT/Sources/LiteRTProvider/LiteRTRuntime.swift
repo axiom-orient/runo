@@ -222,6 +222,7 @@ public enum LiteRTProvider {
     private var conversation: OpaquePointer?
     private var cancelled = false
     private var activeNativeCancelCalls = 0
+    private var cancelFailure: LiteRTProviderFailure?
 
     /// Publishes the native handle. If cancellation won the race, native cancel
     /// runs outside the Swift lock while `dispose` keeps the handle alive.
@@ -232,8 +233,8 @@ public enum LiteRTProvider {
       if shouldCancel { activeNativeCancelCalls += 1 }
       condition.unlock()
       if shouldCancel {
-        litert_lm_conversation_cancel_process(conversation)
-        finishNativeCancelCall()
+        let failure = liteRTFailure(litert_lm_conversation_cancel_process(conversation), "cancelFailed")
+        finishNativeCancelCall(failure)
       }
     }
 
@@ -256,8 +257,8 @@ public enum LiteRTProvider {
       }
       activeNativeCancelCalls += 1
       condition.unlock()
-      litert_lm_conversation_cancel_process(conversation)
-      finishNativeCancelCall()
+      let failure = liteRTFailure(litert_lm_conversation_cancel_process(conversation), "cancelFailed")
+      finishNativeCancelCall(failure)
     }
 
     var isCancelled: Bool {
@@ -266,8 +267,36 @@ public enum LiteRTProvider {
       return cancelled
     }
 
-    private func finishNativeCancelCall() {
+    func check() throws {
       condition.lock()
+      let failure = cancelFailure
+      let wasCancelled = cancelled
+      condition.unlock()
+      if let failure { throw failure }
+      if wasCancelled { throw CancellationError() }
+    }
+
+    func withConversation(_ conversation: OpaquePointer, operation: () throws -> ModelTurn) throws -> ModelTurn {
+      install(conversation)
+      let result = Result(catching: operation)
+      dispose(conversation)
+      condition.lock()
+      let failure = cancelFailure
+      condition.unlock()
+      if let failure {
+        if case .failure(let primary) = result, !(primary is CancellationError),
+           (primary as? LiteRTProviderFailure)?.code != failure.code {
+          throw LiteRTProviderFailure(code: "generationAndCancelFailed", message: "\(primary.localizedDescription) \(failure.message)")
+        }
+        throw failure
+      }
+      if case .success = result { try check() }
+      return try result.get()
+    }
+
+    private func finishNativeCancelCall(_ failure: LiteRTProviderFailure?) {
+      condition.lock()
+      if cancelFailure == nil { cancelFailure = failure }
       activeNativeCancelCalls -= 1
       if activeNativeCancelCalls == 0 { condition.broadcast() }
       condition.unlock()
@@ -281,41 +310,20 @@ public enum LiteRTProvider {
 
     init(model: LiteRTTextModel) throws {
       self.model = model
-      guard
-        let settings = litert_lm_engine_settings_create(
-          model.modelURL.path,
-          model.backend.rawValue,
-          nil,
-          nil
-        )
-      else {
-        throw LiteRTProviderFailure(
-          code: "engineSettingsCreateFailed",
-          message: "LiteRT-LM could not create engine settings."
-        )
+      let settings = try liteRTCreate("engineSettingsCreateFailed") {
+        litert_lm_engine_settings_create(model.modelURL.path, model.backend.rawValue, nil, nil, $0)
       }
       defer { litert_lm_engine_settings_delete(settings) }
-
-      if let contextWindowTokens = model.contextWindowTokens {
-        guard contextWindowTokens <= Int(Int32.max) else {
-          throw ModelGenerationFailure(
-            .invalidRequest,
-            "LiteRT-LM context window exceeds the native integer range."
-          )
+      if let tokens = model.contextWindowTokens {
+        guard tokens <= Int(Int32.max) else {
+          throw ModelGenerationFailure(.invalidRequest, "LiteRT-LM context window exceeds the native integer range.")
         }
-        litert_lm_engine_settings_set_max_num_tokens(settings, Int32(contextWindowTokens))
+        try liteRTCheck(litert_lm_engine_settings_set_max_num_tokens(settings, Int32(tokens)), "setContextWindowFailed")
       }
-      if let cacheDirectoryURL = model.cacheDirectoryURL {
-        litert_lm_engine_settings_set_cache_dir(settings, cacheDirectoryURL.path)
+      if let cache = model.cacheDirectoryURL {
+        try liteRTCheck(litert_lm_engine_settings_set_cache_dir(settings, cache.path), "setCacheDirectoryFailed")
       }
-
-      guard let engine = litert_lm_engine_create(settings) else {
-        throw LiteRTProviderFailure(
-          code: "engineCreateFailed",
-          message: "LiteRT-LM could not load the selected model."
-        )
-      }
-      self.engine = engine
+      engine = try liteRTCreate("engineCreateFailed") { litert_lm_engine_create(settings, $0) }
     }
 
     deinit {
@@ -345,103 +353,78 @@ public enum LiteRTProvider {
       lock.unlock()
 
       let rendered = try LiteRTRequestRenderer.render(request)
-      guard let sessionConfig = litert_lm_session_config_create() else {
-        throw LiteRTProviderFailure(
-          code: "sessionConfigCreateFailed",
-          message: "LiteRT-LM could not create a session configuration."
-        )
-      }
+      let sessionConfig = try liteRTCreate("sessionConfigCreateFailed") { litert_lm_session_config_create($0) }
       defer { litert_lm_session_config_delete(sessionConfig) }
-      let sampler = model.sampling == .greedy
-        ? litert_lm_sampler_params_create(kLiteRtLmSamplerTypeTopP) : nil
+      var sampler: OpaquePointer?
       defer { if let sampler { litert_lm_sampler_params_delete(sampler) } }
       if model.sampling == .greedy {
-        guard let sampler else {
-          throw LiteRTProviderFailure(code: "samplerCreateFailed", message: "LiteRT-LM could not create the requested greedy sampler.")
-        }
-        // TOP_P with top-k=1 leaves one maximum-logit token; p=1 and
-        // temperature=1 preserve the explicit greedy sampling contract.
-        litert_lm_sampler_params_set_top_k(sampler, 1)
-        litert_lm_sampler_params_set_top_p(sampler, 1)
-        litert_lm_sampler_params_set_temperature(sampler, 1)
-        litert_lm_session_config_set_sampler_params(sessionConfig, sampler)
+        let value = try liteRTCreate("samplerCreateFailed") { litert_lm_sampler_params_create(kLiteRtLmSamplerTypeTopP, $0) }
+        sampler = value
+        try liteRTCheck(litert_lm_sampler_params_set_top_k(value, 1), "setTopKFailed")
+        try liteRTCheck(litert_lm_sampler_params_set_top_p(value, 1), "setTopPFailed")
+        try liteRTCheck(litert_lm_sampler_params_set_temperature(value, 1), "setTemperatureFailed")
+        try liteRTCheck(litert_lm_session_config_set_sampler_params(sessionConfig, value), "setSamplerFailed")
       }
-
-
-      guard let conversationConfig = litert_lm_conversation_config_create() else {
-        throw LiteRTProviderFailure(
-          code: "conversationConfigCreateFailed",
-          message: "LiteRT-LM could not create a conversation configuration."
-        )
-      }
+      let conversationConfig = try liteRTCreate("conversationConfigCreateFailed") { litert_lm_conversation_config_create($0) }
       defer { litert_lm_conversation_config_delete(conversationConfig) }
-      litert_lm_conversation_config_set_session_config(conversationConfig, sessionConfig)
-
-      if let systemContents = rendered.systemContents {
-        litert_lm_conversation_config_set_system_message(conversationConfig, systemContents)
+      try liteRTCheck(litert_lm_conversation_config_set_session_config(conversationConfig, sessionConfig), "setSessionConfigFailed")
+      if let enabled = model.thinkingEnabled {
+        let thinking = try liteRTCreate("thinkingConfigCreateFailed") { litert_lm_thinking_config_create($0) }
+        defer { litert_lm_thinking_config_delete(thinking) }
+        try liteRTCheck(litert_lm_thinking_config_set_enable_thinking(thinking, enabled), "setThinkingEnabledFailed")
+        try liteRTCheck(litert_lm_conversation_config_set_thinking_config(conversationConfig, thinking), "setThinkingConfigFailed")
       }
-      if let initialMessages = rendered.initialMessages {
-        litert_lm_conversation_config_set_messages(conversationConfig, initialMessages)
+      if let system = rendered.systemContents {
+        try liteRTCheck(litert_lm_conversation_config_set_system_message(conversationConfig, system), "setSystemMessageFailed")
+      }
+      if let history = rendered.initialMessages {
+        try liteRTCheck(litert_lm_conversation_config_set_messages(conversationConfig, history), "setHistoryFailed")
       }
       if let tools = rendered.tools {
-        litert_lm_conversation_config_set_tools(conversationConfig, tools)
+        try liteRTCheck(litert_lm_conversation_config_set_tools(conversationConfig, tools), "setToolsFailed")
       }
       if rendered.outputSchema != nil {
-        var provider = kLiteRtLmConstraintProviderTypeLlGuidance
-        litert_lm_conversation_config_set_constraint_provider(conversationConfig, &provider)
-        litert_lm_conversation_config_set_enable_constrained_decoding(conversationConfig, true)
+        try liteRTCheck(litert_lm_conversation_config_set_constraint_provider(conversationConfig, kLiteRtLmConstraintProviderTypeLlGuidance), "setConstraintProviderFailed")
+        try liteRTCheck(litert_lm_conversation_config_set_enable_constrained_decoding(conversationConfig, true), "enableConstraintsFailed")
       }
-
-      guard let conversation = litert_lm_conversation_create(engineHandle, conversationConfig)
-      else {
-        throw LiteRTProviderFailure(
-          code: "conversationCreateFailed",
-          message: "LiteRT-LM could not create a conversation."
-        )
-      }
-      cancellation.install(conversation)
-      defer { cancellation.dispose(conversation) }
-      if cancellation.isCancelled { throw CancellationError() }
-
-      guard let optionalArgs = litert_lm_conversation_optional_args_create() else {
-        throw LiteRTProviderFailure(
-          code: "optionalArgsCreateFailed",
-          message: "LiteRT-LM could not create generation arguments."
-        )
-      }
+      let conversation = try liteRTCreate("conversationCreateFailed") { litert_lm_conversation_create(engineHandle, conversationConfig, $0) }
+      return try cancellation.withConversation(conversation) {
+      try cancellation.check()
+      let optionalArgs = try liteRTCreate("optionalArgsCreateFailed") { litert_lm_conversation_optional_args_create($0) }
       defer { litert_lm_conversation_optional_args_delete(optionalArgs) }
-      if let outputSchema = rendered.outputSchema {
-        litert_lm_conversation_optional_args_set_constraint(
-          optionalArgs,
-          kLiteRtLmConstraintTypeJsonSchema,
-          outputSchema
-        )
+      if let schema = rendered.outputSchema {
+        try liteRTCheck(litert_lm_conversation_optional_args_set_constraint(optionalArgs, kLiteRtLmConstraintTypeJsonSchema, schema), "setOutputSchemaFailed")
       }
-
-      guard
-        let response = litert_lm_conversation_send_message(
-          conversation,
-          rendered.currentMessage,
-          nil,
-          optionalArgs
-        )
-      else {
-        if cancellation.isCancelled { throw CancellationError() }
-        throw LiteRTProviderFailure(
-          code: "generationFailed",
-          message: "LiteRT-LM returned no generation result."
-        )
+      let response = try liteRTCreate("generationFailed") {
+        litert_lm_conversation_send_message(conversation, rendered.currentMessage, nil, optionalArgs, $0)
       }
       defer { litert_lm_json_response_delete(response) }
-      if cancellation.isCancelled { throw CancellationError() }
-      guard let raw = litert_lm_json_response_get_string(response) else {
-        throw LiteRTProviderFailure(
-          code: "responseDecodeFailed",
-          message: "LiteRT-LM returned an unreadable response."
-        )
-      }
+      try cancellation.check()
+      var contents: UnsafePointer<CChar>?
+      try liteRTCheck(litert_lm_json_response_get_string(response, &contents), "responseDecodeFailed")
+      guard let raw = contents else { throw LiteRTProviderFailure(code: "responseDecodeFailed", message: "LiteRT-LM returned no response text.") }
+
       return try LiteRTResponseParser.parse(String(cString: raw))
+      }
     }
+  }
+
+  private func liteRTFailure(_ status: LiteRtLmStatusCode, _ operation: String) -> LiteRTProviderFailure? {
+    guard status != kLiteRtLmStatusOk else { return nil }
+    let detail = litert_lm_get_last_error_message().map { String(cString: $0) } ?? "LiteRT-LM operation failed."
+    return LiteRTProviderFailure(code: operation, message: detail)
+  }
+
+  private func liteRTCheck(_ status: LiteRtLmStatusCode, _ operation: String) throws {
+    if status == kLiteRtLmStatusCancelled { throw CancellationError() }
+    if let failure = liteRTFailure(status, operation) { throw failure }
+  }
+
+  private func liteRTCreate(_ operation: String, _ create: (UnsafeMutablePointer<OpaquePointer?>) -> LiteRtLmStatusCode) throws -> OpaquePointer {
+    var result: OpaquePointer?
+    try liteRTCheck(create(&result), operation)
+    guard let result else { throw LiteRTProviderFailure(code: operation, message: "LiteRT-LM returned no resource.") }
+    return result
   }
 
 #endif

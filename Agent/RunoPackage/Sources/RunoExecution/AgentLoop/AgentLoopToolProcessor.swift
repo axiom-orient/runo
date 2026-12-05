@@ -49,6 +49,7 @@ struct AgentLoopToolProcessor: Sendable {
             snapshot: snapshot
         )
         let approvedSnapshot = approval.snapshot
+        if approvedSnapshot.status == .waiting { return approvedSnapshot }
         if let approvalError = approval.errorMessage {
             return try await appendToolErrorAndSave(
                 callID: call.id,

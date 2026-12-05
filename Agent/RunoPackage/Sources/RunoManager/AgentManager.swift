@@ -14,6 +14,7 @@ public actor AgentManager {
   public static let soulSnapshotMetadataKey = "native-agent.agent.soul.sha256"
   public static let responseSnapshotMetadataKey = "native-agent.agent.response.sha256"
   public static let skillSnapshotMetadataKey = "native-agent.agent.skills.sha256"
+  public static let executionSnapshotMetadataKey = "native-agent.agent.execution.sha256"
 
   public let dataStore: AgentDataStore
   public let providers: ModelProviderRegistry
@@ -62,7 +63,8 @@ public actor AgentManager {
     user: String = "",
     memory: String = "",
     knowledgeOwnership: AgentKnowledgeOwnership = .localCuratedMemory,
-    response: AgentResponseConfiguration = .standard
+    response: AgentResponseConfiguration = .standard,
+    allowsAutomaticProviderSelection: Bool = false
   ) async throws -> AgentDefinition {
     guard await providers.providers().contains(where: { $0.id == provider.providerID }) else {
       throw ModelGenerationFailure(
@@ -76,7 +78,8 @@ public actor AgentManager {
       user: user,
       memory: memory,
       knowledgeOwnership: knowledgeOwnership,
-      response: response
+      response: response,
+      allowsAutomaticProviderSelection: allowsAutomaticProviderSelection
     )
   }
 
@@ -90,13 +93,14 @@ public actor AgentManager {
 
   public func selectProvider(
     agentID: String,
-    _ provider: ModelProviderSelection
+    _ provider: ModelProviderSelection,
+    allowsAutomaticProviderSelection: Bool = false
   ) async throws -> AgentDefinition {
     guard await providers.providers().contains(where: { $0.id == provider.providerID }) else {
       throw ModelGenerationFailure(
         .sourceUnavailable, "Unknown model provider: \(provider.providerID)")
     }
-    return try await workspace.selectProvider(agentID: agentID, provider: provider)
+    return try await workspace.selectProvider(agentID: agentID, provider: provider, allowsAutomaticProviderSelection: allowsAutomaticProviderSelection)
   }
 
   public func setSoul(agentID: String, _ value: String) async throws {
@@ -154,6 +158,7 @@ public actor AgentManager {
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await currentAssembly(agentID: agentID)
     return try await withAssembly(assembly) { assembly in
       let prepared = try ManagedRunMetadata(
@@ -161,7 +166,8 @@ public actor AgentManager {
         agentID: agentID,
         soulDigest: assembly.soulDigest,
         skillDigest: assembly.skillSnapshot.digest,
-        responseDigest: assembly.responseDigest
+        responseDigest: assembly.responseDigest,
+        executionSnapshotID: assembly.executionSnapshotID
       )
       return try await assembly.agent.run(
         input,
@@ -183,6 +189,7 @@ public actor AgentManager {
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await currentAssembly(agentID: agentID)
     return try await withAssembly(assembly) { assembly in
       let prepared = try ManagedRunMetadata(
@@ -190,7 +197,8 @@ public actor AgentManager {
         agentID: agentID,
         soulDigest: assembly.soulDigest,
         skillDigest: assembly.skillSnapshot.digest,
-        responseDigest: assembly.responseDigest
+        responseDigest: assembly.responseDigest,
+        executionSnapshotID: assembly.executionSnapshotID
       )
       return try await assembly.agent.run(
         contentParts: contentParts,
@@ -202,6 +210,53 @@ public actor AgentManager {
     }
   }
 
+  /// Changes a completed durable conversation without discarding messages, tool results or pinned instructions.
+  /// This is a metadata transition, never a replay or a cross-provider retry.
+  @discardableResult
+  public func transitionProvider(agentID: String, sessionID: String,
+    to selection: ModelProviderSelection, identity: AgentCommandIdentity) async throws -> AgentCommandReceipt {
+    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    if let old = snapshot.metadata[AgentCommandIdentity.providerTransitionMetadataKey]?.objectValue?[identity.operationID]?.objectValue {
+      guard old["expectedRevision"] == .integer(identity.expectedRevision),
+        old["providerID"] == .string(selection.providerID),
+        old["requestedModelID"] == (selection.modelID.map(JSONValue.string) ?? .null),
+        case .integer(let revision)? = old["revision"] else {
+        throw AgentError.invariantViolation("Provider transition identity was reused with a different intent.")
+      }
+      return AgentCommandReceipt(operationID: identity.operationID, sessionID: sessionID, revision: revision)
+    }
+    guard snapshot.revision == identity.expectedRevision, snapshot.permitsProviderTransition,
+      snapshot.waitState == nil,
+      let soul = snapshot.metadata[Self.soulSnapshotMetadataKey]?.stringValue,
+      let skill = snapshot.metadata[Self.skillSnapshotMetadataKey]?.stringValue,
+      let response = snapshot.metadata[Self.responseSnapshotMetadataKey]?.stringValue else {
+      throw AgentError.invariantViolation("Provider transition requires the current completed conversation.")
+    }
+    let recovery = try assembler.recoveryAccess(for: snapshot)
+    let inspection = try await recovery.inspectRecovery(sessionID: sessionID)
+    guard !inspection.requiresHostReconciliation, inspection.pendingToolEffects.isEmpty else {
+      throw AgentError.invariantViolation("Pending effects cannot move to another provider.")
+    }
+    let target = try await assembler.make(agentID: agentID, selection: selection,
+      expectedSoulSnapshot: soul, expectedSkillSnapshot: skill, expectedResponseSnapshot: response,
+      executionSnapshotID: snapshot.metadata[Self.executionSnapshotMetadataKey]?.stringValue)
+    // Preflight and release before committing. Failed target cleanup cannot publish a new binding.
+    let descriptor = try await withAssembly(target) { assembly in
+      let runtime = assembly.runtimeAccess.runtime
+      let status = await runtime.status()
+      let descriptor = runtime.modelDescriptor
+      guard status.phase == .idle else {
+        throw AgentError.invariantViolation("Target runtime has not settled.")
+      }
+      let request = ModelRequest(sessionID: sessionID, modelID: descriptor.id, messages: snapshot.messages, tools: [])
+      try request.validateGenerationContract()
+      try request.validateSupportedCapabilities(runtime.capabilities)
+      return descriptor
+    }
+    return try await target.agent.transitionProvider(sessionID: sessionID, providerID: descriptor.providerID,
+      modelID: descriptor.id, requestedModelID: selection.modelID, identity: identity)
+  }
+
   @discardableResult
   public func send(
     agentID: String,
@@ -209,12 +264,13 @@ public actor AgentManager {
     to sessionID: String,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.send(
         input,
         to: sessionID,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -228,12 +284,13 @@ public actor AgentManager {
     to sessionID: String,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.send(
         contentParts: contentParts,
         to: sessionID,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -246,13 +303,14 @@ public actor AgentManager {
     identity: AgentCommandIdentity,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentCommandReceipt {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.queue(
         input,
         to: sessionID,
         identity: identity,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -266,6 +324,7 @@ public actor AgentManager {
     identity: AgentCommandIdentity,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentCommandReceipt {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.edit(
@@ -273,7 +332,7 @@ public actor AgentManager {
         replacingWith: input,
         in: sessionID,
         identity: identity,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -303,13 +362,15 @@ public actor AgentManager {
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentCommandReceipt {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
-      var metadata = try ManagedRunMetadata.validateCaller(metadata)
+      var metadata = metadata
       metadata[Self.agentMetadataKey] = .string(agentID)
       metadata[Self.soulSnapshotMetadataKey] = .string(assembly.soulDigest)
       metadata[Self.skillSnapshotMetadataKey] = .string(assembly.skillSnapshot.digest)
       metadata[Self.responseSnapshotMetadataKey] = .string(assembly.responseDigest)
+      metadata[Self.executionSnapshotMetadataKey] = .string(assembly.executionSnapshotID)
       return try await assembly.agent.fork(
         sessionID: sessionID,
         throughMessageIndex: throughMessageIndex,
@@ -334,7 +395,8 @@ public actor AgentManager {
     offset: Int = 0,
     limit: Int = 100
   ) async throws -> SessionMessagePage {
-    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    let state = try await dataStore.storage.sessionState(id: sessionID)
+    try validateSessionOwner(metadata: state.metadata, agentID: agentID)
     return try await dataStore.storage.messages(
       sessionID: sessionID,
       offset: offset,
@@ -384,6 +446,7 @@ public actor AgentManager {
     userPrompt: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.resumeSignalWait(
@@ -391,7 +454,7 @@ public actor AgentManager {
         identifier: identifier,
         payload: payload,
         userPrompt: userPrompt,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -423,13 +486,14 @@ public actor AgentManager {
     userPrompt: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    let metadata = try ManagedRunMetadata.validateCaller(metadata)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.resumeTimeWait(
         sessionID: sessionID,
         asOf: asOf,
         userPrompt: userPrompt,
-        metadata: try ManagedRunMetadata.validateCaller(metadata)
+        metadata: metadata
       )
     }
   }
@@ -524,6 +588,26 @@ public actor AgentManager {
     requestID: String,
     decision: ApprovalDecision
   ) async throws -> AgentRun {
+    try await resolveApproval(agentID: agentID, sessionID: sessionID, requestID: requestID,
+                              decision: decision, continueRunning: true)
+  }
+
+  @discardableResult
+  public func resolveApproval(
+    agentID: String,
+    sessionID: String,
+    requestID: String,
+    decision: ApprovalDecision,
+    continueRunning: Bool
+  ) async throws -> AgentRun {
+    if !continueRunning {
+      guard !decision.isApproved else {
+        throw AgentError.invalidConfiguration("Approved actions must continue through the execution owner.")
+      }
+      let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+      return try await assembler.recoveryAccess(for: snapshot).rejectApproval(
+        sessionID: sessionID, requestID: requestID, decision: decision)
+    }
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.resolveApproval(
@@ -628,10 +712,14 @@ public actor AgentManager {
     sessionID: String
   ) async throws -> SessionSnapshot {
     let snapshot = try await dataStore.storage.session(id: sessionID)
-    guard snapshot.metadata[Self.agentMetadataKey]?.stringValue == agentID else {
+    try validateSessionOwner(metadata: snapshot.metadata, agentID: agentID)
+    return snapshot
+  }
+
+  private func validateSessionOwner(metadata: [String: JSONValue], agentID: String) throws {
+    guard metadata[Self.agentMetadataKey]?.stringValue == agentID else {
       throw ManagedAgentError.sessionOwnedByDifferentAgent
     }
-    return snapshot
   }
 
   private func pinnedAssembly(
@@ -659,7 +747,8 @@ public actor AgentManager {
       selection: selection,
       expectedSoulSnapshot: expectedSoulSnapshot,
       expectedSkillSnapshot: expectedSkillSnapshot,
-      expectedResponseSnapshot: expectedResponseSnapshot
+      expectedResponseSnapshot: expectedResponseSnapshot,
+      executionSnapshotID: snapshot.metadata[Self.executionSnapshotMetadataKey]?.stringValue
     )
   }
 

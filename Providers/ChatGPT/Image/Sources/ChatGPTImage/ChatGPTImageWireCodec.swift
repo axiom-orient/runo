@@ -9,6 +9,7 @@ import Foundation
 ///
 /// Authentication and retry policy intentionally remain in `ChatGPTImageClient`.
 enum ChatGPTImageWireCodec {
+  private static let gifUnavailableReason = "GIF output is not enabled for this subscription request."
   private enum Limits {
     static let maximumPromptUTF8Bytes = ChatGPTImageLimits.maximumPromptUTF8Bytes
     static let editRequestFixedOverheadBytes = 1_024
@@ -26,17 +27,20 @@ enum ChatGPTImageWireCodec {
     quality: ChatGPTImageQuality,
     size: String,
     model: String,
-    maximumRequestBytes: Int
+    maximumRequestBytes: Int,
+    outputFormat: ChatGPTImageOutputFormat? = nil,
+    animation: ChatGPTImageAnimation? = nil
   ) throws -> Data {
     try validate(prompt: prompt, size: size)
     return try encode(
-      [
+      ([
         "prompt": prompt,
         "background": background.rawValue,
         "model": model,
         "quality": quality.rawValue,
         "size": size,
-      ], maximumBytes: maximumRequestBytes)
+      ] as [String: Any]).merging(try outputOptions(format: outputFormat, animation: animation)) { _, new in new },
+      maximumBytes: maximumRequestBytes)
   }
 
   static func encodeEditRequest(
@@ -50,7 +54,9 @@ enum ChatGPTImageWireCodec {
     maximumInputImageBytes: Int,
     maximumRequestBytes: Int,
     maximumPNGPixelCount: Int,
-    maximumPNGDecodedBytes: Int
+    maximumPNGDecodedBytes: Int,
+    outputFormat: ChatGPTImageOutputFormat? = nil,
+    animation: ChatGPTImageAnimation? = nil
   ) throws -> Data {
     try validate(prompt: prompt, size: size)
     guard (1...maximumEditImages).contains(images.count) else {
@@ -81,14 +87,34 @@ enum ChatGPTImageWireCodec {
       return ["image_url": "data:image/png;base64,\(image.data.base64EncodedString())"]
     }
     return try encode(
-      [
+      ([
         "images": imageURLs,
         "prompt": prompt,
         "background": background.rawValue,
         "model": model,
         "quality": quality.rawValue,
         "size": size,
-      ], maximumBytes: maximumRequestBytes)
+      ] as [String: Any]).merging(try outputOptions(format: outputFormat, animation: animation)) { _, new in new },
+      maximumBytes: maximumRequestBytes)
+  }
+
+  private static func outputOptions(format: ChatGPTImageOutputFormat?, animation: ChatGPTImageAnimation?) throws -> [String: Any] {
+    guard let format else {
+      guard animation == nil else { throw ChatGPTImageFailure(.invalidRequest) }
+      return [:]
+    }
+    var options: [String: Any] = [:]
+    if format == .gif {
+      let value = animation ?? .init()
+      guard (2...16).contains(value.frameCount), (20...2000).contains(value.frameDurationMilliseconds) else {
+        throw ChatGPTImageFailure(.invalidRequest)
+      }
+      // Codex ImageOutput is serde-tagged and flattened: these are sibling wire fields.
+      options["output_format"] = "gif"
+      options["frame_count"] = value.frameCount
+      options["frame_duration_ms"] = value.frameDurationMilliseconds
+    } else if animation != nil { throw ChatGPTImageFailure(.invalidRequest) }
+    return options
   }
 
   static func response(
@@ -128,11 +154,12 @@ enum ChatGPTImageWireCodec {
 
   static func rejection(status: Int, headers: [String: String], body: Data) -> ChatGPTImageFailure {
     let responseCode = responseErrorCode(body)
-    let responseReason = (status == 400 || status == 422) ? nil : responseErrorReason(body)
+    let responseReason = (status == 400 || status == 422)
+      ? safeRequestRejection(body, responseCode: responseCode) : responseErrorReason(body)
     let code: ChatGPTImageErrorCode
     switch status {
     case 400, 422:
-      code = .invalidRequest
+      code = responseReason == gifUnavailableReason ? .serviceRejected : .invalidRequest
     case 401:
       code = .authenticationRequired
     case 413:
@@ -177,7 +204,10 @@ enum ChatGPTImageWireCodec {
       return nil
     }
     let nested = root["error"] as? [String: Any]
-    guard let value = (nested?["code"] as? String) ?? (root["code"] as? String),
+    let detail = root["detail"] as? [String: Any]
+    let validation = (root["detail"] as? [[String: Any]])?.first
+    guard let value = (nested?["code"] as? String) ?? (root["code"] as? String)
+      ?? (detail?["code"] as? String) ?? (validation?["type"] as? String),
       (1...80).contains(value.utf8.count),
       value.unicodeScalars.allSatisfy({ scalar in
         (48...57).contains(scalar.value) || (65...90).contains(scalar.value)
@@ -188,15 +218,44 @@ enum ChatGPTImageWireCodec {
     return value
   }
 
+  // Validation responses may echo private prompts. Return fixed explanations only.
+  private static func safeRequestRejection(_ body: Data, responseCode: String?) -> String? {
+    guard let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+    let error = root["error"] as? [String: Any]
+    let detail = root["detail"] as? [String: Any]
+    let message = ((error?["message"] as? String) ?? (root["detail"] as? String)
+      ?? (detail?["message"] as? String) ?? (root["message"] as? String))?.prefix(512).lowercased()
+    if message?.hasPrefix("gif output is not enabled") == true {
+      return gifUnavailableReason
+    }
+    if ["unsupported_model", "model_not_found"].contains(responseCode ?? "") {
+      return "The subscription image service rejected the requested model."
+    }
+    for item in ((root["detail"] as? [[String: Any]]) ?? []).prefix(8) {
+      guard let location = item["loc"] as? [String], location.first == "body", location.count == 2 else { continue }
+      switch location[1] {
+      case "model": return "The subscription image service rejected the requested model."
+      case "output_format": return "The subscription image service rejected the output format."
+      case "frame_count", "frame_duration_ms": return "The subscription image service rejected the animation settings."
+      default: continue
+      }
+    }
+    return nil
+  }
+
   /// Keep only a short printable explanation. The complete response body is untrusted and is never retained.
   private static func responseErrorReason(_ body: Data) -> String? {
     guard let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
       return nil
     }
     let nested = root["error"] as? [String: Any]
+    let detail = root["detail"] as? [String: Any]
+    let validation = (root["detail"] as? [[String: Any]])?.first
     let value = (nested?["message"] as? String)
       ?? (root["message"] as? String)
       ?? (root["detail"] as? String)
+      ?? (detail?["message"] as? String)
+      ?? (validation?["msg"] as? String)
     guard let value else { return nil }
 
     let printable = value.unicodeScalars.filter { scalar in
@@ -213,7 +272,10 @@ enum ChatGPTImageWireCodec {
     _ data: Data,
     maximumImageBytes: Int,
     maximumPNGPixelCount: Int,
-    maximumPNGDecodedBytes: Int
+    maximumPNGDecodedBytes: Int,
+    outputFormat: ChatGPTImageOutputFormat = .png,
+    requiresSingleResult: Bool = false,
+    requestedModelID: String? = nil
   ) throws -> ChatGPTImageResult {
     let response: WireResponse
     do {
@@ -222,6 +284,7 @@ enum ChatGPTImageWireCodec {
       throw ChatGPTImageFailure(.malformedResponse)
     }
 
+    if requiresSingleResult, response.data.count != 1 { throw ChatGPTImageFailure(.malformedResponse) }
     let maximumBase64Bytes = ((maximumImageBytes + 2) / 3) * 4
     for item in response.data {
       guard let value = item.b64JSON else { continue }
@@ -231,19 +294,22 @@ enum ChatGPTImageWireCodec {
         let bytes = Data(base64Encoded: encoded), bytes.count <= maximumImageBytes
       else { continue }
       do {
-        try validatePNG(
-          bytes,
-          failure: .malformedResponse,
-          maximumImageBytes: maximumImageBytes,
-          maximumPNGPixelCount: maximumPNGPixelCount,
-          maximumPNGDecodedBytes: maximumPNGDecodedBytes)
+        var gif: ChatGPTImageGIFMetadata?
+        switch outputFormat {
+        case .png:
+          try validatePNG(bytes, failure: .malformedResponse, maximumImageBytes: maximumImageBytes,
+            maximumPNGPixelCount: maximumPNGPixelCount, maximumPNGDecodedBytes: maximumPNGDecodedBytes)
+        case .gif:
+          gif = try ChatGPTImageGIF.inspect(bytes, maximumDecodedBytes: maximumPNGDecodedBytes)
+        }
         return ChatGPTImageResult(
           image: ChatGPTImageContent(
-            mimeType: "image/png", data: bytes, filename: "generated.png"),
+            mimeType: "image/" + outputFormat.rawValue, data: bytes, filename: "generated." + outputFormat.rawValue),
           createdAt: Date(timeIntervalSince1970: TimeInterval(response.created)),
           background: response.background.flatMap(ChatGPTImageBackground.init(rawValue:)),
           quality: response.quality.flatMap(ChatGPTImageQuality.init(rawValue:)),
-          size: response.size)
+          size: response.size, gifMetadata: gif,
+          requestedModelID: requestedModelID, observedModelID: response.model)
       } catch let failure as ChatGPTImageFailure where failure.code == .malformedResponse {
         continue
       }
@@ -268,9 +334,10 @@ enum ChatGPTImageWireCodec {
     let background: String?
     let quality: String?
     let size: String?
+    let model: String?
 
     private enum CodingKeys: String, CodingKey {
-      case created, data, background, quality, size
+      case created, data, background, quality, size, model
     }
 
     init(from decoder: any Decoder) throws {
@@ -281,6 +348,11 @@ enum ChatGPTImageWireCodec {
       background = try? container.decode(String.self, forKey: .background)
       quality = try? container.decode(String.self, forKey: .quality)
       size = try? container.decode(String.self, forKey: .size)
+      let rawModel = try? container.decode(String.self, forKey: .model)
+      model = rawModel.flatMap { value in
+        (value == "gpt-image" || value.hasPrefix("gpt-image-")) && value.utf8.count <= 80
+          && value.utf8.allSatisfy({ (45...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95 }) ? value : nil
+      }
     }
   }
 

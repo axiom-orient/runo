@@ -10,13 +10,23 @@
     public let descriptor: ModelProviderDescriptor
     private let model: SystemLanguageModel
     private let policy: ModelRuntimePolicy
+    private let toolCallingMode: @Sendable (ModelRequest) -> FoundationModelsToolCallingMode
 
     public init(
       model: SystemLanguageModel = .default,
       policy: ModelRuntimePolicy = .default
     ) throws {
+      try self.init(model: model, policy: policy, toolCallingMode: { _ in .automatic })
+    }
+
+    public init(
+      model: SystemLanguageModel = .default,
+      policy: ModelRuntimePolicy = .default,
+      toolCallingMode: @escaping @Sendable (ModelRequest) -> FoundationModelsToolCallingMode
+    ) throws {
       self.model = model
       self.policy = policy
+      self.toolCallingMode = toolCallingMode
       self.descriptor = try ModelProviderDescriptor(
         id: "apple.foundation-models",
         displayName: "Apple Foundation Models",
@@ -44,7 +54,7 @@
           id: "system-language-model",
           providerID: descriptor.id,
           displayName: "Apple Intelligence",
-          capabilities: [.textInput, .textOutput, .streaming]
+          capabilities: FoundationModelsClient.liveCapabilities
         )
       ]
     }
@@ -54,7 +64,9 @@
         throw ModelGenerationFailure(
           .invalidRequest, "Unknown Apple Foundation Models model: \(modelID)")
       }
-      return .owned(try AppleSystemModelProvider.makeRuntime(model: model, policy: policy))
+      return .owned(
+        try AppleSystemModelProvider.makeRuntime(
+          model: model, policy: policy, toolCallingMode: toolCallingMode))
 
     }
   }

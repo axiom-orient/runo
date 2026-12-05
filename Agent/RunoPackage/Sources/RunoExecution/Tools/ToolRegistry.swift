@@ -11,25 +11,10 @@ public struct ToolRegistry: Sendable {
     public let definitions: [ToolDefinition]
 
     public init(toolPacks: [any ToolPack]) throws {
-        var executors: [String: any ToolExecutor] = [:]
-
-        for pack in toolPacks {
-            for executor in pack.executors() {
-                let name = executor.definition.name
-                if executors[name] != nil {
-                    throw AgentError.invariantViolation("Duplicate tool name registered: \(name)")
-                }
-                executors[name] = executor
-            }
-        }
-
-        let definitions = executors.values.map(\.definition)
-        self.executorMap = executors
-        self.definitionMap = Dictionary(uniqueKeysWithValues: definitions.map { ($0.name, $0) })
-        self.definitions = definitions.sorted { $0.name < $1.name }
+        try self.init(toolPacks: toolPacks, contractOnlyDefinitions: [])
     }
 
-    /// Package-only recovery construction. `contractOnlyDefinitions` participate in validation and
+    /// Package-only contract construction for discovery and recovery. `contractOnlyDefinitions` participate in validation and
     /// recovery inspection but intentionally have no executor in this registry.
     package init(
         toolPacks: [any ToolPack],
@@ -76,9 +61,9 @@ public struct ToolRegistry: Sendable {
         try RuntimeResourceValidator(limits: resourceLimits).validate(toolDefinitions: definitions)
     }
 
-    /// Bounded deterministic capability discovery over tools that are actually
-    /// registered and executable in this registry. Discovery never grants
-    /// execution authority and never fabricates catalog-only capabilities.
+    /// Bounded deterministic capability discovery over the configured tool
+    /// contracts. Discovery never grants execution authority; contract-only
+    /// registries are restricted to package discovery and recovery views.
     public func discover(
         intent: String,
         limit: Int = ToolRegistry.standardDiscoveryLimit

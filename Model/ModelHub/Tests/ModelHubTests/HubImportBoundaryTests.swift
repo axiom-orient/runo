@@ -4,6 +4,17 @@ import Testing
 
 @Suite("Hub import effect boundaries")
 struct HubImportBoundaryTests {
+  @Test func explicitArtifactSelectionDoesNotUseAnUnspecifiedFile() async throws {
+    let installer = try HubModelInstaller(backends: [SelectedFileBackend()])
+    let candidates = try await installer.candidates(for: "acme/model", artifactPath: "chosen.litertlm")
+    #expect(candidates.count == 1)
+    #expect(candidates.first?.artifactPaths == ["chosen.litertlm"])
+    await #expect(throws: HubModelImportError.invalidCandidate) {
+      _ = try await installer.candidates(for: "acme/model", artifactPath: "other.litertlm")
+    }
+    let oldBackend = try HubModelInstaller(backends: [BoundaryBackend()])
+    #expect(try await oldBackend.candidates(for: "acme/model", artifactPath: "chosen.litertlm").isEmpty)
+  }
   @Test func installationCannotReturnADifferentProvider() async throws {
     let backend = BoundaryBackend(result: .init(id: "model", providerID: "other.provider"))
     let installer = try HubModelInstaller(backends: [backend])
@@ -61,6 +72,20 @@ struct HubImportBoundaryTests {
     // The backend already crossed its write boundary. Preserve its observed receipt;
     // cancellation can stop a subsequent load but must not pretend the install vanished.
     #expect(try await task.value == backend.result)
+  }
+}
+
+private struct SelectedFileBackend: HubModelImportBackend {
+  let hubBackendID = "test.backend"
+  let hubProviderID = "test.provider"
+  func inspectModel(at address: HubModelAddress) async throws -> HubModelImportCandidate? { nil }
+  func inspectModel(at address: HubModelAddress, artifactPath: String) async throws -> HubModelImportCandidate? {
+    try .init(backendID: hubBackendID, providerID: hubProviderID, repositoryID: "acme/model",
+      revision: String(repeating: "a", count: 40), displayName: "Selected file",
+      artifactPaths: ["chosen.litertlm"], totalBytes: 128)
+  }
+  func installModel(_ candidate: HubModelImportCandidate, progress: (@Sendable (HubModelDownloadProgress) -> Void)?) async throws -> ModelDescriptor {
+    throw HubModelImportError.unsupportedModel
   }
 }
 

@@ -23,7 +23,7 @@ let package = Package(
   dependencies: [
     .package(name: "EmbeddingCore", path: "../../Model/EmbeddingCore"),
     .package(name: "ModelArtifactStore", path: "../../Model/ModelArtifactStore"),
-    .package(url: "https://github.com/huggingface/swift-huggingface", exact: "0.13.0", traits: []),
+    .package(url: "https://github.com/huggingface/swift-huggingface", exact: "1.0.1", traits: []),
     .package(name: "LiteRTNative", path: "../LiteRTNative"),
   ],
   targets: targets,

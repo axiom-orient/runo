@@ -22,6 +22,7 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
   public let name: String
   public let provider: ModelProviderSelection
   public let knowledgeOwnership: AgentKnowledgeOwnership
+  public let allowsAutomaticProviderSelection: Bool
   public let createdAt: Date
   public let updatedAt: Date
 
@@ -31,6 +32,7 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
     name: String,
     provider: ModelProviderSelection,
     knowledgeOwnership: AgentKnowledgeOwnership = .localCuratedMemory,
+    allowsAutomaticProviderSelection: Bool = false,
     createdAt: Date = Date(),
     updatedAt: Date = Date()
   ) throws {
@@ -53,12 +55,13 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
       modelID: provider.modelID
     )
     self.knowledgeOwnership = knowledgeOwnership
+    self.allowsAutomaticProviderSelection = allowsAutomaticProviderSelection
     self.createdAt = createdAt
     self.updatedAt = updatedAt
   }
 
   private enum CodingKeys: String, CodingKey {
-    case schemaVersion, id, name, provider, knowledgeOwnership, createdAt, updatedAt
+    case schemaVersion, id, name, provider, knowledgeOwnership, allowsAutomaticProviderSelection, createdAt, updatedAt
   }
 
   public init(from decoder: any Decoder) throws {
@@ -72,6 +75,7 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
         AgentKnowledgeOwnership.self,
         forKey: .knowledgeOwnership
       ),
+      allowsAutomaticProviderSelection: container.decodeIfPresent(Bool.self, forKey: .allowsAutomaticProviderSelection) ?? false,
       createdAt: container.decode(Date.self, forKey: .createdAt),
       updatedAt: container.decode(Date.self, forKey: .updatedAt)
     )
@@ -84,13 +88,15 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
     try container.encode(name, forKey: .name)
     try container.encode(provider, forKey: .provider)
     try container.encode(knowledgeOwnership, forKey: .knowledgeOwnership)
+    try container.encode(allowsAutomaticProviderSelection, forKey: .allowsAutomaticProviderSelection)
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(updatedAt, forKey: .updatedAt)
   }
 
   public func selectingProvider(
     _ provider: ModelProviderSelection,
-    updatedAt: Date = Date()
+    updatedAt: Date = Date(),
+    allowsAutomaticProviderSelection: Bool = false
   ) throws -> AgentDefinition {
     try AgentDefinition(
       schemaVersion: schemaVersion,
@@ -98,6 +104,7 @@ public struct AgentDefinition: Codable, Hashable, Sendable, Identifiable {
       name: name,
       provider: provider,
       knowledgeOwnership: knowledgeOwnership,
+      allowsAutomaticProviderSelection: allowsAutomaticProviderSelection,
       createdAt: createdAt,
       updatedAt: updatedAt
     )
@@ -119,6 +126,8 @@ public enum ManagedAgentError: Error, Equatable, Sendable, LocalizedError {
   case selectedProviderCannotUseSkills(String)
   case unpinnedRemoteSkill(String)
   case invalidSkillSnapshot
+  case executionSnapshotUnavailable
+  case toolSnapshotChanged
 
   public var errorDescription: String? {
     switch self {
@@ -154,6 +163,10 @@ public enum ManagedAgentError: Error, Equatable, Sendable, LocalizedError {
         "Selected remote skill \(name) is not materialized locally. Install/import it before starting a managed session so its execution revision can be pinned."
     case .invalidSkillSnapshot:
       return "The selected skill workspace cannot be converted into a stable execution snapshot."
+    case .executionSnapshotUnavailable:
+      return "The original execution settings could not be verified. The stored session was preserved."
+    case .toolSnapshotChanged:
+      return "The registered tool contract changed. Continuing the stored session was blocked."
     }
   }
 }

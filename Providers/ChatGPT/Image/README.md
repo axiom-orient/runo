@@ -20,7 +20,29 @@ let edited = try await client.edit(.init(images: [input], prompt: "새의 색만
 
 공백 원문은 background 문장을 붙이기 전에 거부합니다. 크기/PNG 구조/입력 개수/출력 bytes의 한도는 `ChatGPTImageLimits`와 기존 public `ChatGPTImageClient` aliases가 소유합니다. 구조 검사는 이미지 의미·닮음·실제 alpha 조건의 성공 보증이 아닙니다.
 
-구독 wire는 기존 `gpt-image-2`, `background=auto` pin을 유지하고 배경 의도는 prompt에 보존합니다. 이를 공개 OpenAI API와 동일한 서비스·과금·지원 계약으로 해석하지 않습니다. API key나 다른 model로 silent fallback하지 않습니다.
+기본 **요청 모델**은 `gpt-image-2.6-flare`입니다. host는 `model: .gptImage26Sunburst`를 명시할 수 있습니다. 2.0이나 API key 경로로 자동 우회하지 않습니다. 구독 endpoint·`background=auto`와 배경 의도의 prompt 보존은 유지합니다. `requestedModelID`와 서버가 실제로 보고한 `observedModelID`는 다릅니다. 서버가 버전을 반환하지 않으면 요청 이름만으로 실제 2.6 사용을 확정하지 않습니다.
+
+client 초기화의 `model`은 기본값입니다. 개별 생성·편집 request의 `model`로 한 건만 변경할 수 있으며, 생략하면 client 기본값을 사용합니다. client의 `requestedModelID`는 기본 모델을, 결과의 `requestedModelID`는 그 요청에 실제 전송한 모델명을 뜻합니다. 요청별 변경은 client의 기본값이나 다른 요청을 바꾸지 않습니다.
+
+## GIF 요청
+
+```swift
+let animation = try await client.generate(.init(
+  prompt: "바람에 흔들리는 종이 연, 고정 카메라, 자연스럽게 반복, 글자 없음",
+  background: .opaque,
+  outputFormat: .gif,
+  animation: .init(frameCount: 9, frameDurationMilliseconds: 200),
+  model: .gptImage26Sunburst
+))
+// animation.image에는 원래 GIF bytes와 image/gif MIME이 들어갑니다.
+// animation.gifMetadata는 실제 container의 프레임 수·크기·지연 정보입니다.
+```
+
+PNG가 기본이며 기존 호출은 그대로 사용할 수 있습니다. GIF 요청은 Codex의 flattened `output_format`, `frame_count`, `frame_duration_ms` 필드로 전달합니다. 프레임 수는 2–16, 지연은 20–2000ms로 제한합니다. 투명 GIF 요청은 현재 받지 않습니다. GIF의 서명·프레임 경계·trailer·출력 bytes·총 decoded pixel 예산과 LZW 코드·색상 인덱스·프레임별 픽셀 수를 검사합니다. PNG를 GIF로 바꿔 성공 처리하지 않습니다. 압축 데이터 검사는 실제 움직임·인물 일관성의 품질 보증이 아닙니다.
+
+다른 `ChatGPTImageServing` 구현의 결과를 검사할 때는 `ChatGPTImageGIFMetadata.inspect(bytes)`로 같은 container·예산 검사를 재사용할 수 있습니다. Agent adapter는 Apple Image I/O에서 각 프레임의 pixel decode·크기·alpha도 검사하고 원본 GIF bytes를 artifact로 전달합니다. 실제 움직임·인물 일관성은 별도 미검증입니다. raw request부터 Agent artifact까지의 수정·검사 범위는 [이미지 연결 검증](../../../docs/verification/current/image-wiring-20261202/README.md)에 기록합니다.
+
+**실제 구독 GIF는 BLOCKED_SERVICE입니다.** 2026-12-02의 Flare 두 요청에 이어 Sunburst도 한 건만 실제 요청해 HTTP 400과 GIF 비활성 진단을 관찰했습니다. 원본 GIF와 실제 2.6 모델 사용은 확인하지 못했습니다. [Flare 실측](../../../docs/verification/current/image-26-gif-20261202/README.md)과 [이번 Sunburst 실측·Agent 연결 수정](../../../docs/verification/current/image-wiring-20261202/README.md)을 구분합니다. 명시적인 GIF 비활성 응답은 현재 `serviceRejected`로 전달하며 입력 오류로 오인하거나 자동 재생성하지 않습니다.
 
 `ChatGPTImageFailure`는 안정적인 code/message와 선택적 HTTP status/request ID/제한된 code/reason만 반환합니다. 전체 오류 response body는 보존하지 않습니다. 403은 서비스 거부로 구분합니다. raw client가 반환하지 못한 remote effect는 Agent adapter에서 `outcomeUnknown`으로 처리할 수 있으며, 성공 여부가 불명확한 요청을 자동 재실행하지 않습니다.
 
@@ -38,4 +60,4 @@ Image는 Account만 의존하며 Text/Agent/MCP를 요구하지 않는다. gener
 이 결과를 자동 retry, 새 client 생성, 다른 모델/provider 선택으로 우회하지 않는다. host는 실패한 client를 유지하고 별도의 native 복구/프로세스 종료 정책으로 처리해야 한다. 이 원칙은 원격 효과의 존재·삭제·과금을 보증하지 않는다.
 
 
-기존 subscription endpoint/profile을 보존했다. 원격 지원 범위와 생성 결과의 실제 alpha는 이번에 확인하지 않았다. `.transparent`는 요청 의도이며 결과의 투명도를 보장하지 않는다. [보존한 리서치와 qualification 제한](../../../docs/production/RESEARCH.md)을 확인한다.
+기존 subscription endpoint/profile과 로그인 소유권을 보존했다. 이번 계정의 GIF 거절을 관찰했으며 PNG 생성/편집의 live 품질이나 실제 alpha는 이번에 다시 검사하지 않았다. `.transparent`는 요청 의도이며 결과의 투명도를 보장하지 않는다. [보존한 리서치와 qualification 제한](../../../docs/production/RESEARCH.md)을 확인한다.

@@ -51,6 +51,16 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
         cacheRoot: URL,
         fileManager: FileManager
     ) throws -> SkillExecutionSnapshot {
+        if fileManager.fileExists(atPath: cacheRoot.path),
+           let cached = try cachedSnapshot(
+               matching: selected,
+               sourceRoots: sourceRoots,
+               cacheRoot: cacheRoot,
+               fileManager: fileManager
+           ) {
+            return cached
+        }
+
         let stagingRoot = cacheRoot
             .appendingPathComponent(".staging", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -103,15 +113,7 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
                 digest: digest,
                 fileManager: fileManager
             )
-            let roots = Dictionary(uniqueKeysWithValues: capturedSkills.enumerated().map { index, skill in
-                (skill.name, finalRoot.appendingPathComponent(String(format: "%04d", index), isDirectory: true))
-            })
-            return SkillExecutionSnapshot(
-                selectedSkills: capturedSkills,
-                digest: digest,
-                rootURL: finalRoot,
-                rootsBySkillName: roots
-            )
+            return snapshot(selectedSkills: capturedSkills, digest: digest, root: finalRoot)
         } catch {
             let captureError = error
             if fileManager.fileExists(atPath: stagingRoot.path) {
@@ -128,6 +130,85 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
             }
             throw captureError
         }
+    }
+
+    static func restore(
+        selectedSkills: [ManagedSkill], digest: String, cacheRoot: URL, fileManager: FileManager
+    ) throws -> SkillExecutionSnapshot {
+        guard digest.utf8.count == 64,
+              digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+            throw AgentError.persistenceFailure("Invalid Skill execution snapshot identity.")
+        }
+        let root = cacheRoot.appendingPathComponent(digest, isDirectory: true)
+        if selectedSkills.isEmpty, digest == emptyDigest {
+            return snapshot(selectedSkills: [], digest: digest, root: root)
+        }
+        try validateCachedSnapshot(at: root, capturedSkills: selectedSkills, digest: digest, fileManager: fileManager)
+        let restored = try selectedSkills.enumerated().map { index, original in
+            try capturedSkill(from: original, snapshotRoot: root.appendingPathComponent(String(format: "%04d", index)))
+        }
+        return snapshot(selectedSkills: restored, digest: digest, root: root)
+    }
+
+    /// Hash current inputs without staging another copy. The cache remains authoritative only
+    /// after its own bytes and parsed metadata pass the same integrity check as a new capture.
+    private static func cachedSnapshot(
+        matching selected: [ManagedSkill],
+        sourceRoots: [String: URL],
+        cacheRoot: URL,
+        fileManager: FileManager
+    ) throws -> SkillExecutionSnapshot? {
+        var accumulator = SHA256Accumulator()
+        accumulator.update(Data(digestDomain.utf8))
+        var sourceSkills: [ManagedSkill] = []
+        sourceSkills.reserveCapacity(selected.count)
+        for original in selected {
+            if original.source.kind == .remote {
+                throw SkillExecutionSnapshotError.unpinnedRemoteSkill(original.name)
+            }
+            guard let sourceRoot = sourceRoots[original.name] else {
+                throw AgentError.invariantViolation(
+                    "Missing source root while capturing Skill execution snapshot: \(original.name)"
+                )
+            }
+            let skill = try capturedSkill(from: original, snapshotRoot: sourceRoot)
+            sourceSkills.append(skill)
+            updateMetadataDigest(for: skill, accumulator: &accumulator)
+            try hashTree(root: sourceRoot, accumulator: &accumulator, fileManager: fileManager)
+        }
+
+        let digest = accumulator.finalizeHex()
+        let finalRoot = cacheRoot.appendingPathComponent(digest, isDirectory: true)
+        guard fileManager.fileExists(atPath: finalRoot.path) else { return nil }
+        try validateCachedSnapshot(
+            at: finalRoot,
+            capturedSkills: sourceSkills,
+            digest: digest,
+            fileManager: fileManager
+        )
+        let capturedSkills = try selected.enumerated().map { index, original in
+            try capturedSkill(
+                from: original,
+                snapshotRoot: finalRoot.appendingPathComponent(String(format: "%04d", index), isDirectory: true)
+            )
+        }
+        return snapshot(selectedSkills: capturedSkills, digest: digest, root: finalRoot)
+    }
+
+    private static func snapshot(
+        selectedSkills: [ManagedSkill],
+        digest: String,
+        root: URL
+    ) -> SkillExecutionSnapshot {
+        let roots = Dictionary(uniqueKeysWithValues: selectedSkills.enumerated().map { index, skill in
+            (skill.name, root.appendingPathComponent(String(format: "%04d", index), isDirectory: true))
+        })
+        return SkillExecutionSnapshot(
+            selectedSkills: selectedSkills,
+            digest: digest,
+            rootURL: root,
+            rootsBySkillName: roots
+        )
     }
 
     private static func capturedSkill(

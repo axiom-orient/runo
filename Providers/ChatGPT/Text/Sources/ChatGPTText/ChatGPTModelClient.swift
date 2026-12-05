@@ -494,7 +494,7 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
   private static func validate(_ request: ModelRequest) throws {
     try request.validateGenerationContract()
     guard request.effectiveRequiredCapabilities.isSubset(
-      of: [.textInput, .textOutput, .streaming, .structuredOutput, .toolCalls]
+      of: [.textInput, .imageInput, .textOutput, .streaming, .structuredOutput, .toolCalls]
     ) else {
       throw ModelGenerationFailure(.invalidRequest, "ChatGPT subscription request uses unsupported capabilities.")
     }
@@ -507,8 +507,14 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
             .invalidRequest, "ChatGPT subscription tool messages require a tool call identifier.")
         }
       }
-      guard message.contentParts.allSatisfy({ if case .text = $0 { true } else { false } }) else {
-        throw ModelGenerationFailure(.invalidRequest, "ChatGPT subscription text does not support media.")
+      guard message.contentParts.allSatisfy({ part in
+        switch part {
+        case .text: true
+        case .image: message.role == .user
+        default: false
+        }
+      }) else {
+        throw ModelGenerationFailure(.invalidRequest, "Unsupported ChatGPT message media or role.")
       }
     }
   }

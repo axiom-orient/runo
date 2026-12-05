@@ -25,7 +25,7 @@ Model-generated ToolCall은 Agent schema, approval, effect identity와 executor�
 | ChatGPT Text | TextSession metadata·ModelClient stream/tool/structured output. Image 자동 설치 없음 | Account가 credential/refresh, Text가 service state, Text adapter가 ModelRuntime 조립 |
 | ChatGPT Image | 독립 raw generate/edit와 명시 Agent image capability | Account 공유, Image 요청 state 독립; kernel이 effect/artifact 소유 |
 | MLX | MLX text file policy에 맞는 safetensors Hub repo 추가와 text generation. 실제 tool/structured support는 model specification과 template에 따른다. | host가 MLX resident를 unload; 작업 wrapper는 borrowed일 수 있음 |
-| LEAP | LFM2 GGUF Hub 설치, text connector와 별도 voice API/model assets | provider runtime/host가 resident를 unload |
+| LEAP | LFM2/LFM3 text GGUF Hub 설치, text connector와 별도 voice API/model assets | provider runtime/host가 resident를 unload |
 | LiteRT-LM | `.litertlm` Hub artifact 설치와 조건부 iOS native backend. Tool support는 artifact별 명시 opt-in | adapter가 engine lifecycle을 관리하고 invalidated engine을 reload |
 | FoundationModels | 지원 OS/device에서 text generation. adapter가 광고하지 않는 tool/structured capability를 가정하지 않음 | 호출별 Apple session과 host lifecycle |
 | MCP | remote tool transport adapter; model provider가 아님 | host가 transport, authentication, reconnect와 shutdown을 소유 |

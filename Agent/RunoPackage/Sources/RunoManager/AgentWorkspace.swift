@@ -59,6 +59,7 @@ actor AgentWorkspace {
     memory: String = "",
     knowledgeOwnership: AgentKnowledgeOwnership = .localCuratedMemory,
     response: AgentResponseConfiguration = .standard,
+    allowsAutomaticProviderSelection: Bool = false,
     now: Date = Date()
   ) throws -> AgentDefinition {
     try AgentIdentity.validate(id: id)
@@ -92,6 +93,7 @@ actor AgentWorkspace {
           name: name,
           provider: provider,
           knowledgeOwnership: knowledgeOwnership,
+          allowsAutomaticProviderSelection: allowsAutomaticProviderSelection,
           createdAt: now,
           updatedAt: now
         )
@@ -131,11 +133,12 @@ actor AgentWorkspace {
   func selectProvider(
     agentID: String,
     provider: ModelProviderSelection,
+    allowsAutomaticProviderSelection: Bool = false,
     now: Date = Date()
   ) throws -> AgentDefinition {
     try mutationFence.withExclusiveMutation("agent.selectProvider") {
       let current = try loadDefinition(id: agentID)
-      let next = try current.selectingProvider(provider, updatedAt: now)
+      let next = try current.selectingProvider(provider, updatedAt: now, allowsAutomaticProviderSelection: allowsAutomaticProviderSelection)
       try writeJSON(next, to: profileURL(id: agentID), atomic: true)
       return next
     }
@@ -337,5 +340,46 @@ actor AgentWorkspace {
     var data = try encoder.encode(value)
     data.append(0x0A)
     try data.write(to: url, options: atomic ? [.atomic] : [])
+  }
+
+  func saveExecutionSnapshot(_ snapshot: ManagedExecutionSnapshot, agentID: String) throws -> String {
+    let bytes = try snapshot.encoded()
+    let digest = SHA256HexDigest.digest(bytes)
+    return try mutationFence.withExclusiveMutation("agent.executionSnapshot") {
+      let url = try executionSnapshotURL(agentID: agentID, digest: digest)
+      if !fileManager.fileExists(atPath: url.path) {
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+      }
+      _ = try loadExecutionSnapshot(agentID: agentID, digest: digest)
+      return digest
+    }
+  }
+
+  func loadExecutionSnapshot(agentID: String, digest: String) throws -> ManagedExecutionSnapshot {
+    let url = try executionSnapshotURL(agentID: agentID, digest: digest)
+    let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+    guard values.isRegularFile == true, values.isSymbolicLink != true,
+      let size = values.fileSize, size <= ManagedExecutionSnapshot.maximumBytes
+    else { throw ManagedAgentError.executionSnapshotUnavailable }
+    let bytes = try Data(contentsOf: url)
+    guard SHA256HexDigest.digest(bytes) == digest else {
+      throw ManagedAgentError.executionSnapshotUnavailable
+    }
+    return try ManagedExecutionSnapshot.decode(bytes)
+  }
+
+  private func executionSnapshotURL(agentID: String, digest: String) throws -> URL {
+    try AgentIdentity.validate(id: agentID)
+    guard digest.utf8.count == 64,
+      digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+    else { throw ManagedAgentError.executionSnapshotUnavailable }
+    _ = try loadDefinition(id: agentID)
+    let root = agentRootURL(id: agentID).standardizedFileURL.resolvingSymlinksInPath()
+    let directory = root.appendingPathComponent("runtime/managed-execution-snapshots", isDirectory: true)
+    guard directory.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") else {
+      throw ManagedAgentError.executionSnapshotUnavailable
+    }
+    return directory.appendingPathComponent(digest + ".json", isDirectory: false)
   }
 }

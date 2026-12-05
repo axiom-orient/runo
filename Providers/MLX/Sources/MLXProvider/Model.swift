@@ -129,6 +129,17 @@ public struct MLXSampling: Codable, Hashable, Sendable {
 
   public static let `default` = Self(
     temperature: 0.7, topP: 0.8, topK: 20, repetitionPenalty: 1.05)
+
+  /// Liquid AI's general-chat recommendation; other models keep their existing defaults.
+  /// https://huggingface.co/LiquidAI/LFM3-1.7B
+  static func hubDefault(repositoryID: String) -> Self {
+    switch repositoryID {
+    case "LiquidAI/LFM3-1.7B-MLX-4bit", "LiquidAI/LFM3-1.7B-MLX-8bit":
+      Self(temperature: 0.1, topP: 1, topK: 50, repetitionPenalty: 1.1)
+    default:
+      .default
+    }
+  }
 }
 
 public struct MLXDownloadProgress: Hashable, Sendable {
@@ -144,8 +155,8 @@ public struct MLXDownloadProgress: Hashable, Sendable {
 }
 
 public enum MLXPins {
-  public static let mlxSwift = "0.32.3"
-  public static let mlxSwiftLM = "3.32.3"
-  public static let swiftHuggingFace = "0.13.0"
-  public static let swiftTransformers = "1.3.4"
+  public static let mlxSwift = "0.33.0"
+  public static let mlxSwiftLM = "3.33.0"
+  public static let swiftHuggingFace = "1.0.1"
+  public static let swiftTransformers = "1.4.0"
 }

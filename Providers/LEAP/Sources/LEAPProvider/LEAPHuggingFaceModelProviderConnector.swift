@@ -6,7 +6,7 @@ import LanguageModelCore
 import ModelHub
 import LanguageModelRuntime
 
-/// Dynamically installs one compatible LFM2 GGUF from a Hugging Face repository.
+/// Installs a compatible LFM2/LFM3 text GGUF from a Hugging Face repository.
 /// LEAP's existing fixed-catalog connector remains available for bundled/pinned models.
 public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubModelImportBackend {
   private struct ResolvedHubReference {
@@ -67,15 +67,26 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
   }
 
   public func inspectModel(at address: HubModelAddress) async throws -> HubModelImportCandidate? {
+    try await inspectModel(at: address, selectedArtifactPath: nil)
+  }
+
+  public func inspectModel(at address: HubModelAddress, artifactPath: String) async throws -> HubModelImportCandidate? {
+    guard Self.isSafeHubPath(artifactPath) else { throw HubModelImportError.invalidCandidate }
+    guard artifactPath.lowercased().hasSuffix(".gguf"), !Self.isCompanionAsset(artifactPath) else { return nil }
+    return try await inspectModel(at: address, selectedArtifactPath: artifactPath)
+  }
+
+  private func inspectModel(at address: HubModelAddress, selectedArtifactPath: String?) async throws -> HubModelImportCandidate? {
     let reference = try await resolve(address)
     guard let repository = Repo.ID(rawValue: reference.repositoryID) else {
       throw HubModelAddressError.invalidAddress
     }
     let metadata = try await client.getModel(repository, revision: reference.revision, fetchConfig: true)
-    guard Self.isLFM2Text(metadata, repositoryID: reference.repositoryID) else { return nil }
+    guard Self.isLFMText(metadata, repositoryID: reference.repositoryID) else { return nil }
     let tree = try await client.listFiles(in: repository, revision: reference.revision, recursive: true)
     let files = tree.filter { entry in
       entry.type == .file && entry.path.lowercased().hasSuffix(".gguf")
+        && (selectedArtifactPath == nil || entry.path == selectedArtifactPath)
         && Self.isSafeHubPath(entry.path) && !Self.isCompanionAsset(entry.path)
         && (entry.size ?? 0) > 0
     }
@@ -115,7 +126,8 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
 
     let address = try HubModelAddress(
       "https://huggingface.co/\(candidate.repositoryID)/commit/\(candidate.revision)")
-    guard let current = try await inspectModel(at: address), current.id == candidate.id else {
+    guard let current = try await inspectModel(at: address, artifactPath: candidate.artifactPaths[0]),
+      current.id == candidate.id, current.totalBytes == candidate.totalBytes else {
       throw HubModelImportError.invalidCandidate
     }
     guard let repository = Repo.ID(rawValue: candidate.repositoryID) else {
@@ -181,7 +193,14 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
     guard let artifactDigest = ArtifactDigest(rawValue: digest) else {
       throw ModelGenerationFailure(.sourceUnavailable, "The downloaded LEAP GGUF could not be verified.")
     }
-    let manifest = try ArtifactManifest(
+    let pinned = LeapTextModel.qad
+    let isPinned = candidate.repositoryID == pinned.repositoryID && candidate.revision == pinned.revision
+      && candidate.artifactPaths == [pinned.modelPath]
+    if isPinned {
+      guard candidate.totalBytes == pinned.manifest.totalBytes else { throw ArtifactStoreError.sizeMismatch }
+      guard artifactDigest == pinned.manifest.files[0].sha256 else { throw ArtifactStoreError.digestMismatch }
+    }
+    let manifest = try isPinned ? pinned.manifest : ArtifactManifest(
       artifactID: Self.artifactID(candidate),
       files: [try ArtifactEntry(path: modelPath, byteCount: candidate.totalBytes, sha256: artifactDigest)])
     let model = try LeapTextModel(
@@ -189,7 +208,7 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
       revision: candidate.revision,
       modelPath: modelPath,
       manifest: manifest,
-      displayName: candidate.displayName)
+      displayName: isPinned ? pinned.displayName : candidate.displayName)
     let prepared = try await runtime.importModel(model, from: temporaryDirectory)
     let modelID = Self.modelID(prepared)
     let previous = modelsByID.updateValue(prepared, forKey: modelID)
@@ -216,7 +235,7 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
       case .missing: continue
       }
     }
-    return .unavailable(sawBusy ? "LEAP runtime is busy." : "No installed LFM2 GGUF is available.")
+    return .unavailable(sawBusy ? "LEAP runtime is busy." : "No installed LFM text GGUF is available.")
   }
 
   public func models() async throws -> [ModelDescriptor] {
@@ -229,7 +248,7 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
   public func acquireRuntime(modelID: String?) async throws -> ModelRuntimeAccess {
     try await loadCatalogIfNeeded()
     guard !modelsByID.isEmpty else {
-      throw ModelGenerationFailure(.sourceUnavailable, "No LFM2 model has been installed.")
+      throw ModelGenerationFailure(.sourceUnavailable, "No LFM text model has been installed.")
     }
     let selectedID = modelID ?? defaultModelID ?? modelsByID.keys.sorted()[0]
     guard let prepared = modelsByID[selectedID] else {
@@ -320,19 +339,22 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
   }
 
   private static func modelID(_ prepared: LeapPreparedTextModel) -> String {
-    "lfm2.5-qad-\(prepared.identity.manifestDigest.rawValue)"
+    prepared.model.runtimeModelID
   }
 
-  private static func isLFM2Text(_ model: HuggingFace.Model, repositoryID: String) -> Bool {
+  static func isLFMText(_ model: HuggingFace.Model, repositoryID: String) -> Bool {
     let config = model.config ?? [:]
     let modelType = config["model_type"]?.stringValue?.lowercased() ?? ""
     let architectures = config["architectures"]?.arrayValue?.compactMap(\.stringValue)
       .joined(separator: " ").lowercased() ?? ""
-    let metadataSignal = modelType == "lfm2" || architectures.contains("lfm2")
+    let metadataSignal = modelType == "lfm2" || modelType == "lfm3"
+      || architectures.contains("lfm2forcausallm") || architectures.contains("lfm3forcausallm")
     let repositoryName = repositoryID.lowercased()
-    let repositorySignal = repositoryName.contains("lfm2")
+    let repositorySignal = repositoryName.contains("lfm2") || repositoryName.contains("lfm3")
     let audioOrVision = repositoryName.contains("audio") || repositoryName.contains("vision")
-      || architectures.contains("audio") || architectures.contains("vision")
+      || repositoryName.contains("-vl-") || repositoryName.contains("omni")
+      || repositoryName.contains("/d1-") || architectures.contains("sequenceclassification")
+      || architectures.contains("audio") || architectures.contains("vision") || architectures.contains("conditionalgeneration")
     return (metadataSignal || repositorySignal) && !audioOrVision
   }
 
@@ -344,12 +366,13 @@ public actor LEAPHuggingFaceModelProviderConnector: ModelProviderConnector, HubM
 
   private static func quantizationRank(_ path: String) -> Int {
     let path = path.lowercased()
-    if path.contains("q4_0") { return 0 }
-    if path.contains("q4_k_m") { return 1 }
-    if path.contains("q4_k_s") { return 2 }
-    if path.contains("q5") { return 3 }
-    if path.contains("q8") { return 4 }
-    return 5
+    if path.contains("qad-q4_0") { return 0 }
+    if path.contains("q4_0") { return 1 }
+    if path.contains("q4_k_m") { return 2 }
+    if path.contains("q4_k_s") { return 3 }
+    if path.contains("q5") { return 4 }
+    if path.contains("q8") { return 5 }
+    return 6
   }
 
   private static func isSafeHubPath(_ path: String) -> Bool {

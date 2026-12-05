@@ -9,6 +9,7 @@ import Testing
     for key in [
       AgentManager.agentMetadataKey, AgentManager.soulSnapshotMetadataKey,
       AgentManager.skillSnapshotMetadataKey, AgentManager.responseSnapshotMetadataKey,
+      AgentManager.executionSnapshotMetadataKey,
     ] {
       let metadata: [String: JSONValue] = [key: .string("caller-owned")]
       #expect(throws: AgentError.self) { try ManagedRunMetadata.validateCaller(metadata) }

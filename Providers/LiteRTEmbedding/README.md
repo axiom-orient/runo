@@ -1,9 +1,9 @@
 # LiteRTEmbeddingProvider
 
 Optional local text embedding adapter for the **generic EmbeddingGemma 2 text 270M**
-artifact and official LiteRT-LM **0.18.0** C embedding engine. It neither imports nor
+artifact and official LiteRT-LM **0.20.1** C embedding engine. It neither imports nor
 calls the text generation adapter. Both independent adapters now consume the same
-0.18.0 binary from `LiteRTNative`. iOS/macOS builds require that pinned library; missing
+0.20.1 binary from `LiteRTNative`. iOS/macOS builds require that pinned library; missing
 binaries or older C interfaces fail compilation rather than selecting a compatibility path.
 
 The root `Runo` manifest exposes `EmbeddingCore` and `LiteRTEmbeddingProvider`

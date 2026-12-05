@@ -20,14 +20,14 @@ let package = Package(
     .package(name: "LanguageModelRuntime", path: "../../Model/LanguageModelRuntime"),
     .package(name: "ModelArtifactStore", path: "../../Model/ModelArtifactStore"),
     .package(name: "ModelHub", path: "../../Model/ModelHub"),
-    .package(url: "https://github.com/huggingface/swift-huggingface", exact: "0.13.0", traits: []),
+    .package(url: "https://github.com/huggingface/swift-huggingface", exact: "1.0.1", traits: []),
     .package(
       url: "https://github.com/ml-explore/mlx-swift",
-      exact: "0.32.3"),
+      exact: "0.33.0"),
     .package(
       url: "https://github.com/ml-explore/mlx-swift-lm",
-      exact: "3.32.3", traits: []),
-    .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.3.4"),
+      exact: "3.33.0", traits: []),
+    .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
   ],
   targets: [
     .target(

@@ -596,6 +596,97 @@ struct AgentFacadeTests {
     }
 
     @Test
+    func hostDeferredApprovalStopsTheBatchAndResumesTheSameCalls() async throws {
+        let root = temporaryDirectory("host-deferred-approval")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sessionID = "deferred-approval"
+        let first = ToolCall(id: "review-1", name: "app.change", arguments: .object(["value": .string("one")]))
+        let second = ToolCall(id: "review-2", name: "app.change", arguments: .object(["value": .string("two")]))
+        let model = ScriptedModelClient(scriptedTurns: [
+            ModelTurn(content: "", toolCalls: [first, second]),
+            ModelTurn(content: "review complete"),
+        ])
+        let executions = InvocationCounter()
+        let tool = AgentTool(
+            name: "app.change", description: "Change the selected application value.",
+            inputSchema: ToolSchema.object(properties: ["value": ToolSchema.string()], required: ["value"]),
+            approvalPolicy: .requireApproval
+        ) { input in
+            await executions.increment()
+            return input
+        }
+        let started = try Agent(model: model, storage: .directory(root), tools: [tool], approval: .deferToHost)
+        let waiting = try await started.run("Review both changes.", sessionID: sessionID)
+        #expect(waiting.status == .waiting)
+        #expect(waiting.snapshot.waitState?.kind == .approval)
+        #expect(await model.callCount() == 1)
+        #expect(await executions.value() == 0)
+
+        let reopened = try Agent(model: model, storage: .directory(root), tools: [tool], approval: .deferToHost)
+        let firstApproval = try #require(try await reopened.pendingApproval(sessionID: sessionID))
+        #expect(firstApproval.id == waiting.snapshot.waitState?.identifier)
+        #expect(firstApproval.toolCall == first)
+        await #expect(throws: AgentError.self) { _ = try await reopened.resume(sessionID: sessionID) }
+
+        let secondWait = try await reopened.resolveApproval(
+            sessionID: sessionID, requestID: firstApproval.id, decision: .approved(reason: nil))
+        let secondApproval = try #require(try await reopened.pendingApproval(sessionID: sessionID))
+        #expect(secondWait.status == .waiting)
+        #expect(secondApproval.id == secondWait.snapshot.waitState?.identifier)
+        #expect(secondApproval.toolCall == second)
+        #expect(await model.callCount() == 1)
+        #expect(await executions.value() == 1)
+        #expect(try await reopened.toolEffect(sessionID: sessionID, callID: first.id)?.status == .completed)
+        #expect(try await reopened.toolEffect(sessionID: sessionID, callID: second.id) == nil)
+
+        await #expect(throws: AgentError.self) {
+            _ = try await reopened.resolveApproval(
+                sessionID: sessionID, requestID: firstApproval.id, decision: .approved(reason: nil))
+        }
+        let completed = try await reopened.resolveApproval(
+            sessionID: sessionID, requestID: secondApproval.id, decision: .denied(reason: "not authorized"))
+        #expect(completed.status == .completed)
+        #expect(completed.output == "review complete")
+        #expect(await model.callCount() == 2)
+        #expect(await executions.value() == 1)
+        #expect(completed.messages.contains { $0.toolCallID == second.id && $0.metadata["isError"]?.boolValue == true })
+    }
+
+    @Test
+    func hostIssuedDeferredApprovalReturnsWithoutInvokingModel() async throws {
+        let root = temporaryDirectory("host-issued-deferred-approval")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sessionID = "host-issued-deferred"
+        let store = ApplicationSupportSessionStore(rootURL: root)
+        try await store.prepare()
+        try await store.createSession(SessionSnapshot(sessionID: sessionID, status: .running), events: [], effects: [])
+
+        let call = ToolCall(id: "host-review", name: "app.commit", arguments: .object([:]))
+        let model = ScriptedModelClient(scriptedTurns: [])
+        let executions = InvocationCounter()
+        let tool = AgentTool(name: call.name, description: "Commit application state.", approvalPolicy: .requireApproval) { _ in
+            await executions.increment()
+            return .object(["result": .string("committed")])
+        }
+        let agent = try Agent(
+            model: model, storage: AgentStorage(runtimePersistence: store), tools: [tool], approval: .deferToHost)
+        let waiting = try await agent.executeTool(call, in: sessionID)
+        let approval = try #require(try await agent.pendingApproval(sessionID: sessionID))
+        #expect(waiting.status == .waiting)
+        #expect(approval.id == waiting.snapshot.waitState?.identifier)
+        #expect(approval.toolCall == call)
+        #expect(await executions.value() == 0)
+
+        let resolved = try await agent.resolveApproval(
+            sessionID: sessionID, requestID: approval.id, decision: .approved(reason: nil))
+        #expect(resolved.messages.last?.toolCallID == call.id)
+        #expect(await model.callCount() == 0)
+        #expect(await executions.value() == 1)
+    }
+
+    @Test
     func approvalDefaultsToFailClosed() async throws {
         let root = temporaryDirectory("deny-by-default")
         defer { try? FileManager.default.removeItem(at: root) }

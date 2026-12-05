@@ -121,6 +121,7 @@ private actor MLXLiveSession: MLXLoadedSession {
     var terminal: ModelTurn?
     var toolOutputBytes = 0
     var outputBytes = 0
+    var reasoningBytes = 0
     var emittedBytes = Data()
     do {
       for try await event in session.streamDetails(to: [chat.current]) {
@@ -129,7 +130,7 @@ private actor MLXLiveSession: MLXLoadedSession {
         case .chunk(let chunk):
           for delta in try request.limits.boundedDeltas(for: chunk) {
             let (next, overflow) = outputBytes.addingReportingOverflow(delta.utf8.count)
-            guard !overflow, next <= request.maxOutputBytes - toolOutputBytes else {
+            guard !overflow, next <= request.maxOutputBytes - toolOutputBytes - reasoningBytes else {
               throw ModelGenerationFailure(
                 .limitExceeded, "MLX text output exceeds the byte limit.")
             }
@@ -137,6 +138,14 @@ private actor MLXLiveSession: MLXLoadedSession {
             emit(.textDelta(delta))
             outputBytes = next
           }
+        case .reasoning(let text):
+          let (next, overflow) = reasoningBytes.addingReportingOverflow(text.utf8.count)
+          guard !overflow, next <= request.maxOutputBytes - toolOutputBytes - outputBytes else {
+            throw ModelGenerationFailure(.limitExceeded, "MLX reasoning exceeds the output byte limit.")
+          }
+          reasoningBytes = next
+        case .steering:
+          throw ModelGenerationFailure(.malformedEvent, "MLX returned unrequested steering output.")
         case .rejectedToolCall:
           throw ModelGenerationFailure(.malformedEvent, "MLX rejected malformed tool-call output.")
         case .toolCall(let nativeCall):
@@ -155,7 +164,7 @@ private actor MLXLiveSession: MLXLoadedSession {
           toolCalls.append(call)
           // Keep tool arguments within the same caller-owned output budget.
           toolOutputBytes = try JSONEncoder().encode(toolCalls).count
-          guard toolOutputBytes <= request.maxOutputBytes - outputBytes else {
+          guard toolOutputBytes <= request.maxOutputBytes - outputBytes - reasoningBytes else {
             throw ModelGenerationFailure(.limitExceeded, "MLX tool output exceeds the byte limit.")
           }
         case .info(let info):

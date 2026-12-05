@@ -4,6 +4,7 @@ import RunoPresentation
 /// Reusable work surface. The host supplies target context and execution
 /// callbacks; this view owns the hierarchy, state language, and recovery route.
 public struct AgentUIWorkView: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     public let status: AgentUIStatus
     public let target: AgentUIWorkTarget
@@ -18,7 +19,6 @@ public struct AgentUIWorkView: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var infoCapability: AgentUIWorkCapability?
-    @State private var selectedMode: AgentUIWorkKind = .text
 
     public init(
         status: AgentUIStatus,
@@ -33,7 +33,6 @@ public struct AgentUIWorkView: View {
         kinds: [AgentUIWorkKind] = [.text, .image]
     ) {
         self.kinds = kinds
-        self._selectedMode = State(initialValue: kinds.first ?? .text)
         self.status = status
         self.target = target
         self.capabilities = capabilities
@@ -45,7 +44,9 @@ public struct AgentUIWorkView: View {
         self.accessibilityIdentifier = accessibilityIdentifier
     }
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: style.sectionSpacing) {
                 header
@@ -57,7 +58,7 @@ public struct AgentUIWorkView: View {
                 if availableCapabilities.isEmpty {
                     emptyWorkState
                 } else {
-                    Text("할 수 있는 작업")
+                    Text(l("할 수 있는 작업"))
                         .font(style.headline.weight(.semibold))
                         .foregroundStyle(style.foreground)
                         .padding(.top, 2)
@@ -81,7 +82,7 @@ public struct AgentUIWorkView: View {
             Alert(
                 title: Text(capability.title),
                 message: Text(capability.details.isEmpty ? (capability.reason ?? "") : capability.details),
-                dismissButton: .default(Text("확인"))
+                dismissButton: .default(Text(l("확인")))
             )
         }
     }
@@ -96,10 +97,11 @@ public struct AgentUIWorkView: View {
 
             Spacer(minLength: 4)
 
-            modeSegment
-                .frame(minWidth: 108, maxWidth: 140)
-
-            Spacer(minLength: 4)
+            Label(target.title, systemImage: target.symbol)
+                .font(style.headline.weight(.semibold))
+                .foregroundStyle(style.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityValue(target.badge ?? "")
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -108,41 +110,11 @@ public struct AgentUIWorkView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("AI 작업 닫기")
+            .accessibilityLabel(l("AI 작업 닫기"))
             .accessibilityIdentifier("\(accessibilityIdentifier).close")
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(accessibilityIdentifier).title")
-    }
-
-    private var modeSegment: some View {
-        HStack(spacing: 4) {
-            ForEach(kinds) { mode in
-                Button {
-                    withAnimation(style.selectionAnimation) {
-                        selectedMode = mode
-                    }
-                } label: {
-                    Text(mode.title)
-                        .font(style.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(
-                            selectedMode == mode ? style.foreground.opacity(0.12) : .clear,
-                            in: Capsule()
-                        )
-                        .foregroundStyle(selectedMode == mode ? style.foreground : style.secondaryForeground)
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(selectedMode == mode ? "선택됨" : "")
-                .accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
-                .accessibilityIdentifier("\(accessibilityIdentifier).mode.\(mode.id)")
-            }
-        }
-        .padding(4)
-        .background(style.surface, in: Capsule())
-        .overlay { Capsule().stroke(style.rule, lineWidth: 1) }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("\(accessibilityIdentifier).mode")
     }
 
     private func capabilityTile(_ capability: AgentUIWorkCapability) -> some View {
@@ -175,7 +147,7 @@ public struct AgentUIWorkView: View {
                         .minimumScaleFactor(0.82)
                         .multilineTextAlignment(.leading)
 
-                    Label("시작", systemImage: "arrow.up.right")
+                    Label(l("시작"), systemImage: "arrow.up.right")
                         .font(style.caption.weight(.semibold))
                         .foregroundStyle(style.foreground)
                 }
@@ -187,14 +159,16 @@ public struct AgentUIWorkView: View {
             .accessibilityIdentifier("\(accessibilityIdentifier).\(shortID(for: capability))")
             .accessibilityHint(capability.reason ?? "")
 
-            Button { infoCapability = capability } label: {
-                Image(systemName: "info.circle")
-                    .font(style.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
+            if !capability.details.isEmpty || capability.reason?.isEmpty == false {
+                Button { infoCapability = capability } label: {
+                    Image(systemName: "info.circle")
+                        .font(style.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l("capability.details", capability.title))
+                .accessibilityIdentifier("\(accessibilityIdentifier).\(shortID(for: capability)).info")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(capability.title) 상세 정보")
-            .accessibilityIdentifier("\(accessibilityIdentifier).\(shortID(for: capability)).info")
         }
         .background(
             style.surface,
@@ -208,7 +182,7 @@ public struct AgentUIWorkView: View {
 
     private var setupPrompt: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("준비할 항목")
+            Text(l("준비할 항목"))
                 .font(style.headline.weight(.semibold))
 
             ForEach(setupActions) { setup in
@@ -237,7 +211,7 @@ public struct AgentUIWorkView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue("\(setup.state.title). \(setup.message)")
-                .accessibilityHint("이 항목을 바로 준비합니다")
+                .accessibilityHint(l("이 항목을 바로 준비합니다"))
                 .accessibilityIdentifier("\(accessibilityIdentifier).setup.\(setup.provider.id)")
             }
         }
@@ -252,23 +226,27 @@ public struct AgentUIWorkView: View {
     }
 
     private var capabilityColumns: [GridItem] {
-        if typeSize.isAccessibilitySize { return [GridItem(.flexible())] }
+        if typeSize.isAccessibilitySize || availableCapabilities.count == 1 {
+            return [GridItem(.flexible())]
+        }
         return [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     }
 
     private var availableCapabilities: [AgentUIWorkCapability] {
-        capabilities.filter { $0.kind == selectedMode && $0.isAvailable }
+        capabilities.filter { capability in
+            capability.isAvailable && kinds.contains { $0.id == capability.kind.id }
+        }
     }
 
     private var emptyWorkState: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Image(systemName: selectedMode.symbol)
+            Image(systemName: target.symbol)
                 .font(style.subtitle.weight(.semibold))
                 .foregroundStyle(style.unknown)
                 .accessibilityHidden(true)
-            Text("현재 \(selectedMode.title) 작업이 없어요")
+            Text(l("현재 시작할 수 있는 작업이 없어요"))
                 .font(style.subheadline.weight(.semibold))
-            Text(emptyWorkMessage)
+            Text(l(emptyWorkMessage))
                 .font(style.caption)
                 .foregroundStyle(style.secondaryForeground)
         }
@@ -281,7 +259,7 @@ public struct AgentUIWorkView: View {
     }
 
     private var emptyWorkMessage: String {
-        status.needsConfiguration
+        status.hasActionableSetup
             ? "AI 아이콘을 누르면 설정으로 이동해요."
             : "현재 조건에서 시작할 수 있는 작업이 없어요."
     }

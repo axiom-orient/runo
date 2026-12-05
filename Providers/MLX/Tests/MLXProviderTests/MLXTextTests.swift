@@ -10,6 +10,48 @@ import XCTest
 @testable import MLXProvider
 
 final class MLXTextTests: XCTestCase {
+  func testLFM3HubSamplingSurvivesCatalogRestoreWithoutChangingExplicitModels() async throws {
+    let root = try temporaryDirectory()
+    let store = try ModelArtifactStore(rootURL: root.appending(path: "store"), minimumFreeBytes: 0)
+    let archiveURL = root.appending(path: "resolved-specs.json")
+    var entries: [MLXSpecificationArchive.Entry] = []
+    var expected: [MLXModel] = []
+    var originalModels: [MLXModel] = []
+    for repositoryID in ["LiquidAI/LFM3-1.7B-MLX-4bit", "LiquidAI/LFM3-1.7B-MLX-8bit"] {
+      let original = try MLXModel(repositoryID: repositoryID, revision: String(repeating: "a", count: 40))
+      let recommended = try MLXModel(repositoryID: repositoryID, revision: original.revision,
+        sampling: .hubDefault(repositoryID: repositoryID))
+      let explicit = try MLXModel(repositoryID: repositoryID, revision: original.revision,
+        sampling: .init(temperature: 0, topP: 1, topK: 0, repetitionPenalty: 1))
+      XCTAssertEqual(original.sampling, .default)
+      XCTAssertEqual(recommended.sampling,
+        MLXSampling(temperature: 0.1, topP: 1, topK: 50, repetitionPenalty: 1.1))
+      let manifest = try ArtifactManifest(artifactID: repositoryID.replacingOccurrences(of: "/", with: "-"),
+        files: [try ArtifactEntry(path: "model.safetensors", byteCount: 1,
+          sha256: ArtifactDigest(rawValue: String(repeating: "b", count: 64))!)])
+      for model in [original, explicit, recommended] {
+        entries.append(.init(model: model, specification: try MLXModelSpecification(
+          model: model, resolvedReference: model.hubReference, resolvedManifest: manifest)))
+      }
+      expected.append(recommended)
+      originalModels.append(original)
+    }
+    XCTAssertEqual(MLXSampling.hubDefault(repositoryID: "fixture/custom"), .default)
+    try MLXSpecificationArchive.save(entries.filter { !expected.contains($0.model) }, to: archiveURL)
+    let oldRuntime = MLXTextRuntime(store: store,
+      loader: fixtureLoader(counters: Counters(), output: "unused"),
+      specificationsPersistenceURL: archiveURL)
+    let originalCatalog = try await oldRuntime.registeredModels()
+    XCTAssertEqual(originalCatalog, originalModels)
+    try MLXSpecificationArchive.save(Array(entries.reversed()), to: archiveURL)
+    let runtime = MLXTextRuntime(store: store,
+      loader: fixtureLoader(counters: Counters(), output: "unused"),
+      specificationsPersistenceURL: archiveURL)
+    let restored = try await runtime.registeredModels()
+    XCTAssertEqual(restored, expected)
+    XCTAssertEqual(try MLXSpecificationArchive.load(from: archiveURL).count, 6)
+  }
+
   func testGuidedModePreservesSamplingAndToolContracts() throws {
     let schema: LanguageModelCore.JSONValue = .object(["type": "object"])
     let request = ModelRequest(sessionID: "json", messages: [.init(role: .user, content: "JSON")], tools: [], outputFormat: .jsonObject(schema: schema))
@@ -123,8 +165,8 @@ final class MLXTextTests: XCTestCase {
   }
 
   func testModelConfigurationUsesImmutableHubReferences() throws {
-    XCTAssertEqual(MLXPins.mlxSwift, "0.32.3")
-    XCTAssertEqual(MLXPins.mlxSwiftLM, "3.32.3")
+    XCTAssertEqual(MLXPins.mlxSwift, "0.33.0")
+    XCTAssertEqual(MLXPins.mlxSwiftLM, "3.33.0")
     let model = try MLXModel(
       repositoryID: "mlx-community/example", revision: String(repeating: "a", count: 40))
     XCTAssertEqual(model.revision.count, 40)

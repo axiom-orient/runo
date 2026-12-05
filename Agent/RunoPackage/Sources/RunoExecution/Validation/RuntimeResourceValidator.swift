@@ -355,6 +355,17 @@ struct RuntimeResourceValidator: Sendable {
                 try validateDate(resumeAt, field: "wait resumeAt")
             }
             try validateMetadata(waitState.details, field: "wait details \(waitState.identifier)")
+            if let request = waitState.approvalRequest {
+                guard waitState.kind == .approval, request.id == waitState.identifier,
+                      request.sessionID == snapshot.sessionID else {
+                    throw AgentError.invariantViolation("Approval request does not match the waiting session.")
+                }
+                try validateDate(request.createdAt, field: "approval createdAt")
+                try validateIdentifier(request.toolCall.id, field: "approval tool call identifier")
+                try validate(toolDefinitions: [request.definition])
+                try validateJSON(request.toolCall.arguments, field: "approval arguments",
+                                 maximumCanonicalUTF8Bytes: limits.maxToolArgumentsUTF8Bytes)
+            }
         }
         if let failure = snapshot.failure {
             try validateIdentifier(failure.code, field: "session failure code")

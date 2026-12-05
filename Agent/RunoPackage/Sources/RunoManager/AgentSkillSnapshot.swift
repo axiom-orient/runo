@@ -13,8 +13,11 @@ struct AgentSkillSnapshot: Sendable {
       return AgentSkillSnapshot(executionSnapshot: try await SkillExecutionSnapshot.capture(library: library))
     } catch SkillExecutionSnapshotError.unpinnedRemoteSkill(let name) {
       throw ManagedAgentError.unpinnedRemoteSkill(name)
-    } catch {
-      throw error
     }
+  }
+
+  static func restore(library: SkillLibrary, snapshot: ManagedExecutionSnapshot) async throws -> AgentSkillSnapshot {
+    AgentSkillSnapshot(executionSnapshot: try await library.restoreExecutionSnapshot(
+      skills: snapshot.skills, digest: snapshot.skillDigest))
   }
 }

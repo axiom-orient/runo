@@ -1,13 +1,13 @@
 # LiteRTNative
 
 The sole native binary owner for the independent LiteRT text and embedding source
-packages. Official release **0.18.0** is the latest stable release verified on 2026-10-07.
-Runo 0.1.1 requires this version on iOS/macOS; no lower-version compatibility
+packages. Official release **0.20.1** is the stable release selected on 2026-12-04.
+This source revision requires this version on iOS/macOS; no lower-version compatibility
 or missing-native-module fallback is included. This module exposes version identity only; it owns no engine, inference, task, cache,
 admission or shutdown authority. Each frontend retains its existing resource owner.
 
-- iOS device + iOS Simulator: official CLiteRTLM 0.18.0, **arm64 only**.
-- macOS: official CLiteRTLM_mac 0.18.0, arm64/x86_64 archive.
+- iOS device + iOS Simulator: official CLiteRTLM 0.20.1, **arm64 only**.
+- macOS: official CLiteRTLM_mac 0.20.1, arm64/x86_64 archive.
 - Archive checksums are pinned in this manifest and match the official release digests.
 - `LiteRTNativeRuntime.version` supplies text result metadata and embedding profile identity.
 - Root distribution mirrors the same binary declarations without local package edges.
@@ -33,4 +33,4 @@ A changed embedding runtime profile requires an explicitly rebuilt index.
 
 Runtime upgrades are local source changes; no CI/workflow, publishing or consumer pin
 update is implied. [Official releases](https://github.com/google-ai-edge/LiteRT-LM/releases)
-and [current qualification](../../docs/verification/current/litert-release-20261007/REPORT.md).
+and [current update evidence](../../docs/verification/current/focused-ui-20261204/REPORT.md).

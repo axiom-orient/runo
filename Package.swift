@@ -5,8 +5,8 @@ var liteRTNativeTargets: [Target] = []
 var liteRTBinaryDependencies: [Target.Dependency] = []
 #if os(macOS)
 liteRTNativeTargets = [
-    .binaryTarget(name: "CLiteRTLM", url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.18.0/CLiteRTLM.xcframework.zip", checksum: "d765b99592d4ec3d0c9e2bd69469454af06c834861340672da1891c0c121c347"),
-    .binaryTarget(name: "CLiteRTLM_mac", url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.18.0/CLiteRTLM_mac.xcframework.zip", checksum: "5f6ee68d95eeccb084c6e66d5ee47255e3020fa0fb29696dd0301ae26d6cfb4f"),
+    .binaryTarget(name: "CLiteRTLM", url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM.xcframework.zip", checksum: "f7f688d9e76d3648a947f1fa750b4435798fedb6aa15d02df617ead4ef5c9d28"),
+    .binaryTarget(name: "CLiteRTLM_mac", url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.1/CLiteRTLM_mac.xcframework.zip", checksum: "218b155de9ec297c208033d53644250f535daba7f2338e7830eac4f7c8315095"),
 ]
 liteRTBinaryDependencies = [
     .target(name: "CLiteRTLM", condition: .when(platforms: [.iOS])),
@@ -18,7 +18,8 @@ liteRTBinaryDependencies = [
 // for local development; the Git package root has no local package dependencies.
 let package = Package(
     name: "Runo",
-    platforms: [.iOS("26.5"), .macOS(.v26)],
+    defaultLocalization: "en",
+    platforms: [.iOS(.v17), .macOS(.v15)],
     products: [
         .library(name: "Runo", targets: ["Runo"]),
         .library(name: "RunoDomain", targets: ["RunoDomain"]),
@@ -30,6 +31,7 @@ let package = Package(
         .library(name: "LiteRTEmbeddingProvider", targets: ["LiteRTEmbeddingProvider"]),
         .library(name: "LiteRTProvider", targets: ["LiteRTProvider"]),
         .library(name: "LEAPProvider", targets: ["LEAPProvider"]),
+        .library(name: "LinoProvider", targets: ["LinoProvider"]),
         .library(name: "MLXProvider", targets: ["MLXProvider"]),
         .library(name: "MLXModelRegistry", targets: ["MLXModelRegistry"]),
         .library(name: "ChatGPTAccount", targets: ["ChatGPTAccount"]),
@@ -40,14 +42,15 @@ let package = Package(
         .library(name: "AppleSystemModelProvider", targets: ["AppleSystemModelProvider"]),
         .library(name: "ASK", targets: ["ASK"]),
         .library(name: "RunoUI", targets: ["RunoUI"]),
+        .library(name: "RunoUIIntegration", targets: ["RunoUIIntegration"]),
         .library(name: "RunoPresentation", targets: ["RunoPresentation"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/huggingface/swift-huggingface", exact: "0.13.0", traits: []),
+        .package(url: "https://github.com/huggingface/swift-huggingface", exact: "1.0.1", traits: []),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
-        .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.32.3"),
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.32.3", traits: []),
-        .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.3.4"),
+        .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.0"),
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.33.0", traits: []),
+        .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
     ],
     targets: [
         .target(
@@ -234,6 +237,9 @@ let package = Package(
             path: "Providers/LEAP/Sources/LEAPProvider",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
+        .target(name: "RunoLinoTransport", path: "Providers/Lino/Sources/RunoLinoTransport"),
+        .target(name: "LinoProvider", dependencies: ["RunoLinoTransport", "LanguageModelCore", "LanguageModelRuntime"],
+                path: "Providers/Lino/Sources/LinoProvider"),
         .target(
             name: "LanguageModelCore",
             path: "Model/LanguageModelCore/Sources/LanguageModelCore",
@@ -247,8 +253,8 @@ let package = Package(
             path: "Model/LanguageModelRuntime/Sources/LanguageModelRuntime",
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
-        .binaryTarget(name: "inference_engine", url: "https://github.com/Liquid4All/leap-sdk/releases/download/v0.11.0-SNAPSHOT/inference_engine.xcframework.zip", checksum: "bd8f4ca176afc87713f48d49e24301090882e8a10761b476ebcf8ee2cced2ba2"),
-        .binaryTarget(name: "LeapSDK", url: "https://github.com/Liquid4All/leap-sdk/releases/download/v0.11.0-SNAPSHOT/LeapSDK.xcframework.zip", checksum: "f837346f81c73ac9f72e5cb115a9b4087a9155ae743cdc365b702361414343ac"),
+        .binaryTarget(name: "inference_engine", url: "https://github.com/Liquid4All/leap-sdk/releases/download/v0.11.0-4-SNAPSHOT/inference_engine.xcframework.zip", checksum: "ff3f676d2de7ac8f1c70e87ba167149b5f1ab6f697141dc39f2a96aef787b98f"),
+        .binaryTarget(name: "LeapSDK", url: "https://github.com/Liquid4All/leap-sdk/releases/download/v0.11.0-4-SNAPSHOT/LeapSDK.xcframework.zip", checksum: "3fd32171f3961d37d065aca3ab0cac682ade30f7bcef6df58bdf298308eeacad"),
         .target(
             name: "MarkdownSyntax",
             dependencies: [.product(name: "Markdown", package: "swift-markdown")],
@@ -337,7 +343,13 @@ let package = Package(
             dependencies: [
                 .target(name: "RunoPresentation")
             ],
-            path: "UI/Sources/RunoUI"
+            path: "UI/Sources/RunoUI",
+            resources: [.process("Resources")]
+        ),
+        .target(
+            name: "RunoUIIntegration",
+            dependencies: ["LinoProvider", "MLXProvider", "LiteRTProvider", "LEAPProvider", "ModelHub", "ModelArtifactStore", "RunoUI", "RunoPresentation", "RunoManager", "Runo", "RunoDomain", "RunoSkills", "LanguageModelCore", "LanguageModelRuntime", "AppleSystemModelProvider", "ChatGPTAccount", "ChatGPTTextProvider"],
+            path: "UI/Integration/Sources/RunoUIIntegration"
         ),
         .target(
             name: "PageIndex",

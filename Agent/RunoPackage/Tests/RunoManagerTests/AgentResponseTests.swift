@@ -206,17 +206,16 @@ struct AgentResponseTests {
   }
 
   @Test
-  func persistedCharacterChangesRequireNewSessionAndCorruptionDoesNotResetSettings() async throws {
-    let fixture = try await makeFixture(turns: 2, character: profile())
+  func persistedCharacterChangesApplyToNewSessionsAndCorruptionDoesNotResetSettings() async throws {
+    let fixture = try await makeFixture(turns: 3, character: profile())
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let first = try await fixture.manager.run(agentID: "guide", input: "Hello")
     let handle = try await fixture.manager.handle(agentID: "guide")
     #expect(try await handle.responseConfiguration().character?.name == "별빛 기록자")
     try await handle.setResponseConfiguration(.init(character: .init(name: "다른 인물")))
-    await #expect(throws: AgentResponseError.snapshotChanged) {
-      try await fixture.manager.send(agentID: "guide", input: "continue", to: first.sessionID)
-    }
-    #expect(await fixture.client.callCount() == 1)
+    _ = try await fixture.manager.send(agentID: "guide", input: "continue", to: first.sessionID)
+    #expect(await fixture.client.callCount() == 2)
+    #expect(await fixture.client.recordedRequests()[1].messages[0].content.contains("별빛 기록자"))
     _ = try await fixture.manager.run(agentID: "guide", input: "new")
     #expect(await fixture.client.recordedRequests().last!.messages[0].content.contains("다른 인물"))
     try Data("{bad json".utf8).write(

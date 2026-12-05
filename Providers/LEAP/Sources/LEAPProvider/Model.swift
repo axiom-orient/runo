@@ -231,6 +231,11 @@ public struct LeapTextModel: Hashable, Sendable {
   public let displayName: String?
 
   public var manifestDigest: ArtifactDigest { manifest.manifestDigest }
+  var runtimeModelID: String {
+    // Preserve stored identifiers of explicitly selected older models.
+    let family = repositoryID.lowercased().contains("lfm3") ? "lfm3-qad" : "lfm2.5-qad"
+    return "\(family)-\(manifestDigest.rawValue)"
+  }
   public var identity: LeapTextModelIdentity {
     .init(manifestDigest: manifestDigest, modelPath: modelPath)
   }
@@ -290,16 +295,16 @@ public struct LeapPreparedTextModel: Hashable, Sendable {
 /// this model itself; `prepare` downloads these exact manifest entries through
 /// `ModelArtifactStore` and the package downloader.
 private enum LeapQADPin {
-  static let repositoryID = "LiquidAI/LFM2.5-2.6B-GGUF"
-  static let revision = "84022ce711b28455e8c4fc364ce68c00cf995875"
-  static let modelPath = "LFM2.5-2.6B-QAD-Q4_0.gguf"
-  static let byteCount: UInt64 = 1_593_894_944
-  static let sha256 = "a247afd6414918eac8e520a9e6137dc271235461ecbe1180462221d5b8d40b03"
+  static let repositoryID = "LiquidAI/LFM3-1.7B-GGUF"
+  static let revision = "cd0c74c575b5c416f3011b5b4c298077f26ca8c2"
+  static let modelPath = "LFM3-1.7B-QAD-Q4_0.gguf"
+  static let byteCount: UInt64 = 1_049_615_680
+  static let sha256 = "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452"
   static let manifest: ArtifactManifest = {
     let digest = ArtifactDigest(rawValue: sha256)!
     let entry = try! ArtifactEntry(path: modelPath, byteCount: byteCount, sha256: digest)
     return try! ArtifactManifest(
-      artifactID: "leap-lfm2.5-2.6b-qad-q4_0-\(revision)", files: [entry])
+      artifactID: "leap-lfm3-1.7b-qad-q4_0-\(revision)", files: [entry])
   }()
 }
 
@@ -318,16 +323,17 @@ private enum LeapQAD1_2BPin {
 }
 
 extension LeapTextModel {
-  /// Default on-device text model: LiquidAI LFM2.5-1.2B Instruct QAD Q4_0.
+  /// Default on-device text model: LiquidAI LFM3-1.7B QAD Q4_0.
   /// Explicitly selected checkpoints retain their own immutable identities.
-  public static let `default`: Self = .qad1_2B
+  public static let `default`: Self = .qad
 
-  /// The immutable LiquidAI LFM2.5-2.6B QAD Q4_0 checkpoint.
+  /// The immutable LiquidAI LFM3-1.7B QAD Q4_0 checkpoint.
   public static let qad: Self = try! Self(
     repositoryID: LeapQADPin.repositoryID,
     revision: LeapQADPin.revision,
     modelPath: LeapQADPin.modelPath,
-    manifest: LeapQADPin.manifest)
+    manifest: LeapQADPin.manifest,
+    displayName: "LFM3 1.7B QAD")
 
   /// The immutable LiquidAI LFM2.5-1.2B Instruct QAD Q4_0 checkpoint.
   public static let qad1_2B: Self = try! Self(

@@ -39,6 +39,9 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
   private let client: HubClient
   private let catalogURL: URL
   private let backend: LiteRTBackend
+  private let sampling: LiteRTSampling
+  private let thinkingEnabled: Bool?
+  private let contextWindowTokens: Int?
   private let policy: ModelRuntimePolicy
   private var modelsByID: [String: LiteRTTextModel] = [:]
   private var catalogEntriesByID: [String: CatalogEntry] = [:]
@@ -52,11 +55,17 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
     catalogPersistenceURL: URL,
     hubClient: HubClient? = nil,
     backend: LiteRTBackend = .cpu,
+    sampling: LiteRTSampling = .modelDefault,
+    thinkingEnabled: Bool? = nil,
+    contextWindowTokens: Int? = nil,
     defaultModelID: String? = nil,
     policy: ModelRuntimePolicy = .default
   ) throws {
     guard catalogPersistenceURL.isFileURL else {
       throw ModelGenerationFailure(.invalidRequest, "LiteRT model catalog must use a local file URL.")
+    }
+    guard contextWindowTokens.map({ $0 > 0 && $0 <= Int(Int32.max) }) ?? true else {
+      throw ModelGenerationFailure(.invalidRequest, "LiteRT context window must fit the native positive integer range.")
     }
     descriptor = try ModelProviderDescriptor(
       id: LiteRTProvider.providerID,
@@ -66,11 +75,26 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
     client = hubClient ?? Self.makeDefaultHubClient()
     catalogURL = catalogPersistenceURL.standardizedFileURL
     self.backend = backend
+    self.sampling = sampling
+    self.thinkingEnabled = thinkingEnabled
+    self.contextWindowTokens = contextWindowTokens
     self.defaultModelID = defaultModelID
     self.policy = policy
   }
 
   public func inspectModel(at address: HubModelAddress) async throws -> HubModelImportCandidate? {
+    try await inspectModel(at: address, selectedArtifactPath: nil)
+  }
+
+  public func inspectModel(at address: HubModelAddress, artifactPath: String) async throws -> HubModelImportCandidate? {
+    guard Self.isSafeHubPath(artifactPath) else {
+      throw HubModelImportError.invalidCandidate
+    }
+    guard artifactPath.lowercased().hasSuffix(".litertlm") else { return nil }
+    return try await inspectModel(at: address, selectedArtifactPath: artifactPath)
+  }
+
+  private func inspectModel(at address: HubModelAddress, selectedArtifactPath: String?) async throws -> HubModelImportCandidate? {
     #if !os(iOS) && !os(macOS)
       return nil
     #else
@@ -82,6 +106,7 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
       .filter {
         $0.type == .file && $0.path.lowercased().hasSuffix(".litertlm")
           && Self.isSafeHubPath($0.path)
+          && (selectedArtifactPath == nil || $0.path == selectedArtifactPath)
       }
     guard files.count == 1, let bytes = files[0].size, bytes > 0 else { return nil }
     guard UInt64(bytes) <= Limits.maximumModelBytes else {
@@ -114,7 +139,8 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
 
     let pinned = try HubModelAddress(
       "https://huggingface.co/\(candidate.repositoryID)/commit/\(candidate.revision)")
-    guard let current = try await inspectModel(at: pinned), current.id == candidate.id else {
+    guard let current = try await inspectModel(at: pinned, artifactPath: candidate.artifactPaths[0]),
+          current.id == candidate.id, current.totalBytes == candidate.totalBytes else {
       throw HubModelImportError.invalidCandidate
     }
     guard let repository = Repo.ID(rawValue: candidate.repositoryID) else {
@@ -197,7 +223,8 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
       id: id,
       modelURL: lease.directoryURL.appending(path: modelPath),
       displayName: candidate.displayName,
-      backend: backend)
+      backend: backend, contextWindowTokens: contextWindowTokens,
+      cacheDirectoryURL: try nativeCacheDirectory(for: id), sampling: sampling, thinkingEnabled: thinkingEnabled)
     let entry = CatalogEntry(
       id: id,
       repositoryID: candidate.repositoryID,
@@ -321,7 +348,8 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
           id: entry.id,
           modelURL: lease.directoryURL.appending(path: entry.modelPath),
           displayName: entry.repositoryID,
-          backend: backend)
+          backend: backend, contextWindowTokens: contextWindowTokens,
+          cacheDirectoryURL: try nativeCacheDirectory(for: entry.id), sampling: sampling, thinkingEnabled: thinkingEnabled)
         models[entry.id] = model
         entries[entry.id] = entry
         leases[entry.id] = lease
@@ -355,14 +383,14 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
     try data.write(to: catalogURL, options: .atomic)
   }
 
-  private static func modelID(_ candidate: HubModelImportCandidate) -> String {
+  public nonisolated static func modelID(_ candidate: HubModelImportCandidate) -> String {
     "litertlm-\(candidateDigest(candidate))"
   }
 
   private static func isModelID(_ value: String) -> Bool {
     value.hasPrefix("litertlm-") && value.utf8.count == "litertlm-".utf8.count + 64
-      && value.utf8.allSatisfy {
-        (48...57).contains($0) || (97...102).contains($0) || $0 == 45
+      && value.dropFirst("litertlm-".count).utf8.allSatisfy {
+        (48...57).contains($0) || (97...102).contains($0)
       }
   }
 
@@ -402,6 +430,16 @@ public actor LiteRTHuggingFaceModelProviderConnector: ModelProviderConnector, Hu
       hasher.update(data: data)
     }
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  private func nativeCacheDirectory(for modelID: String) throws -> URL {
+    // Native compilation writes cache files. Published artifacts remain immutable
+    // so the same verified snapshot can be reopened after generation or restart.
+    let directory = catalogURL.deletingLastPathComponent()
+      .appendingPathComponent("runtime-cache", isDirectory: true)
+      .appendingPathComponent(modelID, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return directory
   }
 
   private static func makeDefaultHubClient() -> HubClient {

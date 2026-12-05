@@ -1,0 +1,7 @@
+Copyright © Axient Inc.
+
+Source-adapted from https://github.com/axiom-orient/lino
+Verified upstream revision: c42848cf50b1ab84ec386bc0338117492d652d9b
+Only stateless inference, HTTP validation/error values and redirect rejection are included.
+Inference.swift is an additive local Lino change, not claimed to exist at the upstream revision.
+No conversation, automatic router, Apple model, Account or credential store is copied.

@@ -13,12 +13,25 @@
     /// Availability is checked before the runtime is published. The adapter owns
     /// one native LanguageModelSession per invocation; ModelRuntime owns transient
     /// invocation admission, cancellation, stream validation, and completion.
+    /// The optional tool mode is evaluated once per frozen request, before started.
+    /// Its default preserves automatic selection; required/disabled are OS 27 tool
+    /// generation policies, never approval or execution authority.
     public static func makeRuntime(
       model: SystemLanguageModel = .default,
       runtimeID: ModelRuntimeID = ModelRuntimeID(rawValue: "apple.foundation-models.system"),
       policy: ModelRuntimePolicy = .default
     ) throws -> ModelRuntime {
-      let client = FoundationModelsClient(model: model)
+      try makeRuntime(
+        model: model, runtimeID: runtimeID, policy: policy, toolCallingMode: { _ in .automatic })
+    }
+
+    public static func makeRuntime(
+      model: SystemLanguageModel = .default,
+      runtimeID: ModelRuntimeID = ModelRuntimeID(rawValue: "apple.foundation-models.system"),
+      policy: ModelRuntimePolicy = .default,
+      toolCallingMode: @escaping @Sendable (ModelRequest) -> FoundationModelsToolCallingMode
+    ) throws -> ModelRuntime {
+      let client = FoundationModelsClient(model: model, toolCallingMode: toolCallingMode)
       guard client.availability == .available else {
         throw ModelGenerationFailure(
           .sourceUnavailable,

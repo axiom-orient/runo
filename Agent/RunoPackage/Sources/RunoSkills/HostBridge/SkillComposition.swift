@@ -50,7 +50,7 @@ public struct SkillToolPack: ToolPack {
     public let packID = "toolpack.skills"
     private let runtime: any SkillRuntimeClient
 
-    package static var recoveryDefinitions: [ToolDefinition] {
+    package static var contractDefinitions: [ToolDefinition] {
         [loadSkillDefinition, readSkillFileDefinition, runJSDefinition, runIntentDefinition]
     }
 

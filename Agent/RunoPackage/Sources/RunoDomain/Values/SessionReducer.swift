@@ -17,6 +17,7 @@ package enum SessionMutationReason: String, Sendable, Equatable {
     case sessionCompleted = "session_completed"
     case sessionFailed = "session_failed"
     case commandRecorded = "command_recorded"
+    case providerTransitioned = "provider_transitioned"
 }
 
 /// Explicit state-machine input. Values are complete so reduction remains pure.
@@ -51,6 +52,7 @@ package enum SessionAction: Sendable {
         updatedAt: Date,
         reason: SessionMutationReason
     )
+    case transitionProvider(providerID: String, modelID: String, metadata: [String: JSONValue], updatedAt: Date)
     case recordCommand([String: JSONValue], updatedAt: Date)
     case replaceMetadata([String: JSONValue])
     case updateContextCheckpoint(SessionContextCheckpoint, updatedAt: Date)
@@ -263,6 +265,15 @@ package enum SessionReducer {
                 expectedRevision: expectedRevision,
                 messages: .replace(messages: messages)
             )
+
+        case let .transitionProvider(providerID, modelID, metadata, updatedAt):
+            try require(current.permitsProviderTransition && current.waitState == nil,
+                        current, "provider transition requires a completed session or a known HTTP rate-limit rejection")
+            try require(!providerID.isEmpty && !modelID.isEmpty, current, "provider identity is missing")
+            reduced = current.applying(.providerTransitioned(providerID: providerID, modelID: modelID,
+                metadata: metadata, updatedAt: updatedAt))
+            reason = .providerTransitioned
+            persistenceDelta = SessionPersistenceDelta(expectedRevision: current.revision)
 
         case let .recordCommand(metadata, updatedAt):
             try require(current.status != .waiting, current, "command recording is not allowed while waiting")

@@ -58,7 +58,7 @@ public final class ArtifactStaging: @unchecked Sendable {
     guard !consumed else { return }
     consumed = true
     lock.close()
-    _ = ".runo-stage.lock".withCString { unlinkat(directoryDescriptor, $0, 0) }
+    _ = ".native-agent-stage.lock".withCString { unlinkat(directoryDescriptor, $0, 0) }
   }
 
   deinit {

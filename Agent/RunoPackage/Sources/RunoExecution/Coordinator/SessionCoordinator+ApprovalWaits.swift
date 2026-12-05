@@ -11,8 +11,6 @@ private func findReferencedToolCall(id callID: String, in messages: [AgentMessag
 }
 
 struct PendingApprovalResolver: Sendable {
-    let registry: ToolRegistry
-
     func request(from snapshot: SessionSnapshot) throws -> ApprovalRequest {
         guard snapshot.status == .waiting,
               let waitState = snapshot.waitState,
@@ -30,16 +28,20 @@ struct PendingApprovalResolver: Sendable {
                 "Approval wait state references missing tool call \(callID)"
             )
         }
-        guard let definition = registry.definition(named: call.name) else {
-            throw AgentError.toolNotFound(call.name)
+        guard let request = waitState.approvalRequest else {
+            throw AgentError.invariantViolation(
+                "The pending approval has no original request. It cannot authorize execution."
+            )
         }
-        return ApprovalRequest(
-            id: waitState.identifier,
-            sessionID: snapshot.sessionID,
-            toolCall: call,
-            definition: definition,
-            createdAt: waitState.createdAt
-        )
+        guard request.id == waitState.identifier,
+              request.sessionID == snapshot.sessionID,
+              request.toolCall == call,
+              request.definition.name == call.name,
+              waitState.details["toolName"]?.stringValue == call.name,
+              waitState.details["capabilityID"]?.stringValue == request.definition.capabilityID.rawValue else {
+            throw AgentError.invariantViolation("The pending approval does not match its original request.")
+        }
+        return request
     }
 
 }
@@ -72,6 +74,11 @@ extension SessionCoordinator {
                     "Approval resolution does not match the pending request."
                 )
             }
+            if decision.isApproved, registry.definition(named: request.toolCall.name) != request.definition {
+                throw AgentError.invariantViolation(
+                    "The tool definition changed after approval was requested. Execution was blocked."
+                )
+            }
             let hostIssued = isHostIssuedToolCall(
                 id: request.toolCall.id,
                 in: snapshot.messages
@@ -80,25 +87,11 @@ extension SessionCoordinator {
                 store: store,
                 now: now
             )
-            guard let approvalRecord = try approvalLedger.completedRecord(
+            let clearedSnapshot = try await approvalLedger.persistDecision(
+                decision,
                 request: request,
-                decision: decision
-            ) else {
-                throw AgentError.invalidConfiguration(
-                    "Approval resolution requires an EffectLedgerStore."
-                )
-            }
-            let clearedReduction = try SessionSnapshotTransitions.clearingWait(
-                snapshot,
-                timestamp: now()
-            )
-            let clearedSnapshot = try await snapshotWriter.persist(
-                clearedReduction,
-                effects: [approvalRecord],
-                journalEntries: [
-                    .waitCleared(snapshot.waitState),
-                    .approvalResolved(request, decision)
-                ]
+                waiting: snapshot,
+                writer: snapshotWriter
             )
 
             if decision.isApproved {
@@ -127,7 +120,7 @@ extension SessionCoordinator {
     }
 
     func approvalRequest(from snapshot: SessionSnapshot) throws -> ApprovalRequest {
-        try PendingApprovalResolver(registry: registry).request(from: snapshot)
+        try PendingApprovalResolver().request(from: snapshot)
     }
 
     func referencedToolCall(id callID: String, in messages: [AgentMessage]) -> ToolCall? {

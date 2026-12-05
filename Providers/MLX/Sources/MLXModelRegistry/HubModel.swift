@@ -388,13 +388,10 @@ public struct MLXHubArtifactResolver: Sendable {
 
   private static func classifyHubError(_ error: any Error) -> MLXHubModelError {
     guard let error = error as? HTTPClientError else { return .hubUnavailable }
-    switch error {
-    case .responseError(let response, _), .decodingError(let response, _):
-      if response.statusCode == 401 || response.statusCode == 403 { return .authenticationRequired }
-      if response.statusCode == 404 { return .repositoryNotFound }
-      return .hubUnavailable
-    case .requestError(_), .unexpectedError(_):
-      return .hubUnavailable
+    switch error.statusCode {
+    case 401, 403: return .authenticationRequired
+    case 404: return .repositoryNotFound
+    default: return .hubUnavailable
     }
   }
 
