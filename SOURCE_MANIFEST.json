@@ -20,7 +20,7 @@
   ],
   "note": "Self-excluding Git-index inventory of the published Runo SwiftPM source. Entries reflect staged source bytes, not unstaged local edits. Build outputs, SwiftPM state, editor state, ignored files and this manifest are excluded. This inventory does not qualify native or live behavior.",
   "fileCount": 1978,
-  "uncompressedBytes": 19158583,
+  "uncompressedBytes": 19159224,
   "files": [
     {
       "path": ".gitignore",
@@ -7464,8 +7464,8 @@
     },
     {
       "path": "Providers/Lino/NOTICE",
-      "bytes": 428,
-      "sha256": "08f24568779384be767aceadc215303122317e8fd172cf46cbab8d5fb1e733f5"
+      "bytes": 688,
+      "sha256": "02014d1a1baee248ac3be155462a3959a5f31d48316c72a638d72aa560d65050"
     },
     {
       "path": "Providers/Lino/Package.swift",
@@ -7474,8 +7474,8 @@
     },
     {
       "path": "Providers/Lino/README.md",
-      "bytes": 2704,
-      "sha256": "48ace95ef558c9028bb5e338ffc3b843c280d04d74a3f593f873969748813098"
+      "bytes": 3021,
+      "sha256": "f278ba61c5469600c02fb27e2715e2361a3ecfc4a4d5cd2a5d8222c2074eb176"
     },
     {
       "path": "Providers/Lino/Sources/LinoProvider/LinoConfiguration.swift",
@@ -7499,23 +7499,23 @@
     },
     {
       "path": "Providers/Lino/Sources/RunoLinoTransport/Inference.swift",
-      "bytes": 11240,
-      "sha256": "bdd2fbbefc628840747b28e86afd4e66e46471415b941e74a648bdfd156c72ed"
+      "bytes": 11294,
+      "sha256": "2479a6084f3cc5c70baeb2417d77ff432a13ea2909912a51e69061c553463794"
     },
     {
       "path": "Providers/Lino/Sources/RunoLinoTransport/MobileAIError.swift",
-      "bytes": 627,
-      "sha256": "84ab1f9b26fac6eaf2fb402897f7c002ad923dd6db78e114d76b08f93694a469"
+      "bytes": 269,
+      "sha256": "ffa0c68ebc98c6fb597d15a46e78ad39605d009b48cf6a5e985acc4a84a775ce"
     },
     {
       "path": "Providers/Lino/Sources/RunoLinoTransport/ProviderHTTP.swift",
-      "bytes": 6731,
-      "sha256": "9272fb43b9b860b0c98e1aa2b775fdfcf01ad651eb53bb0393f26e9683e7e01b"
+      "bytes": 4506,
+      "sha256": "215c71c85eb226004afba6082bf5cede929339148523e23b466f5dc622e19062"
     },
     {
       "path": "Providers/Lino/Tests/LinoProviderTests/LinoContractTests.swift",
-      "bytes": 9332,
-      "sha256": "ad36501a0c05264311d1344a88c71623dbf86a9044b2f55e24a106dc3b946446"
+      "bytes": 10342,
+      "sha256": "dddcf785eaf0dd403a0a12ce06d7250762866696209fdc00fde0bea9146fd969"
     },
     {
       "path": "Providers/LiteRT/Package.swift",
@@ -7984,8 +7984,8 @@
     },
     {
       "path": "UI/Integration/README.md",
-      "bytes": 8871,
-      "sha256": "10a71661d8c3b2a0ef8d70be457c2a0316740b8679594b324dc9b52f9af55e65"
+      "bytes": 9063,
+      "sha256": "a6e52c11b74bcec91ecadaf8eb94f06eb125b1ef9ee9e6be0b797cc60f15c760"
     },
     {
       "path": "UI/Integration/Sources/RunoUIIntegration/AgentUIConnectionsView.swift",
@@ -7994,8 +7994,8 @@
     },
     {
       "path": "UI/Integration/Sources/RunoUIIntegration/AgentUIController.swift",
-      "bytes": 51695,
-      "sha256": "ac948bd8d083ee53d392c0bb18d11e95cbe781ff7a18d893df24b2f63d8cc1e5"
+      "bytes": 51051,
+      "sha256": "b5ea04ce1939f6285408e2a086ac0b9cdef9d3b54a0d6c2d3c4f60464fa3d7a6"
     },
     {
       "path": "UI/Integration/Sources/RunoUIIntegration/AgentUIConversationsView.swift",
@@ -8059,8 +8059,8 @@
     },
     {
       "path": "UI/Integration/Tests/RunoUIIntegrationTests/ControllerStateTests.swift",
-      "bytes": 33568,
-      "sha256": "3911c524ea385c5ece17856ed160b8cd3cb2cb0791977f6c1cea5b90ab366227"
+      "bytes": 35603,
+      "sha256": "a2fc7161e00cd013dc4f3666d207fe2f2212ac56fbbe6550cf64b2602e1b9218"
     },
     {
       "path": "UI/Integration/Tests/RunoUIIntegrationTests/LocalModelLiveTests.swift",

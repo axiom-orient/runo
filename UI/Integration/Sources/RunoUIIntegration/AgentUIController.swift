@@ -335,7 +335,7 @@ public final class AgentUIController {
                     selected = try initialProvider ?? readyLocal.map { try ModelProviderSelection(providerID: $0.id) }
                 }
                 if let selection = selected {
-                    try await createAgent(selection)
+                    try await createAgent(selection, allowsAutomaticProviderSelection: automaticAdmissionEnabled)
                 } else { return }
             }
             try await readSettings()
@@ -353,15 +353,14 @@ public final class AgentUIController {
                 }
             }
             await refreshSession()
-            try await admitPreparedRouteIfNeeded()
         } catch { errorMessage = error.localizedDescription }
     }
 
-    private func createAgent(_ selection: ModelProviderSelection) async throws {
+    private func createAgent(_ selection: ModelProviderSelection, allowsAutomaticProviderSelection: Bool = false) async throws {
         do {
             definition = try await manager.createAgent(id: agentID, name: agentName, provider: selection,
                                                        user: AgentUIAnswerLength.concise.directive,
-                                                       allowsAutomaticProviderSelection: automaticAdmissionEnabled)
+                                                       allowsAutomaticProviderSelection: allowsAutomaticProviderSelection)
         } catch ManagedAgentError.alreadyExists { definition = try await manager.definition(agentID: agentID) }
     }
 
@@ -857,15 +856,6 @@ public final class AgentUIController {
         return nil
     }
 
-    private func admitPreparedRouteIfNeeded() async throws {
-        guard definition?.allowsAutomaticProviderSelection == true, availability != .available,
-              !needsOutcomeCheck, snapshot == nil || snapshot?.status == .completed,
-              let selection = try await preparedSelection() else { return }
-        try await transitionConversationIfNeeded(to: selection)
-        definition = try await manager.selectProvider(agentID: agentID, selection, allowsAutomaticProviderSelection: true)
-        availability = providerAvailability[selection.providerID]
-    }
-
     private func beginConnection(providerID: String, continueRequest: Bool,
         preparation: @escaping @MainActor () async throws -> ModelProviderSelection) -> Task<Void, Never>? {
         guard !isBusy, !isConnecting, !isOpening, !isUpdatingTools, !needsOutcomeCheck else { return nil }
@@ -890,8 +880,7 @@ public final class AgentUIController {
                 if definition == nil { try await createAgent(selection); try await readSettings() }
                 else {
                     try await transitionConversationIfNeeded(to: selection)
-                    definition = try await manager.selectProvider(agentID: agentID, selection,
-                        allowsAutomaticProviderSelection: continueRequest && definition?.allowsAutomaticProviderSelection == true)
+                    definition = try await manager.selectProvider(agentID: agentID, selection)
                 }
                 let actual = try await manager.definition(agentID: agentID)
                 guard actual.provider == selection else { throw AgentError.persistenceFailure("처리 위치 저장 결과를 확인하지 못했습니다.") }

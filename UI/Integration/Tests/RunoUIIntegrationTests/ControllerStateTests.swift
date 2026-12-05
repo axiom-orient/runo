@@ -134,6 +134,37 @@ struct ControllerStateTests {
         #expect(controller.availability == .available)
     }
 
+    @Test(arguments: [false, true])
+    func reopeningAnUnavailableSelectionNeverSwitchesToAnotherReadyProvider(savedConversation: Bool) async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let probe = PreparationProbe(); await probe.prepare()
+        let remote = ControlledClient(turns: [ModelTurn(content: "Saved answer")], providerID: "remote")
+        let local = ControlledClient(turns: [])
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .remote),
+            availability: { await probe.ready ? .available : .authenticationRequired },
+            models: { [remote.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: remote,
+                    descriptor: remote.modelDescriptor, cleanup: {}))
+            })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(local, extra: [connector]))
+        let selection = try ModelProviderSelection(providerID: "remote", modelID: "controlled")
+        _ = try await controller.manager.createAgent(id: "primary", name: "Runo", provider: selection,
+            allowsAutomaticProviderSelection: true)
+        let saved = savedConversation ? try await controller.manager.run(agentID: "primary", input: "Saved question") : nil
+        await probe.reset()
+        controller.draft = "Keep this draft"
+        await controller.open()
+        await controller.open()
+        #expect(controller.definition?.provider == selection)
+        #expect(try await controller.manager.definition(agentID: "primary").provider == selection)
+        #expect(controller.snapshot == saved?.snapshot)
+        #expect(controller.availability == .authenticationRequired)
+        #expect(!controller.canSubmit)
+        #expect(controller.draft == "Keep this draft")
+        #expect(await local.requests.isEmpty)
+    }
+
     @Test func rejectedDocumentSaveDoesNotPoisonChatSettingsAndCanBeCorrected() async throws {
         let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
         let controller = AgentUIController(dataStore: .directory(root), providers: try registry(ControlledClient(turns: [ModelTurn(content: "Still working")])))

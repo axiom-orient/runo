@@ -115,8 +115,10 @@ public struct AIInferenceModel: Codable, Sendable, Equatable {
     public let prompt: String
     public let completion: String
     public var isFree: Bool {
-      let locale = Locale(identifier: "en_US_POSIX")
-      return Decimal(string: prompt, locale: locale) == 0 && Decimal(string: completion, locale: locale) == 0
+      Self.isZero(prompt) && Self.isZero(completion)
+    }
+    private static func isZero(_ value: String) -> Bool {
+      value.range(of: #"\A-?0(?:\.0+)?(?:[eE][+-]?[0-9]+)?\z"#, options: .regularExpression) != nil
     }
   }
   enum CodingKeys: String, CodingKey {
