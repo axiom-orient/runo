@@ -12,7 +12,7 @@ struct LinoContractTests {
     config.protocolClasses = [InferencePort.self]
     let endpoint = URL(string: "https://fixture.example/\(scenario)")!
     let route = try LinoProviderConfiguration(routeID: "fixture", revision: 7, endpoint: endpoint,
-      catalogURL: URL(string: "https://fixture.example/\(scenario == "no-token-limit" ? "models-no-token-limit" : "models")")!, allowedOrigins: ["https://fixture.example"])
+      catalogURL: URL(string: "https://fixture.example/\(["no-token-limit", "malformed-price"].contains(scenario) ? "models-" + scenario : "models")")!, allowedOrigins: ["https://fixture.example"])
     return try LinoProviderConnector(configuration: route,
       consentStoreURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json"),
       client: AIInferenceClient(session: URLSession(configuration: config)))
@@ -121,6 +121,22 @@ struct LinoContractTests {
         catalogURL: URL(string: "https://unapproved.example/models")!, allowedOrigins: ["https://fixture.example"])
     }
   }
+
+  @Test func malformedCatalogPriceCannotAdmitAModelOrDispatchInference() async throws {
+    let c = try connector("malformed-price"); try await c.grantConsent()
+    InferencePort.capture.set(nil)
+    #expect(try await c.models().isEmpty)
+    await #expect(throws: LinoProviderFailure.self) { _ = try await c.acquireRuntime(modelID: nil) }
+    #expect(InferencePort.capture.body == nil)
+  }
+
+  @Test(arguments: ["0", "0.000", "0e-9", "-0.0", "0invalid", "0.00 USD", "0.001", "1e-999999", "", "0\n"])
+  func freePricesRequireACompleteZeroNumber(_ price: String) throws {
+    let model = try JSONDecoder().decode(AIInferenceModel.self, from: JSONSerialization.data(withJSONObject: [
+      "id": "fixture:free", "pricing": ["prompt": price, "completion": "0"]
+    ]))
+    #expect(model.pricing?.isFree == ["0", "0.000", "0e-9", "-0.0"].contains(price))
+  }
 }
 
 private final class InferencePort: URLProtocol, @unchecked Sendable {
@@ -140,11 +156,12 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
     let scenario = request.url!.lastPathComponent
     let body: String
     let status: Int
-    if scenario == "models" || scenario == "models-no-token-limit" {
+    if scenario.hasPrefix("models") {
       Self.capture.catalog()
       status = 200
       body = #"{"data":[{"id":"liquid/lfm-3-1.7b:free","name":"LFM3","context_length":32768,"pricing":{"prompt":"0","completion":"0"},"supported_parameters":["tools","response_format","structured_outputs"TOKEN_PARAMETER]}]}"#
-        .replacingOccurrences(of: "TOKEN_PARAMETER", with: scenario == "models" ? ",\"max_tokens\"" : "")
+        .replacingOccurrences(of: "TOKEN_PARAMETER", with: scenario == "models-no-token-limit" ? "" : ",\"max_tokens\"")
+        .replacingOccurrences(of: "\"prompt\":\"0\"", with: scenario == "models-malformed-price" ? "\"prompt\":\"0invalid\"" : "\"prompt\":\"0\"")
     } else {
       var data = request.httpBody
       if data == nil, let stream = request.httpBodyStream {
