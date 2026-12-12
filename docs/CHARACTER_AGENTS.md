@@ -14,12 +14,12 @@
 | 성격과 말투 | [AgentCharacterProfile](../Agent/RunoPackage/Sources/RunoManager/Response/AgentCharacterProfile.swift) | 기존 성격·관계·예시·언어별 목소리를 유지한다. 다른 지역의 예시와 교정 요청에 캐릭터 설정이 섞이지 않도록 기존 선택 규칙을 사용한다. |
 | 현재 장면 | [AgentCharacterScene](../Agent/RunoPackage/Sources/RunoManager/Response/AgentCharacterScene.swift) | 인물과 대화 ID를 대조하고 한 차례의 배역·목표·관계·기분과 근거 한 건을 추가한다. 공동 참여, 개인 참여, 목격, 전언을 구분한다. |
 | 기억의 출처 | [MemoryScope](../Agent/RunoPackage/Sources/RunoMemory/Context/MemoryContext.swift) · [Folio](../Knowledge/FolioAgentTools/README.md) | 선택형 장기 기억의 검색 경계는 인물·사용자·공간이다. 일반 채팅 기록이나 모델이 만든 요약을 실제 사건으로 자동 승격하지 않는다. 외부 원장이 있으면 필요한 사건만 읽는다. |
-| 행동 | [RunoPersona](../Agent/RunoPersona/README.md) | 성격과 주어진 선택지에서 초대, 재회 응답, 듣기를 결정한다. 같은 사건이 있어도 탐색형은 새 경험, 친숙한 활동을 선호하는 인물은 최근 함께한 일, 역할 중심 인물은 고정 우선순위를 따른다. |
+| 행동과 반응 | [RunoPersona](../Agent/RunoPersona/README.md) | 성향과 허용한 선택지에서 행동을 고른다. 같은 사건에도 동행자, 업무상 응대하는 인물, 또래의 반응이 다르다. 반응을 바꿔도 제안과 참여 기록은 유지한다. |
 | 모델 요청과 복구 | [요청 구성](../Agent/RunoPackage/Sources/RunoExecution/AgentLoop/AgentLoopRequestBuilder.swift) · [복구](../Agent/RunoPackage/Sources/RunoExecution/Recovery/ModelInvocationRecovery.swift) | 현재 장면의 설명만 모델 지침에 추가한다. 복구용 원본은 사용자 메시지와 함께 저장한다. 실제 요청과 복구 시 같은 방식으로 과거 장면과 원본 식별값을 부가 데이터에서 제외한다. |
 
 ## 연구를 적용한 기준
 
-아래 연구의 평가 환경과 Preflight의 규칙 기반 대화는 다르다. 논문의 모델 성능 수치를 앱의 효과로 해석하지 않는다. arXiv 링크는 공개 원고를 가리킨다.
+아래 연구는 설계의 근거다. 논문의 성능 수치를 이 라이브러리나 소비 앱의 평가 결과로 해석하지 않는다. arXiv 링크는 공개 원고를 가리킨다.
 
 | 연구 | 반영한 결정 |
 | --- | --- |

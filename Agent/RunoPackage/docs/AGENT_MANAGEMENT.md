@@ -57,11 +57,13 @@ Soul은 안정된 identity/행동 원칙, USER는 사용자 지시, MEMORY는 `.
 
 ## 세션 지속과 변경
 
-새 세션에는 Agent ID, provider/model과 검증한 실행 snapshot의 SHA-256을 고정한다. snapshot은 SOUL·USER·MEMORY의 유효 지침, 응답 정책, 선택 Skill metadata와 tree identity, 도구 정의를 보존한다. 설정 변경은 새 작업에 적용하고, 기존 세션은 저장된 원래 설정으로 계속한다. 자동 provider fallback은 없다. 원래 snapshot이 없거나 손상됐으면 현재 설정으로 대체하지 않는다. 이 식별자가 없는 이전 세션은 기존 hash drift 거절 규칙을 유지한다.
+새 세션에는 Agent ID, 모델과 제공자, [실행 스냅샷](../Sources/RunoManager/ManagedExecutionSnapshot.swift)의 SHA-256을 고정한다. 스냅샷은 SOUL·USER·MEMORY의 유효 지침, 응답 설정과 정책 해시, 선택한 Skill의 메타데이터와 파일 식별값, 도구 정의를 보존한다. 설정 변경은 새 작업에 적용한다. 대화를 이어 쓰거나 제공자를 전환하려면 원래 스냅샷과 세션에 고정한 값이 모두 일치해야 한다. 식별자가 없거나 기록이 손상되면 실행을 중단한다.
 
 관리형 metadata의 예약 키는 provider 획득 전에 거절한다. 메시지 페이지 조회는 기존 session state view에서 Agent 소유권을 확인한 뒤 요청한 페이지를 읽으며, 소유권 확인을 위해 전체 대화를 복원하지 않는다. 도구 catalog는 동일한 고정 Skill 입력을 검증하되 실행용 Skill runtime을 만들지 않고 정본 도구 계약을 사용한다.
 
-캐릭터·응답 설정·정책 revision도 고정한다. 기존 세션의 후속 요청은 원래 응답 정책을 사용한다. 새 작업에는 저장된 `RESPONSE.json`이 필수이며 누락·손상 시 기본 설정으로 대체하거나 파일을 재생성하지 않는다. 도구 정의가 달라지면 실행 전에 거절하며 pending approval의 원래 정의·인수·ID는 읽을 수 있다. handler 구현 변경도 구별해야 하는 앱 도구는 `ToolDefinition.metadata`에 계약 revision을 포함해야 한다. 정의가 같은 Swift closure의 내부 의미 변화까지 SDK가 추정하지 않는다.
+[응답 정책](NATIVE_WRITING.md)은 현재 구현 한 가지만 실행한다. 저장된 설정으로 계산한 정책 해시가 다르면 `snapshotChanged`로 중단한다. 새 작업에는 유효한 `RESPONSE.json`이 필요하다. 누락되거나 손상된 설정을 자동으로 복구하지 않는다.
+
+승인 요청 조회와 명시적 거절에는 현재 도구나 제공자가 필요 없다. 진행 중인 효과는 원래 승인 요청 또는 실행 스냅샷의 도구 계약으로 확인한다. 승인을 실행하려면 현재 도구 정의도 일치해야 한다. 같은 이름과 인수를 쓰는 도구의 구현이 바뀌면 호스트가 `ToolDefinition.metadata`에 계약 버전을 명시한다.
 
 선택 Skill은 local materialization과 검증을 거친 immutable tree snapshot에서 읽는다. name/description catalog와 본문·resource 로드는 구분한다. Skill 문서/metadata는 권한을 부여하지 않는다. selected Skill이 있으면 해당 runtime의 canonical tool-call 지원이 필요하다. text-only adapter를 조용히 대신 사용하지 않는다.
 

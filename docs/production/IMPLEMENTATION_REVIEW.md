@@ -1,8 +1,8 @@
 # Runo 구현 검토
 
-## 2026-12-12 로컬 작업본
+## 2026-12-12 · SwiftPM 0.2.0
 
-[캐릭터 대화 검토](../CHARACTER_AGENTS.md)에서 지속적인 말투, 현재 장면, 공동 경험과 실제 행동을 분리했다. 장면을 제공자에게 전달할 때 원본 식별값을 제외하며 복구에도 같은 변환을 적용한다. 지침 파일은 템플릿에서 사용하는 `runo-merge`와 기존 `native-agent-merge`를 모두 인식한다.
+[캐릭터 대화 검토](../CHARACTER_AGENTS.md)에서 지속적인 말투, 현재 장면, 공동 경험과 실제 행동을 분리했다. 장면을 제공자에게 전달할 때 원본 식별값을 제외하며 복구에도 같은 변환을 적용한다. [지침 해석기](../../Agent/RunoPackage/Sources/RunoExecution/Instructions/PromptInstructionDocumentParser.swift)는 템플릿의 `runo-merge` 키만 읽는다. 인식하지 못한 값은 상위 지침을 유지하는 `append`로 처리한다.
 
 [패키지](../../Package.swift)와 호출 경로를 읽고 수정했다. 실행 결과는 [출시 판단](QUALIFICATION.md)에서 분리해 관리한다.
 
@@ -16,7 +16,9 @@
 | 승인 ↔ 실행 | 같은 이름의 다른 실행기가 기존 승인을 사용할 수 있었다. | 기본 [Skill 라우터](../../Agent/RunoPackage/Sources/RunoSkills/HostBridge/SkillIntentRouterService.swift)는 실행기와 동작 정의를 고정한다. 외부 구현은 [승인 계약](../../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과)을 따른다. |
 | 도구 제거 ↔ 복구 | 현재 등록된 도구가 사라지면 미확정 결과를 확인하기 어려웠다. | [관리형 복구](../../Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift)는 실행 당시 계약을 읽는다. 결과 확정은 재실행 권한을 주지 않는다. |
 | 서버 ↔ 로컬 | 서버 동의를 앱이나 대화의 다른 상태와 섞을 수 있었다. | [LinoProvider](../../Providers/Lino/README.md)는 수신처·동의·카탈로그를 확인한다. 독립 Lino의 자동 라우터는 사용하지 않는다. |
-| 대화 방식 ↔ 기억 | 캐릭터 프로필 유무와 기억 사용 여부를 한 설정으로 취급하면 일반 업무에서 기억을 쓰기 어렵다. | [응답 설정](../../Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseConfiguration.swift)으로 모드를 판정하고 장기 기억 소유권을 별도로 선택한다. 지난 대화의 응답 지침은 저장된 버전을 사용한다. |
+| 대화 방식 ↔ 기억 | 캐릭터 프로필 유무와 기억 사용 여부를 한 설정으로 취급하면 일반 업무에서 기억을 쓰기 어렵다. | [응답 설정](../../Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseConfiguration.swift)으로 모드를 판정하고 장기 기억 소유권을 별도로 선택한다. 호스트가 선택한 인물의 반응은 독립 제품 [RunoPersona](../../Agent/RunoPersona/README.md)에서 구한다. |
+| 일반 대화 ↔ 캐릭터 | 공통 언어 지침과 기본 Soul에 역할 연기 지시가 섞였다. | 프로필이 있을 때만 [캐릭터 지침](../../Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/character.md)을 읽는다. 공통 지침에서 호스트 운영체제를 단정하지 않는다. |
+| 후속 실행 ↔ 결과 확인 | 과거 지침을 재현하거나 현재 도구를 다시 조립해야 이전 작업을 확인할 수 있었다. | [조립 단계](../../Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift)가 현재 정책과 원래 실행 기록을 대조한다. 조회와 결과 확인은 원래 계약만 사용하며 실행기와 제공자를 준비하지 않는다. |
 | 개인 지식 ↔ 대화 | 기본 검색 범위를 재사용하면 계정과 인물이 달라도 같은 기억을 읽을 수 있었다. | [관리형 범위](../../Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift)가 사용자·공간·Agent·모드에 묶인 한 출처만 허용한다. [RunoMemory](../../Agent/RunoPackage/Sources/RunoMemory/ToolPack/MemoryToolPack.swift)와 [Folio](../../Knowledge/FolioAgentTools/README.md)는 승인 후 기기 내 모델에서 조회한다. |
 
 ## 남은 한계

@@ -20,7 +20,7 @@ public struct SharedEpisode<World: Equatable & Sendable, Actor: Hashable & Senda
 
 /// Stable preferences. A decision is a proposal, never a performed action.
 public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: Sendable {
-  public enum Initiative: Sendable {
+  public enum Initiative: Sendable, Equatable {
     /// Keep returning to a familiar activity.
     case familiar
     /// Offer the least recently shared activity, preferring new experiences.
@@ -38,6 +38,8 @@ public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: S
   public struct Turn<World: Equatable & Sendable>: Equatable, Sendable {
     public let move: Move
     public let memory: SharedEpisode<World, Actor, Topic>?
+    public let relationship: PersonaRelationship
+    let initiative: Initiative
   }
 
   public let actor: Actor
@@ -50,17 +52,20 @@ public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: S
     self.initiative = initiative
   }
 
-  /// Only the host can offer a destination or admit an encounter there. A prior
-  /// visit, a planned route and an actual current encounter are distinct facts.
+  /// The host supplies the available topics and any actual encounter.
+  /// A relationship alone never establishes that the two actors have met.
   public func turn<World>(
-    with partner: Actor, in world: World, through revision: Int, at now: Date,
-    available: Set<Topic>, reunionAt: Topic? = nil,
+    with partner: Actor, relationship: PersonaRelationship = .peer, in world: World,
+    through revision: Int, at now: Date, available: Set<Topic>, reunionAt: Topic? = nil,
     episodes: [SharedEpisode<World, Actor, Topic>]
   ) -> Turn<World> {
-    guard partner != actor, revision >= 0, now.timeIntervalSinceReferenceDate.isFinite else {
-      return Turn(move: .listen, memory: nil)
-    }
     typealias Episode = SharedEpisode<World, Actor, Topic>
+    func result(_ move: Move, _ memory: Episode? = nil) -> Turn<World> {
+      Turn(move: move, memory: memory, relationship: relationship, initiative: initiative)
+    }
+    guard partner != actor, revision >= 0, now.timeIntervalSinceReferenceDate.isFinite else {
+      return result(.listen)
+    }
     func earlier(_ a: Episode, _ b: Episode) -> Bool { (a.at, a.revision) < (b.at, b.revision) }
     var latest: [Topic: Episode] = [:]
     var seen: [Int: Episode] = [:]
@@ -68,7 +73,7 @@ public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: S
       && event.revision <= revision && event.at <= now && event.at.timeIntervalSinceReferenceDate.isFinite {
       if let prior = seen[event.revision], prior != event {
         // Conflicting versions of a journal entry cannot justify a shared memory.
-        return Turn(move: .listen, memory: nil)
+        return result(.listen)
       }
       seen[event.revision] = event
       guard available.contains(event.topic), event.participants.contains(actor),
@@ -77,10 +82,10 @@ public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: S
       latest[event.topic] = event
     }
     if let reunionAt, available.contains(reunionAt), let event = latest[reunionAt] {
-      return Turn(move: .acknowledge(reunionAt), memory: event)
+      return result(.acknowledge(reunionAt), event)
     }
     let choices = interests.filter { available.contains($0) }
-    guard var choice = choices.first else { return Turn(move: .listen, memory: nil) }
+    guard var choice = choices.first else { return result(.listen) }
     for candidate in choices.dropFirst() {
       let current = latest[choice]
       let alternative = latest[candidate]
@@ -93,6 +98,6 @@ public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: S
       }
     }
     let memory = latest[choice] ?? latest.values.max(by: earlier)
-    return Turn(move: .invite(choice), memory: memory)
+    return result(.invite(choice), memory)
   }
 }

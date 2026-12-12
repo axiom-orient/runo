@@ -9,7 +9,7 @@
 - provider·OS·artifact별 취소→settle→재사용→unload와 host background/foreground·종료·복원을 실제 환경에서 확인한다.
 - 승인된 실계정의 서비스 오류·quota·취소와 Keychain의 process/device 경쟁·복원·삭제, artifact/Agent 원장의 실제 내구성을 확인한다. 새 로그인이나 외부 효과를 임의 반복하지 않는다.
 - ASKAgentTools/MCP는 실제 dependency와 root/adapter/peer 통합 범위를 확인한다. 하위 Knowledge의 이전 결과를 현재 root 성공으로 승계하지 않는다.
-- 검증한 revision의 수동 게시와 source archive 대조는 별도 배포 작업이다. 이번 요청은 게시·CI/CD를 포함하지 않는다.
+- 소스 태그가 달라질 때마다 [배포 소스 대조 기준](production/QUALIFICATION.md#source-package-identity)에 따라 같은 커밋의 파일 목록과 해시를 확인한다.
 
 ## 조건부 후속
 

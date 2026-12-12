@@ -153,14 +153,8 @@ public actor AgentManager {
   public func conversationMode(agentID: String, sessionID: String? = nil) async throws -> AgentConversationMode {
     guard let sessionID else { return try await responseConfiguration(agentID: agentID).conversationMode }
     let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    guard let key = snapshot.metadata[Self.executionSnapshotMetadataKey]?.stringValue else {
-      throw ManagedAgentError.executionSnapshotUnavailable
-    }
-    let saved = try await workspace.loadExecutionSnapshot(agentID: agentID, digest: key)
-    guard snapshot.metadata[Self.responseSnapshotMetadataKey] == .string(saved.responseDigest) else {
-      throw AgentResponseError.snapshotChanged
-    }
-    return saved.response.conversationMode
+    let saved = try await assembler.pinnedSnapshot(for: snapshot, agentID: agentID)
+    return saved.value.response.conversationMode
   }
 
   public func setUser(agentID: String, _ value: String) async throws {
@@ -302,10 +296,7 @@ public actor AgentManager {
       return AgentCommandReceipt(operationID: identity.operationID, sessionID: sessionID, revision: revision)
     }
     guard snapshot.revision == identity.expectedRevision, snapshot.permitsProviderTransition,
-      snapshot.waitState == nil,
-      let soul = snapshot.metadata[Self.soulSnapshotMetadataKey]?.stringValue,
-      let skill = snapshot.metadata[Self.skillSnapshotMetadataKey]?.stringValue,
-      let response = snapshot.metadata[Self.responseSnapshotMetadataKey]?.stringValue else {
+      snapshot.waitState == nil else {
       throw AgentError.invariantViolation("Provider transition requires the current completed conversation.")
     }
     let recovery = try await assembler.effectRecoveryAccess(for: snapshot, agentID: agentID)
@@ -313,9 +304,7 @@ public actor AgentManager {
     guard !inspection.requiresHostReconciliation, inspection.pendingToolEffects.isEmpty else {
       throw AgentError.invariantViolation("Pending effects cannot move to another provider.")
     }
-    let target = try await assembler.make(agentID: agentID, selection: selection,
-      expectedSoulSnapshot: soul, expectedSkillSnapshot: skill, expectedResponseSnapshot: response,
-      executionSnapshotID: snapshot.metadata[Self.executionSnapshotMetadataKey]?.stringValue)
+    let target = try await assembler.make(agentID: agentID, selection: selection, pinnedTo: snapshot)
     // Preflight and release before committing. Failed target cleanup cannot publish a new binding.
     let descriptor = try await withAssembly(target) { assembly in
       let runtime = assembly.runtimeAccess.runtime
@@ -506,8 +495,8 @@ public actor AgentManager {
     agentID: String,
     sessionID: String
   ) async throws -> ApprovalRequest? {
-    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    return try await assembler.recoveryAccess(for: snapshot).pendingApproval(sessionID: sessionID)
+    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    return try await assembler.recoveryAccess().pendingApproval(sessionID: sessionID)
   }
 
   @discardableResult
@@ -609,8 +598,8 @@ public actor AgentManager {
     agentID: String,
     sessionID: String
   ) async throws -> AgentPendingModelInvocation? {
-    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    return try await assembler.recoveryAccess(for: snapshot).pendingModelInvocation(sessionID: sessionID)
+    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    return try await assembler.recoveryAccess().pendingModelInvocation(sessionID: sessionID)
   }
 
   @discardableResult
@@ -625,7 +614,7 @@ public actor AgentManager {
     if case .completed(let turn) = resolution, !turn.toolCalls.isEmpty {
       recovery = try await assembler.effectRecoveryAccess(for: snapshot, agentID: agentID, includesNewCalls: true)
     } else {
-      recovery = try assembler.recoveryAccess(for: snapshot)
+      recovery = try assembler.recoveryAccess()
     }
     let reconciliation = try await recovery.resolveModelInvocation(
       sessionID: sessionID,
@@ -675,8 +664,8 @@ public actor AgentManager {
     agentID: String,
     sessionID: String
   ) async throws -> Bool {
-    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    return try await assembler.recoveryAccess(for: snapshot).retryPendingExecutionClaimRelease(sessionID: sessionID)
+    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    return try await assembler.recoveryAccess().retryPendingExecutionClaimRelease(sessionID: sessionID)
   }
 
   @discardableResult
@@ -702,8 +691,8 @@ public actor AgentManager {
       guard !decision.isApproved else {
         throw AgentError.invalidConfiguration("Approved actions must continue through the execution owner.")
       }
-      let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-      return try await assembler.recoveryAccess(for: snapshot).rejectApproval(
+      _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+      return try await assembler.recoveryAccess().rejectApproval(
         sessionID: sessionID, requestID: requestID, decision: decision)
     }
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
@@ -721,8 +710,8 @@ public actor AgentManager {
     sessionID: String,
     artifactID: String
   ) async throws -> Data {
-    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    return try await assembler.recoveryAccess(for: snapshot).loadArtifact(sessionID: sessionID, artifactID: artifactID)
+    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    return try await assembler.recoveryAccess().loadArtifact(sessionID: sessionID, artifactID: artifactID)
   }
 
   @discardableResult
@@ -761,8 +750,8 @@ public actor AgentManager {
     sessionID: String,
     callID: String
   ) async throws -> EffectRecord? {
-    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    return try await assembler.recoveryAccess(for: snapshot).toolEffect(sessionID: sessionID, callID: callID)
+    _ = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    return try await assembler.recoveryAccess().toolEffect(sessionID: sessionID, callID: callID)
   }
 
   public func skillLibrary(agentID: String) async throws -> SkillLibrary {
@@ -836,27 +825,8 @@ public actor AgentManager {
     guard let providerID = snapshot.providerID, let modelID = snapshot.modelID else {
       throw ManagedAgentError.sessionMissingProviderIdentity
     }
-    guard let expectedSoulSnapshot = snapshot.metadata[Self.soulSnapshotMetadataKey]?.stringValue
-    else {
-      throw ManagedAgentError.soulSnapshotChanged
-    }
-    guard let expectedSkillSnapshot = snapshot.metadata[Self.skillSnapshotMetadataKey]?.stringValue
-    else {
-      throw ManagedAgentError.skillSnapshotChanged
-    }
-    guard let expectedResponseSnapshot = snapshot.metadata[Self.responseSnapshotMetadataKey]?.stringValue else {
-      throw AgentResponseError.snapshotChanged
-    }
     let selection = try ModelProviderSelection(providerID: providerID, modelID: modelID)
-    return try await assembler.make(
-      agentID: agentID,
-      selection: selection,
-      expectedSoulSnapshot: expectedSoulSnapshot,
-      expectedSkillSnapshot: expectedSkillSnapshot,
-      expectedResponseSnapshot: expectedResponseSnapshot,
-      executionSnapshotID: snapshot.metadata[Self.executionSnapshotMetadataKey]?.stringValue,
-      turn: turn
-    )
+    return try await assembler.make(agentID: agentID, selection: selection, pinnedTo: snapshot, turn: turn)
   }
 
 

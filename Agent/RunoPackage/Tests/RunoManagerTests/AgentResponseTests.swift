@@ -307,18 +307,58 @@ struct AgentResponseTests {
     #expect(!prompts[1].contains("offer a bookmark"))
   }
 
+  @Test(arguments: ["ko-KR", "en-GB", "ja-JP", "zh-Hant-TW", "es-MX"])
+  func onlyCharacterConversationsReceiveVoiceInstructions(identifier: String) throws {
+    let general = try AgentResponsePromptAugmentor()
+    let character = try AgentResponsePromptAugmentor(configuration: .init(character: profile()))
+    let options = try AgentResponseOptions(language: identifier).metadata
+    let instructions = try general.compile(input: "Hello", metadata: options).instructions
+    let plain = (AgentSoul.default + instructions).lowercased()
+    for marker in ["character", "캐릭터", "人物", "角色", "personaje", "ios-hosted"] {
+      #expect(!plain.contains(marker), "Unexpected general instruction: \(marker)")
+    }
+    let playing = try character.compile(input: "Hello", metadata: options)
+    #expect(playing.loadedPolicies.last == "character")
+    #expect(playing.instructions.contains("address form"))
+    #expect(playing.instructions.contains("별빛 기록자"))
+  }
+
   @Test
-  func generalModeKeepsPreviouslyPinnedInstructionsWithoutAddingThemToNewChats() throws {
-    let config = AgentResponseConfiguration.standard
-    let old = try config.snapshotDigest(revision: "native-agent.response-policies/2")
-    let revision = try config.policyRevision(matching: old)
-    let previous = try AgentResponsePromptAugmentor(configuration: config, agentID: "guide", revision: revision)
-    let current = try AgentResponsePromptAugmentor(configuration: config, agentID: "guide")
-    let options = try AgentResponseOptions(language: "en").metadata
-    let phrase = "Follow the character's specified address form"
-    #expect(try previous.compile(input: "Hello", metadata: options).instructions.contains(phrase))
-    #expect(try !current.compile(input: "Hello", metadata: options).instructions.contains(phrase))
-    #expect(throws: AgentResponseError.snapshotChanged) { try config.policyRevision(matching: "forged") }
+  func differentPolicyAndMissingArchiveBlockExecutionWithoutHidingHistory() async throws {
+    let fixture = try await makeFixture(turns: 3)
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let current = try await fixture.manager.run(agentID: "guide", input: "Current")
+    let archive = try #require(current.snapshot.metadata[AgentManager.executionSnapshotMetadataKey]?.stringValue)
+    let directory = fixture.root.appendingPathComponent("agents/guide/runtime/managed-execution-snapshots")
+    let data = try Data(contentsOf: directory.appendingPathComponent(archive + ".json"))
+    var stored = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let settings = try JSONSerialization.data(withJSONObject: try #require(stored["response"]),
+                                              options: [.sortedKeys, .withoutEscapingSlashes])
+    let old = SHA256HexDigest.digest("native-agent.response-policies/2\n" + String(decoding: settings, as: UTF8.self))
+    stored["responseDigest"] = old
+    let bytes = try JSONSerialization.data(withJSONObject: stored, options: .sortedKeys)
+    let id = SHA256HexDigest.digest(bytes)
+    try bytes.write(to: directory.appendingPathComponent(id + ".json"))
+
+    let runtime = try makeTestModelRuntime(fixture.client)
+    let storage = await fixture.manager.dataStore.storage
+    let agent = try Agent(modelRuntime: runtime, storage: storage, instructions: "Original")
+    var metadata = current.snapshot.metadata
+    metadata[AgentManager.executionSnapshotMetadataKey] = nil
+    let missing = try await agent.run("Missing", metadata: metadata)
+    metadata[AgentManager.executionSnapshotMetadataKey] = .string(id)
+    metadata[AgentManager.responseSnapshotMetadataKey] = .string(old)
+    let different = try await agent.run("Different", metadata: metadata)
+    try await runtime.shutdown()
+    await #expect(throws: ManagedAgentError.executionSnapshotUnavailable) {
+      try await fixture.manager.send(agentID: "guide", input: "continue", to: missing.sessionID)
+    }
+    await #expect(throws: AgentResponseError.snapshotChanged) {
+      try await fixture.manager.send(agentID: "guide", input: "continue", to: different.sessionID)
+    }
+    #expect(try await fixture.manager.conversationMode(agentID: "guide", sessionID: different.sessionID) == .general)
+    #expect(try await fixture.manager.inspectRecovery(agentID: "guide", sessionID: different.sessionID).snapshot == different.snapshot)
+    #expect(await fixture.client.callCount() == 3)
   }
 
   private func profile() throws -> AgentCharacterProfile {

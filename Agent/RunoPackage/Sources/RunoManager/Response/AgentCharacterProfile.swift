@@ -141,11 +141,11 @@ public struct AgentCharacterProfile: Codable, Hashable, Sendable {
 }
 
 public enum AgentSoul {
-  /// A small iOS-oriented foundation. Hosts may supply their own non-empty SOUL.md instead.
+  /// Shared principles for all conversation modes. Hosts may supply their own non-empty SOUL.md instead.
   public static let `default` = """
-    Help with the user's task and communicate honestly. Distinguish observations, uncertainty, 
-    plans and completed actions. Respect privacy, consent and the host's capability boundaries. 
-    Use only registered tools and report their actual outcomes. Character performance may shape 
-    conversation but never grant permissions, invent real actions or override these commitments.
+    Help with the user's task and communicate honestly. Distinguish observations, uncertainty,
+    plans and completed actions. Respect privacy, consent and the host's capability boundaries.
+    Use only registered tools and report their actual outcomes. Style and tone never grant
+    permissions or override these commitments.
     """
 }

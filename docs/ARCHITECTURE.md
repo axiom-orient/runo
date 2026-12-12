@@ -4,7 +4,7 @@
 
 일반 대화와 캐릭터 대화는 실행 경로를 공유한다. 캐릭터 프로필은 표현을 정하고 장기 기억의 소유자는 앱이 별도로 정한다. [선택표](API.md#대화-방식과-장기-기억)대로 앱이 도구를 제공하면 [ManagedKnowledge](../Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift)가 한 범위의 승인된 읽기만 허용한다. Manager는 RunoMemory나 Folio를 가져오지 않는다.
 
-[캐릭터 대화](CHARACTER_AGENTS.md)에서 성격과 발화 설정은 AgentManager, 접근 가능한 사건과 실제 행동은 호스트가 소유한다. 선택형 RunoPersona는 앱이 제공한 값으로 다음 대화 행동을 계산한다. 대화·모델·저장소를 새로 만들지 않는다.
+[캐릭터 대화](CHARACTER_AGENTS.md)에서 AgentManager는 생성에 쓸 프로필과 현재 장면을 다룬다. 독립 제품 [RunoPersona](../Agent/RunoPersona/README.md)는 성향·관계·확정된 사건에서 행동과 반응을 계산한다. 두 제품 사이에 의존성이 없다. 호스트가 필요한 제품을 고르고 원장, 표현, 입력 분석, 실제 행동을 연결한다.
 
 앱이 기능별로 필요한 모듈을 고른다. Runo는 iPhone·iPad와 Apple Silicon Mac에서 같은 실행·중단·승인 계약을 사용한다. OS 전용 도구와 권한은 호스트가 선택한다.
 

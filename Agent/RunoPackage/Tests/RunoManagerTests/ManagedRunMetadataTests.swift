@@ -15,7 +15,7 @@ import Testing
       #expect(throws: AgentError.self) { try ManagedRunMetadata.validateCaller(metadata) }
       #expect(throws: AgentError.self) {
         try ManagedRunMetadata(
-          caller: metadata, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r")
+          caller: metadata, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r", executionSnapshotID: "archive")
       }
     }
   }
@@ -26,7 +26,7 @@ import Testing
       "trace": .string("kept"), AgentResponseOptions.metadataKey: options,
     ]
     let value = try ManagedRunMetadata(
-      caller: original, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r")
+      caller: original, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r", executionSnapshotID: "archive")
     #expect(value.request == [AgentResponseOptions.metadataKey: options])
     #expect(value.session[AgentResponseOptions.metadataKey] == nil)
     #expect(value.session["trace"] == .string("kept"))
@@ -34,6 +34,7 @@ import Testing
     #expect(value.session[AgentManager.soulSnapshotMetadataKey] == .string("s"))
     #expect(value.session[AgentManager.skillSnapshotMetadataKey] == .string("k"))
     #expect(value.session[AgentManager.responseSnapshotMetadataKey] == .string("r"))
+    #expect(value.session[AgentManager.executionSnapshotMetadataKey] == .string("archive"))
     #expect(original[AgentResponseOptions.metadataKey] == options)
   }
 
@@ -41,7 +42,7 @@ import Testing
     let original: [String: JSONValue] = ["trace": .string("kept")]
     #expect(try ManagedRunMetadata.validateCaller(original) == original)
     let value = try ManagedRunMetadata(
-      caller: original, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r")
+      caller: original, agentID: "a", soulDigest: "s", skillDigest: "k", responseDigest: "r", executionSnapshotID: "archive")
     #expect(value.request.isEmpty)
   }
 }

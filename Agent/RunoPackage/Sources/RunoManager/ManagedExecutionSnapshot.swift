@@ -50,10 +50,12 @@ struct ManagedExecutionSnapshot: Codable, Sendable {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .millisecondsSince1970
     let value = try decoder.decode(Self.self, from: bytes)
-    guard value.schemaVersion == currentVersion, !value.systemPrompt.isEmpty
+    // The workspace verifies the content hash. Policy matching belongs to
+    // execution so a change in wording cannot hide an outstanding receipt.
+    guard value.schemaVersion == currentVersion, !value.systemPrompt.isEmpty,
+      value.responseDigest.utf8.count == 64,
+      value.responseDigest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
     else { throw ManagedAgentError.executionSnapshotUnavailable }
-    do { _ = try value.response.policyRevision(matching: value.responseDigest) }
-    catch { throw ManagedAgentError.executionSnapshotUnavailable }
     return value
   }
 }

@@ -23,46 +23,42 @@ struct ManagedAgentAssembler: Sendable {
   let skillScriptRunner: any SkillScriptRunner
   let skillIntentService: any SkillIntentService
 
-  /// Receipt inspection and reconciliation use the original contracts, never a replacement
-  /// executor. Session ownership was checked by the manager before reaching this boundary.
+  /// Only a newly started session may use the current workspace settings.
+  func pinnedSnapshot(for session: SessionSnapshot, agentID: String) async throws
+    -> (id: String, value: ManagedExecutionSnapshot)
+  {
+    let metadata = session.metadata
+    guard let soul = metadata[AgentManager.soulSnapshotMetadataKey]?.stringValue else {
+      throw ManagedAgentError.soulSnapshotChanged
+    }
+    guard let skills = metadata[AgentManager.skillSnapshotMetadataKey]?.stringValue else {
+      throw ManagedAgentError.skillSnapshotChanged
+    }
+    guard let response = metadata[AgentManager.responseSnapshotMetadataKey]?.stringValue else {
+      throw AgentResponseError.snapshotChanged
+    }
+    guard let id = metadata[AgentManager.executionSnapshotMetadataKey]?.stringValue else {
+      throw ManagedAgentError.executionSnapshotUnavailable
+    }
+    let stored = try await workspace.loadExecutionSnapshot(agentID: agentID, digest: id)
+    guard stored.soulDigest == soul else { throw ManagedAgentError.soulSnapshotChanged }
+    guard stored.skillDigest == skills else { throw ManagedAgentError.skillSnapshotChanged }
+    guard stored.responseDigest == response else { throw AgentResponseError.snapshotChanged }
+    return (id, stored)
+  }
+
+  /// Read and reconcile only against original contracts. No live tool is constructed.
   func effectRecoveryAccess(for snapshot: SessionSnapshot, agentID: String,
                             includesNewCalls: Bool = false) async throws -> AgentRecoveryAccess {
     if !includesNewCalls, let contracts = try AgentRecoveryAccess.embeddedContracts(in: snapshot) {
-      return try AgentRecoveryAccess(storage: dataStore.storage, capabilities: [], toolPacks: [],
-                                     tools: [], contractOnlyDefinitions: contracts, configuration: configuration)
+      return try recoveryAccess(contracts: contracts)
     }
-    guard let reference = snapshot.metadata[AgentManager.executionSnapshotMetadataKey] else {
-      return try recoveryAccess(for: snapshot)
-    }
-    guard let digest = reference.stringValue else { throw ManagedAgentError.executionSnapshotUnavailable }
-    let stored = try await workspace.loadExecutionSnapshot(agentID: agentID, digest: digest)
-    guard stored.soulDigest == snapshot.metadata[AgentManager.soulSnapshotMetadataKey]?.stringValue,
-          stored.responseDigest == snapshot.metadata[AgentManager.responseSnapshotMetadataKey]?.stringValue,
-          stored.skillDigest == snapshot.metadata[AgentManager.skillSnapshotMetadataKey]?.stringValue else {
-      throw ManagedAgentError.executionSnapshotUnavailable
-    }
-    return try AgentRecoveryAccess(
-      storage: dataStore.storage, capabilities: [], toolPacks: [], tools: [],
-      contractOnlyDefinitions: stored.tools, configuration: configuration
-    )
+    let stored = try await pinnedSnapshot(for: snapshot, agentID: agentID)
+    return try recoveryAccess(contracts: stored.value.tools)
   }
 
-  func recoveryAccess(for snapshot: SessionSnapshot) throws -> AgentRecoveryAccess {
-    let skillDigest = snapshot.metadata[AgentManager.skillSnapshotMetadataKey]?.stringValue
-    let recoveryDefinitions: [ToolDefinition]
-    if let skillDigest, skillDigest != AgentSkillSnapshot.emptyDigest {
-      recoveryDefinitions = SkillToolPack.contractDefinitions
-    } else {
-      recoveryDefinitions = []
-    }
-    return try AgentRecoveryAccess(
-      storage: dataStore.storage,
-      capabilities: capabilities,
-      toolPacks: toolPacks,
-      tools: tools,
-      contractOnlyDefinitions: recoveryDefinitions,
-      configuration: configuration
-    )
+  func recoveryAccess(contracts: [ToolDefinition] = []) throws -> AgentRecoveryAccess {
+    try AgentRecoveryAccess(storage: dataStore.storage, contractOnlyDefinitions: contracts, configuration: configuration)
   }
 
   func toolCatalog(agentID: String) async throws -> AgentToolCatalog {
@@ -88,24 +84,23 @@ struct ManagedAgentAssembler: Sendable {
   func make(
     agentID: String,
     selection: ModelProviderSelection,
-    expectedSoulSnapshot: String? = nil,
-    expectedSkillSnapshot: String? = nil,
-    expectedResponseSnapshot: String? = nil,
-    executionSnapshotID: String? = nil,
+    pinnedTo session: SessionSnapshot? = nil,
     turn: [String: JSONValue] = [:]
   ) async throws -> ManagedAgentAssembly {
-    let stored: ManagedExecutionSnapshot?
-    if let executionSnapshotID {
-      stored = try await workspace.loadExecutionSnapshot(agentID: agentID, digest: executionSnapshotID)
-    } else { stored = nil }
+    let pinned: (id: String, value: ManagedExecutionSnapshot)?
     let promptSnapshot: AgentPromptSnapshot
     let response: AgentResponseConfiguration
-    if let stored {
-      response = stored.response
-      promptSnapshot = AgentPromptSnapshot(systemPrompt: stored.systemPrompt, soulDigest: stored.soulDigest)
+    if let session {
+      let snapshot = try await pinnedSnapshot(for: session, agentID: agentID)
+      pinned = snapshot
+      response = snapshot.value.response
+      promptSnapshot = AgentPromptSnapshot(systemPrompt: snapshot.value.systemPrompt, soulDigest: snapshot.value.soulDigest)
     } else {
+      pinned = nil
       (promptSnapshot, response) = try await workspace.conversationProfile(agentID: agentID)
     }
+    let responseDigest = try response.snapshotDigest()
+    if let pinned, pinned.value.responseDigest != responseDigest { throw AgentResponseError.snapshotChanged }
     if turn[PromptAugmentationRequest.localContextKey] != nil, response.conversationMode != .character {
       throw AgentResponseError.invalidRequest
     }
@@ -113,29 +108,16 @@ struct ManagedAgentAssembler: Sendable {
       let owner = try await workspace.definition(id: agentID).knowledgeOwnership
       try knowledge.validate(agentID: agentID, mode: response.conversationMode, ownership: owner)
     }
-    if let expectedSoulSnapshot, expectedSoulSnapshot != promptSnapshot.soulDigest {
-      throw ManagedAgentError.soulSnapshotChanged
-    }
-    let responseDigest: String
-    let revision: String
-    if let pinned = stored?.responseDigest ?? expectedResponseSnapshot {
-      if let expectedResponseSnapshot, expectedResponseSnapshot != pinned { throw AgentResponseError.snapshotChanged }
-      responseDigest = pinned
-      revision = try response.policyRevision(matching: pinned)
-    } else {
-      responseDigest = try response.snapshotDigest()
-      revision = AgentResponsePolicyLibrary.revision
-    }
     let responseAugmentors: [any PromptAugmentor] = [
-      try AgentResponsePromptAugmentor(configuration: response, agentID: agentID, revision: revision)
+      try AgentResponsePromptAugmentor(configuration: response, agentID: agentID)
     ]
     let skillWorkspace = try await workspace.skillWorkspace(agentID: agentID)
     let library = SkillLibrary(workspace: skillWorkspace)
     let skillSnapshot: AgentSkillSnapshot
-    if let stored { skillSnapshot = try await AgentSkillSnapshot.restore(library: library, snapshot: stored) }
-    else { skillSnapshot = try await AgentSkillSnapshot.make(library: library) }
-    if let expectedSkillSnapshot, expectedSkillSnapshot != skillSnapshot.digest {
-      throw ManagedAgentError.skillSnapshotChanged
+    if let pinned {
+      skillSnapshot = try await AgentSkillSnapshot.restore(library: library, snapshot: pinned.value)
+    } else {
+      skillSnapshot = try await AgentSkillSnapshot.make(library: library)
     }
 
     let catalog = try AgentToolCatalog(
@@ -143,12 +125,12 @@ struct ManagedAgentAssembler: Sendable {
       contractOnlyDefinitions: skillSnapshot.selectedSkills.isEmpty ? [] : SkillToolPack.contractDefinitions,
       configuration: configuration
     )
-    if let stored, stored.tools != catalog.definitions { throw ManagedAgentError.toolSnapshotChanged }
+    if let pinned, pinned.value.tools != catalog.definitions { throw ManagedAgentError.toolSnapshotChanged }
     try knowledge.validateCatalog(catalog.definitions)
     let needsToolCalls = requiresPrivateKnowledge || !skillSnapshot.selectedSkills.isEmpty
     if needsToolCalls { try await preflightToolProvider(selection) }
     let snapshotID: String
-    if let executionSnapshotID { snapshotID = executionSnapshotID }
+    if let pinned { snapshotID = pinned.id }
     else {
       snapshotID = try await workspace.saveExecutionSnapshot(
         ManagedExecutionSnapshot(prompt: promptSnapshot, response: response, responseDigest: responseDigest,

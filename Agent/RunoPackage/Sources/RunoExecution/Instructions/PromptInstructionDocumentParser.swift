@@ -29,16 +29,12 @@ struct PromptInstructionDocumentParser: Sendable {
     }
 
     func parseMergeMode(_ lines: [String]) -> InstructionDocumentMergeMode {
+        let prefix = InstructionDocumentFrontMatter.mergeModeKey + ":"
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let key = [InstructionDocumentFrontMatter.mergeModeKey, InstructionDocumentFrontMatter.previousMergeModeKey]
-                .first(where: { trimmed.hasPrefix($0 + ":") || trimmed.hasPrefix($0 + " ") || trimmed.hasPrefix($0 + "\t") }) else {
-                continue
-            }
-            let rawValue = trimmed
-                .dropFirst(key.count)
-                .drop(while: { $0 == ":" || $0 == " " || $0 == "\t" })
-            return InstructionDocumentMergeMode.parse(String(rawValue))
+            guard trimmed.hasPrefix(prefix) else { continue }
+            let value = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            return InstructionDocumentMergeMode(rawValue: value) ?? .append
         }
         return .append
     }

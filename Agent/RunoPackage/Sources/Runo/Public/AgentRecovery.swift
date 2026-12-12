@@ -130,9 +130,6 @@ package struct AgentRecoveryAccess: Sendable {
 
     package init(
         storage: AgentStorage,
-        capabilities: [any AgentCapability],
-        toolPacks: [any ToolPack],
-        tools: [any ToolExecutor],
         contractOnlyDefinitions: [ToolDefinition] = [],
         configuration: AgentConfiguration
     ) throws {
@@ -140,11 +137,7 @@ package struct AgentRecoveryAccess: Sendable {
             runtimeStore: storage.store,
             executionClaimStore: storage.executionClaimStore,
             executionAuthority: storage.executionAuthority,
-            toolPacks: Agent.assembledToolPacks(
-                capabilities: capabilities,
-                toolPacks: toolPacks,
-                tools: tools
-            ),
+            toolPacks: [],
             contractOnlyDefinitions: contractOnlyDefinitions,
             configuration: configuration.recoveryRuntimeConfiguration
         )

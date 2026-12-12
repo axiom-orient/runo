@@ -24,7 +24,7 @@
 
 ## 인물과 장면
 
-게임과 정해진 대화는 [RunoPersona](../Agent/RunoPersona/README.md)에서 호스트가 허용한 행동을 고른다. 생성형 응답은 [AgentCharacterScene](../Agent/RunoPackage/docs/AGENT_MANAGEMENT.md#캐릭터의-현재-장면)을 통해 매 차례의 목표와 회상 근거를 전달한다. 두 기능을 독립적으로 사용할 수 있다.
+[RunoPersona](../Agent/RunoPersona/README.md)의 `Persona.turn`에 이번 관계와 호스트가 허용한 행동, 실제 참가 기록을 전달한다. `move`는 제안할 행동, `memory`는 그때 참고한 사건이다. 같은 결과의 `reaction(to:)`로 첫마디와 설명, 기다릴 때의 반응을 구한다. 생성형 대화가 필요하면 호스트가 [AgentCharacterScene](../Agent/RunoPackage/docs/AGENT_MANAGEMENT.md#캐릭터의-현재-장면)에 이번 목표와 회상 근거를 담는다. 두 기능을 독립적으로 사용할 수 있다.
 
 ## 요청과 복구
 

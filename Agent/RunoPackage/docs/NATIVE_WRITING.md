@@ -149,7 +149,7 @@ Native writing request / current user message
 
 응답 설정 SHA-256은 설정과 `AgentResponsePolicyLibrary.revision`을 묶어 세션에 고정한다. 정책·라우팅 의미를 변경할 때 이 revision도 올려야 한다. `RESPONSE.json`의 누락·잘못된 schema·손상·크기 초과는 오류로 거부한다. 필수 응답 정책 식별자가 없는 managed 세션도 모델 호출 전에 거부한다. 일반 Agent는 새 hook을 넣지 않는 한 기존대로 동작한다.
 
-현재 정책 revision은 `runo.response-policies/2`다. 이전 정책 digest를 가진 세션을 계속 실행하면 `snapshotChanged`가 발생한다. 설정 파일의 schema는 `runo.response/1`을 유지하지만 새 정책을 쓰려면 새 세션이 필요하다. 이번 변경의 연구·검증·통합 경계는 [RESPONSE_REFINEMENT](NATIVE_WRITING.md)에 기록한다.
+현재 [응답 정책](../Sources/RunoManager/Response/AgentResponsePromptAugmentor.swift)은 `native-agent.response-policies/4`, [설정 형식](../Sources/RunoManager/Response/AgentResponseConfiguration.swift)은 `native-agent.response/1`이다. 캐릭터 호칭과 말투 지시는 캐릭터 대화에만 넣는다. 원래 설정과 현재 정책으로 계산한 해시가 세션에 기록한 값과 다르면 `snapshotChanged`로 중단한다. 새 정책은 새 세션에서 사용한다.
 
 직접 `Agent`를 구성할 때는 `turnPromptAugmentors: [try AgentResponsePromptAugmentor(...)]`와 `run(..., requestMetadata: options.metadata)`를 사용한다. 이 경로에서는 호스트가 설정 버전 고정과 스킬 결과 검사를 책임진다. Manager의 일반 도구 스킬/승인 정책은 계속 별도 계약을 따른다. 내장 글쓰기 스킬 자체는 tool-call capability를 요구하지 않는다.
 

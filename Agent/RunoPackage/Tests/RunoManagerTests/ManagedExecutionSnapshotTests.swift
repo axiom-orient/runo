@@ -117,6 +117,11 @@ struct ManagedExecutionSnapshotTests {
     _ = try await first.createAgent(id: "primary", name: "Agent", provider: ModelProviderSelection(providerID: "local"))
     let waiting = try await first.run(agentID: "primary", input: "append")
     let request = try #require(try await first.pendingApproval(agentID: "primary", sessionID: waiting.sessionID))
+    // A broken replacement catalog cannot prevent reading the existing receipt.
+    let invalid = AgentManager(dataStore: .directory(root), providers: try registry(.unavailable("offline")),
+                               tools: [tool, tool], approval: .deferToHost)
+    await #expect(throws: (any Error).self) { try await invalid.availableTools(agentID: "primary") }
+    #expect(try await invalid.pendingApproval(agentID: "primary", sessionID: waiting.sessionID) == request)
     let offline = AgentManager(dataStore: .directory(root), providers: try registry(.unavailable("offline")), approval: .deferToHost)
     #expect(try await offline.pendingApproval(agentID: "primary", sessionID: waiting.sessionID) == request)
     await #expect(throws: AgentError.self) {

@@ -2,9 +2,10 @@
 
 ## 2026-12-12
 
-**전체 출시 상태는 BLOCKED다.** [이번 대화·기억 검사 기록](../verification/current/memory-modes-20261212/results.json)은 해당 소스와 실행한 범위에만 적용한다.
+**전체 출시 상태는 BLOCKED다.** [SwiftPM 0.2.0](../PACKAGING.md#version-and-release-boundary)은 소스 배포 범위다. 각 기록은 해당 소스와 명령에만 적용한다.
 
-- macOS 호스트에서 Agent·기억·복구 관련 검사 124개, RunoPersona 4개, FolioAgentTools 1개, 공통 UI 컨트롤러 2개가 통과했다. RunoChatUI와 RunoUIIntegration은 각각 빌드했다.
+- [인물 반응과 실행 경계](../verification/current/persona-reactions-20261212/results.json)를 변경한 소스에서 RunoPersona 6개, 관리형 세션·응답·복구 80개, 독립 커널의 지침과 복구 11개, 배포 매니페스트 9개가 통과했다. 언어별 지침은 5개 언어로 조립해 확인했다. 실제 모델이 생성한 답변의 품질은 평가하지 않았다.
+- 앞선 [대화·기억 검사](../verification/current/memory-modes-20261212/results.json)는 당시 소스에서 Agent·기억·복구 124개, RunoPersona 4개, FolioAgentTools 1개, 공통 UI 컨트롤러 2개가 통과했다. RunoChatUI와 RunoUIIntegration은 각각 빌드했다. 새 검사 수에 합산하지 않는다.
 - 로컬 검색과 망각은 임시 SQLite, 원문 범위 제한은 FolioCore 0.8.0의 임시 자료함으로 확인했다. 모델 응답을 지정한 시험은 제어 흐름만 확인한다.
 - 실제 모델의 판단과 장기적인 성격 일관성, 기기별 실행, 원격 서비스 및 배포 조합은 이 검사의 범위 밖이다. 전체 출시 조건은 아래와 같다.
 

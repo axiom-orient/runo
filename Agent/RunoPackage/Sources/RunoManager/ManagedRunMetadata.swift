@@ -13,7 +13,7 @@ struct ManagedRunMetadata: Sendable {
     soulDigest: String,
     skillDigest: String,
     responseDigest: String,
-    executionSnapshotID: String? = nil,
+    executionSnapshotID: String,
     knowledgeScope: JSONValue? = nil
   ) throws {
     var session = try Self.validateCaller(caller)
@@ -27,9 +27,7 @@ struct ManagedRunMetadata: Sendable {
     session[AgentManager.soulSnapshotMetadataKey] = .string(soulDigest)
     session[AgentManager.skillSnapshotMetadataKey] = .string(skillDigest)
     session[AgentManager.responseSnapshotMetadataKey] = .string(responseDigest)
-    if let executionSnapshotID {
-      session[AgentManager.executionSnapshotMetadataKey] = .string(executionSnapshotID)
-    }
+    session[AgentManager.executionSnapshotMetadataKey] = .string(executionSnapshotID)
     self.session = session
   }
 

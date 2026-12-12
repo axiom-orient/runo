@@ -6,9 +6,9 @@
 
 ## 현재 상태·검증
 
-kernel target는 실제 manifest로 build했다. exact-source kernel 검증은 571 Swift Testing + 3 XCTest를 포함하되 RunoManager와 Apple-only branches를 제외한다. full package test는 NaturalLanguage 부재로 실패했다. 이를 Manager/OS/live provider 성공으로 승계하지 않는다.
+macOS에서 [응답 정책과 복구 경계](../../../docs/verification/current/persona-reactions-20261212/results.json)를 검사했다. 일반 대화는 캐릭터 지시를 포함하지 않는다. 새 응답은 현재 정책과 일치하는 실행 기록만 사용한다. 이전 작업의 결과를 확인할 때는 현재 도구를 구성하지 않는다.
 
-registry late-cancellation 공통 경계 수정이 managed acquisition에도 적용된다. kernel/domain/store와 optional products의 public API·동작은 변경하지 않았다. 실제 ChatGPT producer settlement와 native/OS/tool consumer qualification은 남아 있다.
+이번 확인은 관리형 응답과 복구의 선택 검사, 별도 커널의 지침과 복구 검사에 한정한다. 과거 NaturalLanguage를 사용할 수 없던 환경의 전체 패키지 실패 기록과 구분한다. 실제 제공자, 운영체제 권한과 소비 앱의 전체 검증은 남아 있다.
 
 ## 근거·남은 작업
 

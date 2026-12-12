@@ -1,8 +1,8 @@
 # Runo 구현 상태
 
-## 2026-12-12 로컬 작업본
+## 2026-12-12 · SwiftPM 0.2.0
 
-**출시 판정은 BLOCKED다.** [대화 모드와 장기 기억](API.md#대화-방식과-장기-기억)의 호스트 테스트와 UI 패키지 빌드를 실행했다. [실행 범위와 한계](production/QUALIFICATION.md)를 참고한다. 전체 제품이나 실제 모델 품질의 검증은 남아 있다. 변경 사항은 미게시 로컬 작업본이다.
+[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.0`이다. **전체 제품의 출시 판정은 BLOCKED다.** [대화 모드와 장기 기억](API.md#대화-방식과-장기-기억)의 호스트 검사와 인물 반응 검사 범위는 [출시 판단](production/QUALIFICATION.md)에 기록한다. 실제 모델의 답변 품질과 기기별 동작은 별도 확인이 필요하다.
 
 | 영역 | 현재 구현 | 확인할 소스 |
 | --- | --- | --- |
@@ -12,6 +12,7 @@
 | 도구 | 기본 Skill 라우터는 승인한 실행기를 다시 확인한다. 관리형 세션은 저장된 도구 계약으로 미확정 결과를 조회한다. | [승인과 복구](../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과) |
 | 화면 | 제공자 목록, 설치 모델, 편집 중인 설정을 분리했다. 새 대화는 모델 선택을, 이어 쓰기는 기록 버전을 확인한다. | [채팅 UI](../UI/Chat/README.md) |
 | 대화 | 일반·캐릭터 설정은 대화 시작 당시 값으로 유지한다. 일반 대화에 장면을 전달하면 실행 전에 중단한다. | [대화 조립](../Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift) |
+| 인물 | 선택형 RunoPersona가 행동과 반응을 계산한다. 관계와 공동 경험을 분리하고 제안·저장·승인을 구분한다. | [반응 규칙](../Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift) |
 | 저장 | 장기 기억을 끄거나 고정 메모, 승인된 검색 저장소 하나를 선택한다. 사용자 발화 검색에는 선택형 RunoMemory를 사용한다. | [공개 API](API.md) |
 
 독립 Lino와 Folio는 선택 사항이다. [FolioAgentTools](../Knowledge/FolioAgentTools/README.md)는 FolioCore 0.8.0의 원문 검색·지식 검색·근거 읽기·관계 조회를 승인 도구로 연결한다. 앱이 접근 권한을 관리한다. 자동 동기화나 쓰기는 포함하지 않는다. Git 루트의 외부 라이브러리 버전 제약은 여러 제품이 공유한다. [필요한 패키지만 조립하는 방법](PACKAGING.md#minimal-model-and-ui-graphs)을 참고한다.

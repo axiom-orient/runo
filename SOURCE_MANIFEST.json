@@ -19,8 +19,8 @@
     "SOURCE_MANIFEST.json"
   ],
   "note": "Self-excluding Git-index inventory of the published Runo SwiftPM source. Entries reflect staged source bytes, not unstaged local edits. Build outputs, SwiftPM state, editor state, ignored files and this manifest are excluded. This inventory does not qualify native or live behavior.",
-  "fileCount": 1718,
-  "uncompressedBytes": 11534977,
+  "fileCount": 1720,
+  "uncompressedBytes": 11552075,
   "files": [
     {
       "path": ".gitignore",
@@ -684,8 +684,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/Runo/Public/AgentRecovery.swift",
-      "bytes": 7688,
-      "sha256": "e1f8703c4d07565cd85b48002bc21c14f024e25ccf10be38cd31d6e59cc98f3d"
+      "bytes": 7425,
+      "sha256": "65443ccee4b5654557baac5301c323968bb375de2254eeb3665a2ba103ca1e55"
     },
     {
       "path": "Agent/RunoPackage/Sources/Runo/Public/AgentRun.swift",
@@ -974,8 +974,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoDomain/Instructions/InstructionDocumentMerge.swift",
-      "bytes": 1030,
-      "sha256": "319786b0e9946275da6d6fcb02a0272e1c9ab873f25aeafa0b5740c47a1944d4"
+      "bytes": 318,
+      "sha256": "7a2e35abd60ff9132f822491ac19e14d96070eaa6aa99c66d67be4ff18584482"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoDomain/Instructions/InstructionDocuments.swift",
@@ -1304,8 +1304,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoExecution/Instructions/PromptInstructionDocumentParser.swift",
-      "bytes": 2014,
-      "sha256": "8c540f917317e4ba4838899afa5b95f9f5ea8a9332403f4e1d75bc743b9ed769"
+      "bytes": 1801,
+      "sha256": "d8849028d133378263db96c09f261a8feccbd751569dcf94c155d78ec5f4f686"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoExecution/Instructions/PromptInstructionWorkspaceScanner.swift",
@@ -1529,8 +1529,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/AgentManager.swift",
-      "bytes": 34385,
-      "sha256": "1ce4bc5760ef776c383b934236ee8487b59f598338996f1e194070eb475329c2"
+      "bytes": 32738,
+      "sha256": "19113214c0a2d6db01082b90687bd8bd436c9ac79fc22449a673db9a956da9bf"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/AgentSkillSnapshot.swift",
@@ -1554,13 +1554,13 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift",
-      "bytes": 10938,
-      "sha256": "39f0ab012cdaba2feb0cd77e1b5bed0fd8337ae00459eb931e0ca2eedbe75047"
+      "bytes": 9977,
+      "sha256": "1f39f5a7999da7b80ca2396376d6d0424b15f3192029c10c33a88df97cad3edc"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ManagedExecutionSnapshot.swift",
-      "bytes": 2007,
-      "sha256": "bd8d0e1c095c301bfc30e0653bfe5be8107ec69aecccabe8a39eb22dbaa38935"
+      "bytes": 2154,
+      "sha256": "5f851050b8cb0d6c916e93f634152b5655a9adeb02a5b4b2c79608fb1c712932"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift",
@@ -1569,13 +1569,13 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ManagedRunMetadata.swift",
-      "bytes": 2559,
-      "sha256": "d0451fa06a74b86d73f5e043be9c1d510270918bf91c437671aabbab0aa95cc0"
+      "bytes": 2511,
+      "sha256": "f0bc82ff05768c0d05f4cc4151c4c6eb1e903c9ba6562fd56ca7ec8d902819c1"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/Response/AgentCharacterProfile.swift",
-      "bytes": 6254,
-      "sha256": "63104f292c9e1c53a2b4cf1d279e5a38819311c518fd492a746452a4ebd3b479"
+      "bytes": 6209,
+      "sha256": "0f167bb08d4a7ecc3d8689653cd5933abfeab244ff281db605cbc70f1f03419f"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/Response/AgentCharacterScene.swift",
@@ -1594,8 +1594,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseConfiguration.swift",
-      "bytes": 4387,
-      "sha256": "444a1ffecc3fecc04705e8453e43bb0b79d8c9d8b2572a7d228d975a0b85586a"
+      "bytes": 3948,
+      "sha256": "d571d553028507f5a9347efdd910ea7b9720be7ecfaec1ec8622ed166d4d8641"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseLanguage.swift",
@@ -1614,8 +1614,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/Response/AgentResponsePromptAugmentor.swift",
-      "bytes": 8993,
-      "sha256": "5178d226a3dc4895ac5a6c4f9c258d370e398868264d5ceaed40c3bad3d62db7"
+      "bytes": 8313,
+      "sha256": "dcefbc114a0d12caf05c6c1b8f057062b8d88ec60a94576a77c59fb4492456ae"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/Attribution.zip",
@@ -1629,23 +1629,23 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/character.md",
-      "bytes": 1933,
-      "sha256": "51edefed3c5a504015ade45676c0f30787cf67f8e951cfee8ac1806e8d96f89c"
+      "bytes": 2059,
+      "sha256": "584e263a2a2650ee3bacd31f9d4a42c677c992dca769ba67002f176b9abde513"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/conversation.md",
-      "bytes": 1350,
-      "sha256": "4921399696bc7562f10fefc1cbfb6dec701c0369187b3649d1e5901240371e5d"
+      "bytes": 1321,
+      "sha256": "615d1517c45be7af7a0232bb521f5ed55d1bdb097580094e177c4580b5061255"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/editorial.md",
-      "bytes": 2045,
-      "sha256": "7d69f2bacf46774b8a8d917a88495983a81b2b9e7afe81b44f1b1088da43afdd"
+      "bytes": 2022,
+      "sha256": "622f3775f06329226ea6af396525bfb903a66dfa24a3c0f03ea932b10b43a7ab"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/en-conversation.md",
-      "bytes": 471,
-      "sha256": "6cd5b2108dd8fa51764eb677dccb946ec0f512ba52ca347b9627b415b52a8d54"
+      "bytes": 416,
+      "sha256": "e1ad9d9396dc35d986bddc074136774b3e2836ea74a95f38732225cb22f9803c"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/en-editorial.md",
@@ -1654,8 +1654,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/es-conversation.md",
-      "bytes": 450,
-      "sha256": "6ba305a6c5c88b1ffaf492510a76e23e7180f4a85464a9573aacc2edfe97b8b8"
+      "bytes": 440,
+      "sha256": "3075c438ae2420969a70762c8a4fdc9b17ec5e7dabe0c470c5f7007670bfea74"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/es-editorial.md",
@@ -1664,8 +1664,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ja-conversation.md",
-      "bytes": 481,
-      "sha256": "8fdeec3015ab276ab3737af32f9b7f4ac4927e76fe6d37eca0e5b3b964c415f8"
+      "bytes": 448,
+      "sha256": "f1db2ca1c3ecf46afad5b94c91e2a02733fef93f98d723cb64f145ee50081ee7"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ja-editorial.md",
@@ -1674,18 +1674,18 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ko-conversation.md",
-      "bytes": 1762,
-      "sha256": "e04bf832918894037f91b28edb5fc78bf1282994e47522707f20524ddd46400d"
+      "bytes": 1151,
+      "sha256": "f72340b1c6aeabc81eb1c733c37bef195fc68d7a3d969531d20961a7797dc8a2"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ko-editorial.md",
-      "bytes": 1789,
-      "sha256": "b36d0196b0dff1185095e2bfa36ebd6ea2a7a97bd6ef940e57585118f08b7858"
+      "bytes": 1799,
+      "sha256": "1977c8db800576323d7d85687b5e621d653428aa1cbcbe8e2dc84eac9353b3fc"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/zh-conversation.md",
-      "bytes": 417,
-      "sha256": "48ebdff5b22d03f913586e8a7d7fbaeebed46a31baeeb98d8b60dd79c0dd0cbd"
+      "bytes": 387,
+      "sha256": "013ae5f07034f7818042a17ab752dbe975253fee3206a69e30908e1d2c84e859"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/zh-editorial.md",
@@ -2589,8 +2589,8 @@
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoExecutionTests/InstructionAssemblyPromptAugmentorTests.swift",
-      "bytes": 12057,
-      "sha256": "ff4ae1731b1af629af5ce3a280ed8c6b905498b62e09a1b1b98fdcc6a675002e"
+      "bytes": 12302,
+      "sha256": "56727abfee67aaa2181f1901278fcbaee5c62636b079d562dd8e2a989028fa30"
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoExecutionTests/LateToolResultCancellationTests.swift",
@@ -2764,8 +2764,8 @@
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/AgentResponseTests.swift",
-      "bytes": 19140,
-      "sha256": "467ba03c61a0cbc5a9d698899d375ff6cda19fecd8c2c1accb98393247d68853"
+      "bytes": 21721,
+      "sha256": "de33c2daa0c83cfedadb3e237eaaf0662e81dd7116e04dc147f51ba5c2ca54a6"
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/ConversationMemoryTests.swift",
@@ -2779,13 +2779,13 @@
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/ManagedExecutionSnapshotTests.swift",
-      "bytes": 9077,
-      "sha256": "65e6e3e2fc27ccb0ff00b2388700ebcde033c68b6bfba7ae4d6f6ec21a5f978d"
+      "bytes": 9553,
+      "sha256": "6396868429a8191f41a48f118d7d30b0073832440b55c819c2478d6cfbf1855f"
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/ManagedRunMetadataTests.swift",
-      "bytes": 2160,
-      "sha256": "026705a819317367845240575dde273343ea11ec7c152d7989660a7a31da9df1"
+      "bytes": 2348,
+      "sha256": "abee063200f0759693cb958750647c89d8a6052cc3a0be0000de4abee0dba542"
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/ProviderTransitionTests.swift",
@@ -3124,8 +3124,8 @@
     },
     {
       "path": "Agent/RunoPackage/docs/AGENT_MANAGEMENT.md",
-      "bytes": 15437,
-      "sha256": "b976fd8a21db9b56adad5623a752d7f4fc6164234841d777288231064e730097"
+      "bytes": 15535,
+      "sha256": "4f5637c28b5b5ecc75f09a2a519b875e136dbedfc5c62e36a40aa362bfc997ea"
     },
     {
       "path": "Agent/RunoPackage/docs/ARCHITECTURE.md",
@@ -3144,8 +3144,8 @@
     },
     {
       "path": "Agent/RunoPackage/docs/IMPLEMENTATION_STATUS.md",
-      "bytes": 1372,
-      "sha256": "c99897d1b1867b393b4efda5af7e265bc0eb14e37f59d1f6503d93ed2c1647cc"
+      "bytes": 1462,
+      "sha256": "82c228f83ef3ecec9639cec9bf923098063b8753048a5e3eb6f7a2ca48a389ed"
     },
     {
       "path": "Agent/RunoPackage/docs/LEAP_DEVICE_SETUP.md",
@@ -3154,8 +3154,8 @@
     },
     {
       "path": "Agent/RunoPackage/docs/NATIVE_WRITING.md",
-      "bytes": 15603,
-      "sha256": "6ea00a485317b30dab30b30aabfea342355753b73316f7dcdf5f02f9afb22e7c"
+      "bytes": 15719,
+      "sha256": "647f5b054d5360aedc57fdd8edc3cae46b81771bf524c3adf43834843d56d8a7"
     },
     {
       "path": "Agent/RunoPackage/docs/PLAN.md",
@@ -3174,8 +3174,8 @@
     },
     {
       "path": "Agent/RunoPackage/docs/SPEC.md",
-      "bytes": 18851,
-      "sha256": "91e2079f0d2181e483913b8dc72515ae0ea3251bfaece13a825c089c574777c4"
+      "bytes": 19377,
+      "sha256": "68a8510270e9749332d27edba8340f5bf3b65db2cf613adb7b913f3d443a7e85"
     },
     {
       "path": "Agent/RunoPackage/docs/VERIFICATION.md",
@@ -3304,23 +3304,28 @@
     },
     {
       "path": "Agent/RunoPersona/README.md",
-      "bytes": 3223,
-      "sha256": "2f9dfa3b3687af557c4b0be6aaa3ad6943a39c44ebbeaa68e3ad759f193dff09"
+      "bytes": 4761,
+      "sha256": "bff0801dd2fba7e8b44a1018d872d65191259f51069075da37421d46e3d49b33"
     },
     {
       "path": "Agent/RunoPersona/Sources/RunoPersona/Persona.swift",
-      "bytes": 4011,
-      "sha256": "11bf1cd0819b731982afeeca708a89561de8f167196be573444b78be680152d1"
+      "bytes": 4224,
+      "sha256": "ad9c12d10ee0033eb63c2effa28e35cf9aaf80f92960be62ff7c8b8163146661"
+    },
+    {
+      "path": "Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift",
+      "bytes": 2069,
+      "sha256": "81d7fff200fb6e5b7cc82edcf6a4b97985cb5a5f27ff4b2098674214ad1b02f6"
     },
     {
       "path": "Agent/RunoPersona/Tests/RunoPersonaTests/PersonaTests.swift",
-      "bytes": 2451,
-      "sha256": "703865cdee88257dd89eb838f9ab3a72c446801907151dafbbf7e25fc54bcd61"
+      "bytes": 4412,
+      "sha256": "bc35fc71b384da2bef05345ed332411d47f596a38df1eee78ed0a7227592634d"
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 1661,
-      "sha256": "4429fd1b095fdb9ed54e66930f1c58ca379ded7d18f08669f95f292c94c4045b"
+      "bytes": 1734,
+      "sha256": "0aa974df9d810f45a66d09353d598eaf67ba0f887f111de9a84d4f4bad39643e"
     },
     {
       "path": "Knowledge/ASK/.gitignore",
@@ -8359,18 +8364,18 @@
     },
     {
       "path": "docs/API.md",
-      "bytes": 10724,
-      "sha256": "fdfb5475f40f73f8f3bea30b05ccb0f0983336f0fbb15cfd72b06574c721323f"
+      "bytes": 10926,
+      "sha256": "0bd63d2eca74d6e49a19815f786bb0171798b3fd3425af6379f829d600f52738"
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "bytes": 15488,
-      "sha256": "8f16ffcf6d94b497523e7d3dae6a68c40b4194707c7331ab0435b554e929e95e"
+      "bytes": 15583,
+      "sha256": "29b5e3e8e5e4edbf4e47b05ba0e9ceb180290d0b6100d1735d7e374451e8bd13"
     },
     {
       "path": "docs/CHARACTER_AGENTS.md",
-      "bytes": 6987,
-      "sha256": "a4f2fa1ce0bc629cc9b86d4ae22345b7c9eeaee37bc8e4f8effcbac331e7f91c"
+      "bytes": 6936,
+      "sha256": "564cdc6d4ddb1b13d09e722822cc89ff88762fca72b99da6a045acfcbf8d4cf5"
     },
     {
       "path": "docs/IDENTITY_AND_EVOLUTION.md",
@@ -8379,18 +8384,18 @@
     },
     {
       "path": "docs/IMPLEMENTATION_STATUS.md",
-      "bytes": 4173,
-      "sha256": "cb088c36686b2ba983f9c1ba18b058ed6446f7a178d7e6a7c1ca7128462055af"
+      "bytes": 4455,
+      "sha256": "6096d908968146ca4d8a5d7af2f33fed39a0c309e725e2295eb21db873af7933"
     },
     {
       "path": "docs/PACKAGING.md",
-      "bytes": 11755,
-      "sha256": "f22cb13d7f6afa9640a5e87eb6f152fd9651c39a730c75acdbba1c7ce395f93b"
+      "bytes": 12110,
+      "sha256": "9d3bf4aa332f4010666f8f5bbfbc300da756a5488ff9c8d10d7fe257991613c3"
     },
     {
       "path": "docs/PLAN.md",
-      "bytes": 1538,
-      "sha256": "be82b538f4f9a88994ff5ce78a60c43fad8e9bcf6c78b3c40d6493ada2c6f88c"
+      "bytes": 1576,
+      "sha256": "ceae92dceaea92da4109ef40fe1a8c32aa3e894b632c62c022b6c170d8c1cead"
     },
     {
       "path": "docs/RESEARCH.md",
@@ -8404,8 +8409,8 @@
     },
     {
       "path": "docs/SPEC.md",
-      "bytes": 15618,
-      "sha256": "ad2b62b174b70475955899c7ace94696d0a9807ba6087355c9a8b19a8d34a53b"
+      "bytes": 15975,
+      "sha256": "d85a9d67567e4073385f03b1040e2d50670663d19c1d0c70795c3b9af7796ad9"
     },
     {
       "path": "docs/adr/0001-local-backend-ownership.md",
@@ -8504,13 +8509,13 @@
     },
     {
       "path": "docs/production/IMPLEMENTATION_REVIEW.md",
-      "bytes": 5459,
-      "sha256": "102e93e9531264838fd209f5bfd3691a300fe56ba022a9f5000c11506077dc2c"
+      "bytes": 6368,
+      "sha256": "f1c6ab60534ddf1e031f9add70397388953e6c0bd5b9ef1fa94531684d5d52d5"
     },
     {
       "path": "docs/production/QUALIFICATION.md",
-      "bytes": 2985,
-      "sha256": "ef037d2148450073eb78fc2587bbfa70f9a1e044c578cc2142867cee61297c12"
+      "bytes": 3498,
+      "sha256": "e1ec1f6174e28648767823711bc407225e8cbd8fcd4f6b7f41426a5796e44551"
     },
     {
       "path": "docs/production/REQUIREMENTS.md",
@@ -8561,6 +8566,11 @@
       "path": "docs/verification/current/memory-modes-20261212/results.json",
       "bytes": 7311,
       "sha256": "57bdbe149978660c828b9190254a305a37dc5bf194538a0e4efb559a61d859d5"
+    },
+    {
+      "path": "docs/verification/current/persona-reactions-20261212/results.json",
+      "bytes": 9740,
+      "sha256": "9d4b427c556a8e14dee8f87e01e9a8a5c588fd876ea8e5fcf917d13c4fe5ba34"
     },
     {
       "path": "tools/apple_package_runner.py",

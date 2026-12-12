@@ -28,7 +28,7 @@ no provider routing, credential state, storage, or runtime lifecycle.
 
 Add the repository once as an SPM dependency and select only the products needed
 by each consumer target. Products include `Runo`, `RunoDomain`,
-`RunoManager`, `LanguageModelCore`, `LanguageModelRuntime`,
+`RunoManager`, `RunoMemory`, `RunoPersona`, `LanguageModelCore`, `LanguageModelRuntime`,
 `ModelArtifactStore`, `ModelHub`, `LinoProvider`, `EmbeddingCore`, `LiteRTProvider`, `LiteRTEmbeddingProvider`, `MLXProvider`, `MLXModelRegistry`, `LEAPProvider`, `ChatGPTAccount`, `ChatGPTText`,
 `ChatGPTTextProvider`, `ChatGPTImage`, `ChatGPTImageCapability`,
 `AppleSystemModelProvider`, `ASK`, `RunoUI`, `RunoPresentation`, `RunoChatUI`, and
@@ -42,11 +42,11 @@ a Git URL select an arbitrary nested `Package.swift`. Do not combine remote root
 products with source copies of the same leaf packages.
 
 ```swift
-.package(url: "https://github.com/axiom-orient/runo.git", revision: "<reviewed-commit>")
-// Select capabilities directly used by this consumer target:
-.product(name: "Runo", package: "Runo"),
-.product(name: "ChatGPTTextProvider", package: "Runo"),
-.product(name: "AppleSystemModelProvider", package: "Runo"),
+// Package dependencies
+.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.0")
+
+// Target dependencies for a rule-based conversation
+.product(name: "RunoPersona", package: "runo")
 ```
 
 Core keeps request/event/schema values. Runtime owns invocation lifecycle, Agent
@@ -118,6 +118,12 @@ Text and Image are used together, select both in one closure so they share one
 ChatGPT Account package and one host-owned account session.
 
 ## Version and release boundary
+
+The SwiftPM source tag `v0.2.0` exposes the [persona decisions](../Agent/RunoPersona/README.md)
+and the [managed conversation APIs](API.md) as separate products. Managed execution
+requires the original session snapshot and a matching response policy. An outdated
+policy requires a new session. Reading an outstanding receipt does not load a provider.
+See the [qualification scope](production/QUALIFICATION.md) for evidence and limits.
 
 The root distribution graph has no local package dependencies. It targets the
 selected modules directly from the repository source tree and declares the current upstream packages. The prior path-based root was rejected by SwiftPM

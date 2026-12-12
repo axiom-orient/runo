@@ -7,7 +7,7 @@ public struct AgentResponseConfiguration: Codable, Hashable, Sendable {
   public static let currentSchemaVersion = "native-agent.response/1"
   public let schemaVersion: String
   public let character: AgentCharacterProfile?
-  /// The profile is the only stored discriminator, including for existing snapshots.
+  /// The character profile is the only mode discriminator.
   public var conversationMode: AgentConversationMode { character == nil ? .general : .character }
   /// Used only for conversation when detection is uncertain, never to guess an editorial source.
   public let fallbackLanguage: String?
@@ -60,20 +60,12 @@ public struct AgentResponseConfiguration: Codable, Hashable, Sendable {
     if let fallbackLanguage { _ = try AgentResponseLanguage(identifier: fallbackLanguage) }
   }
 
-  func snapshotDigest(revision: String = AgentResponsePolicyLibrary.revision) throws -> String {
+  func snapshotDigest() throws -> String {
     try validate()
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     let settings = String(decoding: try encoder.encode(self), as: UTF8.self)
-    return SHA256HexDigest.digest(revision + "\n" + settings)
-  }
-
-  /// Existing conversations must render the exact wording selected at creation.
-  func policyRevision(matching digest: String) throws -> String {
-    for revision in [AgentResponsePolicyLibrary.revision, AgentResponsePolicyLibrary.previousRevision] {
-      if try snapshotDigest(revision: revision) == digest { return revision }
-    }
-    throw AgentResponseError.snapshotChanged
+    return SHA256HexDigest.digest(AgentResponsePolicyLibrary.revision + "\n" + settings)
   }
 }
 

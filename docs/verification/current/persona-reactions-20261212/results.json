@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-12",
+  "checkout": "7961c61a5de0121679f757ac552c7fb3bb432b22",
+  "dirty": true,
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+  "scope": "Runo only. Host contracts, bundled instructions, scripted responses and local stores. No provider inference, OS qualification, or release certification.",
+  "environment": {
+    "W": "isolated temporary directory (removed after verification)",
+    "GIT_LFS_SKIP_SMUDGE": "1",
+    "docs": "markdown-it-py 4.3.0"
+  },
+  "inputs": {
+    "sha256": {
+      "Package.swift": "17676e53efeb67555ebd066aef0eb23a6c4fefdb86c636bbc58092c28f27554a",
+      "Agent/RunoPackage/Package.swift": "0f2aa5bd30732792b9cb645ccbe1f0dc5ac314c414afa8ca0b4557116f29f463",
+      "Model/LanguageModelCore/Package.swift": "11f50e911481db2ab9fe0a7df47c36fb2d4aa7d8e4082f1e3fae15213f9cd1aa",
+      "Model/LanguageModelRuntime/Package.swift": "c2f16a0e0b2fb87fbeb935c5c51d811edc9d1216d0b3771debf49a5e34521055",
+      "Agent/RunoPackage/Sources/RunoDomain/Instructions/InstructionDocumentMerge.swift": "7a2e35abd60ff9132f822491ac19e14d96070eaa6aa99c66d67be4ff18584482",
+      "Agent/RunoPackage/Sources/RunoExecution/Instructions/PromptInstructionDocumentParser.swift": "d8849028d133378263db96c09f261a8feccbd751569dcf94c155d78ec5f4f686",
+      "Agent/RunoPackage/Sources/Runo/Public/AgentRecovery.swift": "65443ccee4b5654557baac5301c323968bb375de2254eeb3665a2ba103ca1e55",
+      "Agent/RunoPackage/Sources/RunoManager/AgentManager.swift": "19113214c0a2d6db01082b90687bd8bd436c9ac79fc22449a673db9a956da9bf",
+      "Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift": "1f39f5a7999da7b80ca2396376d6d0424b15f3192029c10c33a88df97cad3edc",
+      "Agent/RunoPackage/Sources/RunoManager/ManagedExecutionSnapshot.swift": "5f851050b8cb0d6c916e93f634152b5655a9adeb02a5b4b2c79608fb1c712932",
+      "Agent/RunoPackage/Sources/RunoManager/ManagedRunMetadata.swift": "f0bc82ff05768c0d05f4cc4151c4c6eb1e903c9ba6562fd56ca7ec8d902819c1",
+      "Agent/RunoPackage/Sources/RunoManager/Response/AgentCharacterProfile.swift": "0f167bb08d4a7ecc3d8689653cd5933abfeab244ff281db605cbc70f1f03419f",
+      "Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseConfiguration.swift": "d571d553028507f5a9347efdd910ea7b9720be7ecfaec1ec8622ed166d4d8641",
+      "Agent/RunoPackage/Sources/RunoManager/Response/AgentResponsePromptAugmentor.swift": "dcefbc114a0d12caf05c6c1b8f057062b8d88ec60a94576a77c59fb4492456ae",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/NOTICE.md": "c4bf91c2e71cea3466a94e4a6c2709c67e70a170b21dcdac53647962de76de64",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/character.md": "584e263a2a2650ee3bacd31f9d4a42c677c992dca769ba67002f176b9abde513",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/conversation.md": "615d1517c45be7af7a0232bb521f5ed55d1bdb097580094e177c4580b5061255",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/editorial.md": "622f3775f06329226ea6af396525bfb903a66dfa24a3c0f03ea932b10b43a7ab",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/en-conversation.md": "e1ad9d9396dc35d986bddc074136774b3e2836ea74a95f38732225cb22f9803c",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/en-editorial.md": "88b474ac7cce18497fcf3dec530233ac0f2529393257afcd11562cd02b4d7353",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/es-conversation.md": "3075c438ae2420969a70762c8a4fdc9b17ec5e7dabe0c470c5f7007670bfea74",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/es-editorial.md": "cb24d4446278689819205aab6e01ce6a7d309d710db74a029e5940fc65b640b7",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ja-conversation.md": "f1db2ca1c3ecf46afad5b94c91e2a02733fef93f98d723cb64f145ee50081ee7",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ja-editorial.md": "7236993d7da5f455b1b540a6ca6402fe7e5680a88b8c26b44559daa7f1e4a527",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ko-conversation.md": "f72340b1c6aeabc81eb1c733c37bef195fc68d7a3d969531d20961a7797dc8a2",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/ko-editorial.md": "1977c8db800576323d7d85687b5e621d653428aa1cbcbe8e2dc84eac9353b3fc",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/zh-conversation.md": "013ae5f07034f7818042a17ab752dbe975253fee3206a69e30908e1d2c84e859",
+      "Agent/RunoPackage/Sources/RunoManager/ResponsePolicies/zh-editorial.md": "d1476f6205749ff2edebe6477e5a24b0e4e86b35be3c548793dab7741b27a406",
+      "Agent/RunoPackage/Tests/RunoManagerTests/AgentResponseTests.swift": "de33c2daa0c83cfedadb3e237eaaf0662e81dd7116e04dc147f51ba5c2ca54a6",
+      "Agent/RunoPackage/Tests/RunoManagerTests/ManagedExecutionSnapshotTests.swift": "6396868429a8191f41a48f118d7d30b0073832440b55c819c2478d6cfbf1855f",
+      "Agent/RunoPackage/Tests/RunoManagerTests/ManagedRunMetadataTests.swift": "abee063200f0759693cb958750647c89d8a6052cc3a0be0000de4abee0dba542",
+      "Agent/RunoPackage/Tests/RunoExecutionTests/InstructionAssemblyPromptAugmentorTests.swift": "56727abfee67aaa2181f1901278fcbaee5c62636b079d562dd8e2a989028fa30",
+      "Agent/RunoPersona/Package.swift": "cb82e3e71adef53ae5dcab88e19118500e137953cecde4dcf019c4152d220993",
+      "Agent/RunoPersona/Sources/RunoPersona/Persona.swift": "ad9c12d10ee0033eb63c2effa28e35cf9aaf80f92960be62ff7c8b8163146661",
+      "Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift": "81d7fff200fb6e5b7cc82edcf6a4b97985cb5a5f27ff4b2098674214ad1b02f6",
+      "Agent/RunoPersona/Tests/RunoPersonaTests/PersonaTests.swift": "bc35fc71b384da2bef05345ed332411d47f596a38df1eee78ed0a7227592634d",
+      "tools/check-boundaries.py": "8639bcbbda4d501bee06173302d45595bbd23ebf352bb8318ce78926e4a093ac",
+      "tools/test-distribution-manifest.py": "514721978349b965e5200dc42b6db9fba1c5d2c6ae94b38d9c1b4e702abf0e79",
+      "tools/check-documents.py": "ac325a577de72a67e4275e77f2a4a83f44a997c743e0bb2c5d2aa58b159c9089",
+      "tools/verify-native-kernel.py": "bbf66f1e5039fb838b284644603cd00257bdbf6f8f0647591506d605fd01391c"
+    },
+    "trees": {
+      "Agent/RunoPackage/Sources": "ca458a035c80dd3bdad1dcb05735e8e99af237541bc14d65c6c069d8736024ac",
+      "Agent/RunoPackage/Tests": "3fc4fd96cff75cbae20a892175ff69484ee856de98661bf028bcfa2987a3a815",
+      "Model/LanguageModelCore/Sources": "6daa03c5cc37704ebdedb6625b7974c37fabe282503c8d266d90c0670a9493ec",
+      "Model/LanguageModelRuntime/Sources": "43263426e977c72fd434aad6dd73b59ac4a9dfdbc96c0a8fe96889be46793c48"
+    },
+    "treeFormat": "SHA-256 of SHA256(file) + two spaces + sorted root-relative path + LF for every file except .DS_Store."
+  },
+  "testsPassed": 106,
+  "steps": [
+    {
+      "step": "persona",
+      "command": "export TMPDIR=\"$W/tmp/\"; swift test --package-path Agent/RunoPersona --scratch-path \"$W/persona\" --disable-automatic-resolution",
+      "exitCode": 0,
+      "tests": 6,
+      "reportedTotals": [
+        "✔ Test run with 6 tests in 0 suites passed after 0.001 seconds."
+      ]
+    },
+    {
+      "step": "agent",
+      "command": "mkdir -p \"$W/tmp\"; export TMPDIR=\"$W/tmp/\"; swift test --package-path Agent/RunoPackage --scratch-path \"$W/agent\" --disable-automatic-resolution --filter 'RunoManagerTests|TurnPromptProjectionTests|ModelInvocationRecoveryIntegrationTests'",
+      "exitCode": 0,
+      "tests": 80,
+      "reportedTotals": [
+        "✔ Test run with 59 tests in 9 suites passed after 0.572 seconds.",
+        "✔ Test run with 21 tests in 1 suite passed after 0.071 seconds."
+      ]
+    },
+    {
+      "step": "kernel",
+      "command": "export TMPDIR=\"$W/tmp/\" PYTHONDONTWRITEBYTECODE=1; python3 tools/verify-native-kernel.py --host --filter 'instructionAssemblyAugmentor|sessionCoordinatorDefaultPromptAugmentorBuildsInstructionAssemblyFromMetadata|filesToolPackInitInstructionCreatesCanonicalTemplates|recoveryInspectionExposesUncertainMutatingEffect' --output \"$W/kernel\"",
+      "exitCode": 0,
+      "tests": 11,
+      "reportedTotals": [
+        "✔ Test run with 1 test in 0 suites passed after 0.005 seconds.",
+        "✔ Test run with 10 tests in 0 suites passed after 0.020 seconds."
+      ]
+    },
+    {
+      "step": "boundary",
+      "command": "mkdir -p \"$W/guards\"; NATIVEAI_VERIFICATION_OUTPUT=\"$W/guards\" python3 tools/check-boundaries.py --skip-syntax",
+      "exitCode": 0,
+      "report": {
+        "status": "PASS",
+        "manifestCount": 59,
+        "staticAssertions": 722,
+        "syntaxStatus": "NOT_RUN"
+      }
+    },
+    {
+      "step": "documents",
+      "command": "NATIVEAI_VERIFICATION_OUTPUT=\"$W/guards\" \"$W/doc-env/bin/python\" tools/check-documents.py",
+      "exitCode": 0,
+      "report": {
+        "status": "PASS",
+        "documents": 161,
+        "activeAnalysesChecked": 15,
+        "relativeLinksChecked": 625,
+        "externalLinksNotFetched": 144
+      }
+    },
+    {
+      "step": "distribution",
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 tools/test-distribution-manifest.py",
+      "exitCode": 0,
+      "tests": 9
+    }
+  ],
+  "regression": {
+    "before": "The general prompt included character guidance and assumed iOS in five languages.",
+    "command": "mkdir -p \"$W/tmp\"; export TMPDIR=\"$W/tmp/\"; swift test --package-path Agent/RunoPackage --scratch-path \"$W/agent\" --disable-automatic-resolution --filter 'onlyCharacterConversationsReceiveVoiceInstructions'",
+    "exitCode": 1,
+    "issues": 15,
+    "after": "onlyCharacterConversationsReceiveVoiceInstructions passed in all five languages in the agent step."
+  },
+  "distributionBase": "4b3a07783c423db358f4333f6c0bf071e7b2b3ba"
+}

@@ -6,19 +6,9 @@ import RunoDomain
 public struct AgentResponsePromptAugmentor: PromptAugmentor, TurnInputProjector {
   public let configuration: AgentResponseConfiguration
   private let agentID: String?
-  private let revision: String
 
-  public init(configuration: AgentResponseConfiguration = .standard) throws {
-    try self.init(configuration: configuration, agentID: nil)
-  }
-
-  public init(configuration: AgentResponseConfiguration, agentID: String?) throws {
-    try self.init(configuration: configuration, agentID: agentID, revision: AgentResponsePolicyLibrary.revision)
-  }
-
-  init(configuration: AgentResponseConfiguration, agentID: String?, revision: String) throws {
+  public init(configuration: AgentResponseConfiguration = .standard, agentID: String? = nil) throws {
     try configuration.validate()
-    self.revision = revision
     self.agentID = agentID
     self.configuration = configuration
   }
@@ -138,10 +128,8 @@ public struct AgentResponsePromptAugmentor: PromptAugmentor, TurnInputProjector 
     }
     if let language {
       if options.mode == .conversation {
-        let voice = configuration.conversationMode == .character || revision == AgentResponsePolicyLibrary.previousRevision
-          ? " Follow the character's specified address form and formality." : ""
         sections.append(
-          "Write your response in \(language.englishName), unless the user explicitly requests a different output language." + voice
+          "Write your response in \(language.englishName), unless the user explicitly requests a different output language."
         )
       } else {
         sections.append(
@@ -171,8 +159,7 @@ public struct AgentCompiledResponsePrompt: Sendable, Equatable {
 
 enum AgentResponsePolicyLibrary {
   // Bump when instructions/routing semantics change; existing sessions fail closed on drift.
-  static let revision = "native-agent.response-policies/3"
-  static let previousRevision = "native-agent.response-policies/2"
+  static let revision = "native-agent.response-policies/4"
 
   static func read(_ name: String) throws -> String {
     guard

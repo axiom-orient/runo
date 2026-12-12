@@ -9,4 +9,4 @@
 - Agent가 승인·대화·복구를 관리한다. 지식 소유자는 하나만 지정한다. 제공자 제거와 외부 작업의 결과 확인은 별개다.
 - [FolioAgentTools](Knowledge/FolioAgentTools/README.md)는 앱이 추가하는 읽기 전용 패키지다. FolioCore 0.8.0을 사용할 때는 iOS 17 또는 macOS 27 이상과 도구 호출이 가능한 기기 내 모델이 필요하다.
 
-로컬 소스는 미게시 상태다. [대화·기억 검사](docs/verification/current/memory-modes-20261212/results.json)는 선택 범위만 통과했고 [전체 출시 상태](docs/production/QUALIFICATION.md)는 BLOCKED다. 기존 사용자 대화·계정·승인·미확정 작업과 공유 작업 트리의 변경은 보존한다.
+[SwiftPM 소스 버전](docs/PACKAGING.md#version-and-release-boundary)은 `0.2.0`이다. [인물 반응과 실행 경계 검사](docs/verification/current/persona-reactions-20261212/results.json)는 선택 범위만 통과했고 [전체 출시 상태](docs/production/QUALIFICATION.md)는 BLOCKED다. 기존 사용자 대화·계정·승인·미확정 작업과 공유 작업 트리의 변경은 보존한다.
