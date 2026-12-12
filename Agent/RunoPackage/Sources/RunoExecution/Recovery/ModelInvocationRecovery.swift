@@ -376,7 +376,7 @@ struct ModelInvocationLedger: Sendable {
           "Session \(snapshot.sessionID) contains duplicate message ID \(requestMessage.id)."
         )
       }
-      if let durable = transcriptMatches.first, durable == requestMessage {
+      if let durable = transcriptMatches.first?.providerMessage, durable == requestMessage {
         return ModelInvocationMessageEntry(
           source: .transcript,
           messageID: durable.id,
@@ -496,7 +496,7 @@ struct ModelInvocationLedger: Sendable {
       switch entry.source {
       case .transcript:
         guard entry.inlineMessage == nil,
-          let durable = transcriptByID[entry.messageID]
+          let durable = transcriptByID[entry.messageID]?.providerMessage
         else {
           throw AgentError.effectLedgerFailure(
             "Model invocation message \(entry.messageID) cannot be hydrated from the transcript."

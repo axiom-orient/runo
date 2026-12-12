@@ -2,6 +2,9 @@ import LanguageModelCore
 import Foundation
 
 public struct PromptAugmentationRequest: Sendable, Equatable {
+    /// Durable inputs used by a local prompt compiler. Only its projected instructions
+    /// may reach a provider. Never forward the raw binding or previous turns' inputs.
+    package static let localContextKey = "native-agent.prompt.local-context"
     public let sessionID: String
     public let basePrompt: String?
     public let userPrompt: String

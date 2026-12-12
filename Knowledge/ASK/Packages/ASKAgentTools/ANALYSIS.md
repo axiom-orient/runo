@@ -25,7 +25,7 @@
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
 | 고정 plan/query projection | PUBLIC_LIBRARY | SATISFIED | PASS — source/schema/graph inspection | [ASKAgentTools.swift](Sources/ASKAgentTools/ASKAgentTools.swift) |
-| 실제 Agent approval → ASK receipt 통합 | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — 7 integration tests dependency resolve 실패 | [ask-agent-attempt.log](../../../../docs/verification/imported-baseline/ask-agent-attempt.log) |
+| 실제 Agent approval → ASK receipt 통합 | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — 7 integration tests dependency resolve 실패 | [ask-agent-attempt.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/ask-agent-attempt.log) |
 
 ## 실패·취소·복구 / findings
 

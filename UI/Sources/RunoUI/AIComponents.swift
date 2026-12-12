@@ -10,7 +10,9 @@ public struct AgentUIProviderMark: View {
     let provider: AgentUIProvider
     let color: Color
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         ZStack {
             Image(systemName: provider.symbol)
                 .font(.system(size: 19, weight: .bold))
@@ -74,6 +76,7 @@ struct AgentUIUsageRing<Center: View>: View {
 }
 
 struct AgentUIProviderButton: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     let provider: AgentUIProvider
     let status: AgentUIStatus
@@ -86,8 +89,8 @@ struct AgentUIProviderButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(provider.accessibilityTitle)
-        .accessibilityValue(providerState.title)
-        .accessibilityHint(providerState == .ready ? "연결됨" : "AI 설정 열기")
+        .accessibilityValue(l(providerState.title))
+        .accessibilityHint(l(providerState == .ready ? "연결됨" : "AI 설정 열기"))
         .accessibilityIdentifier("\(accessibilityIdentifier).provider.\(provider.id)")
     }
 
@@ -142,7 +145,9 @@ public struct AgentUIProviderUsageBadge: View {
     let status: AgentUIStatus
     let size: CGFloat
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         if let primaryProvider {
             AgentUIProviderStatusBadge(provider: primaryProvider, status: status)
                 .scaleEffect(size / 48)
@@ -179,6 +184,7 @@ struct AgentUIStatusLight: View {
 }
 
 public struct AgentUIStatusRail: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     public init(status: AgentUIStatus, accessibilityIdentifier: String) {
         self.status = status
@@ -187,7 +193,9 @@ public struct AgentUIStatusRail: View {
     let status: AgentUIStatus
     let accessibilityIdentifier: String
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         HStack(spacing: 8) {
             ForEach(status.providers) { item in
                 providerItem(item.provider, state: item.state,
@@ -221,7 +229,7 @@ public struct AgentUIStatusRail: View {
         .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(provider.accessibilityTitle)
-        .accessibilityValue(state.title)
+        .accessibilityValue(l(state.title))
         .accessibilityIdentifier(identifier)
     }
 
@@ -233,6 +241,7 @@ public struct AgentUIStatusRail: View {
 /// The existing provider-owned usage ring and percentage, reusable without
 /// coupling the independent SDK to an application's settings layout.
 public struct AgentUIUsageIndicator: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     private let status: AgentUIStatus
     private let accessibilityIdentifier: String
@@ -242,7 +251,9 @@ public struct AgentUIUsageIndicator: View {
         self.accessibilityIdentifier = accessibilityIdentifier
     }
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         VStack(spacing: 1) {
             AgentUIUsageRing(status: status, size: 33) {
                 Image(systemName: usageBatterySymbol)
@@ -256,8 +267,8 @@ public struct AgentUIUsageIndicator: View {
         }
         .frame(maxWidth: .infinity, minHeight: 42)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(status.usageProvider?.title ?? "AI") 사용량")
-        .accessibilityValue(status.usageDescription)
+        .accessibilityLabel(l("usage.title", status.usageProvider?.title ?? "AI"))
+        .accessibilityValue(status.usageState != .ready ? l("사용량 확인 불가") : status.usageRemainingPercent.map { l("usage.remaining", $0) } ?? l("사용량 확인 중"))
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 

@@ -36,4 +36,4 @@ actor는 여러 caller가 공유하는 directory/lock 상태 때문에 타당하
 
 ## Gap·검증·근거
 
-지원 macOS에서 실제 source manifest로 build/test하고 symlink substitution, concurrent remove/publish, partial download, process kill/reopen을 확인해야 한다. 근거: [artifact-store-build.log](../../docs/verification/imported-baseline/artifact-store-build.log) 및 [PLAN.md](../../docs/PLAN.md).
+지원 macOS에서 실제 source manifest로 build/test하고 symlink substitution, concurrent remove/publish, partial download, process kill/reopen을 확인해야 한다. 근거: [artifact-store-build.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/artifact-store-build.log) 및 [PLAN.md](../../docs/PLAN.md).

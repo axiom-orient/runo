@@ -83,8 +83,8 @@ public struct ChatGPTProtocolProfile: Hashable, Sendable {
     redirectURI: try! Self.callbackRedirectURI(port: Self.defaultCallbackPort),
     clientID: "app_EMoamEEZ73f0CkXaXp7hrann",
     originator: "codex_cli_rs",
-    clientVersion: "0.161.0",
-    sourceRevision: "openai/codex:rust-v0.161.0@979011409de0a60b52f179721948e65531d26144"
+    clientVersion: "0.174.0",
+    sourceRevision: "openai/codex:rust-v0.174.0@2d42293d1d32079068f1e4ed8aa70fdbf146ec01"
   )
 
   /// Bearer-bearing service calls must stay on the pinned service origin.

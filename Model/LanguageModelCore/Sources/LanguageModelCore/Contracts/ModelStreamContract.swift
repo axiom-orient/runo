@@ -118,7 +118,11 @@ public struct ModelStreamCollector: Sendable {
 
   public func finish() throws -> ModelTurn {
     let turn = try contract.finish()
-    if case .jsonObject = request.outputFormat {
+    // Declared tool calls are intermediate protocol turns, not the final structured answer.
+    let declaredToolTurn = !turn.toolCalls.isEmpty && turn.toolCalls.allSatisfy { call in
+      request.tools.contains { $0.name == call.name }
+    }
+    if case .jsonObject = request.outputFormat, !declaredToolTurn {
       guard let value = try? JSONSerialization.jsonObject(with: text), value is [String: Any] else {
         throw ModelGenerationFailure(
           .malformedEvent,

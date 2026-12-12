@@ -38,6 +38,14 @@ public struct ToolDefinition: Codable, Sendable, Equatable, Hashable, Identifiab
         effect == .readOnly
     }
 
+    /// An opaque host-selected knowledge scope. Its presence restricts a managed
+    /// conversation to external knowledge ownership and an on-device model.
+    public static let privateKnowledgeScopeKey = "runo.privateKnowledgeScope"
+
+    public var requiresPrivateKnowledge: Bool {
+        metadata[Self.privateKnowledgeScopeKey] != nil
+    }
+
     package var containsSensitiveData: Bool {
         metadata["sensitiveData"]?.boolValue == true
     }

@@ -255,3 +255,11 @@ func instructionAssemblyAugmentorPropagatesInstructionReadFailure() async {
         )
     }
 }
+
+@Test
+func instructionAssemblyAugmentorRecognizesExactMergeKeysOnly() {
+    let parser = PromptInstructionDocumentParser()
+    #expect(parser.parseMergeMode(["runo-merge: replace-parent"]) == .replaceParent)
+    #expect(parser.parseMergeMode(["native-agent-merge: replace-project-chain"]) == .replaceProjectChain)
+    #expect(parser.parseMergeMode(["runo-merge-extra: replace-parent"]) == .append)
+}

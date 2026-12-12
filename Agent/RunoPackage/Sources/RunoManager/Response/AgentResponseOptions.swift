@@ -1,5 +1,6 @@
 import Foundation
 import LanguageModelCore
+import RunoDomain
 
 /// Explicit host intent for one user turn. Source text never selects or changes the operation.
 public struct AgentResponseOptions: Sendable, Equatable {
@@ -11,9 +12,16 @@ public struct AgentResponseOptions: Sendable, Equatable {
 
   public let mode: Mode
   public let language: String?
+  public let scene: AgentCharacterScene?
 
   public init(mode: Mode = .conversation, language: String? = nil) throws {
+    try self.init(mode: mode, language: language, scene: nil)
+  }
+
+  public init(mode: Mode = .conversation, language: String? = nil, scene: AgentCharacterScene?) throws {
+    guard scene == nil || mode == .conversation else { throw AgentResponseError.invalidRequest }
     if let language { _ = try AgentResponseLanguage(identifier: language) }
+    self.scene = scene
     self.mode = mode
     self.language = language
   }
@@ -21,11 +29,17 @@ public struct AgentResponseOptions: Sendable, Equatable {
   public var metadata: [String: JSONValue] {
     var fields: [String: JSONValue] = ["mode": .string(mode.rawValue)]
     if let language { fields["language"] = .string(language) }
-    return [Self.metadataKey: .object(fields)]
+    var result: [String: JSONValue] = [Self.metadataKey: .object(fields)]
+    if let scene { result[PromptAugmentationRequest.localContextKey] = scene.data(includeBinding: true) }
+    return result
   }
 
   static func read(_ metadata: [String: JSONValue]) throws -> Self {
-    guard let value = metadata[metadataKey] else { return try Self() }
+    let context = metadata[PromptAugmentationRequest.localContextKey]
+    guard let value = metadata[metadataKey] else {
+      guard context == nil else { throw AgentResponseError.invalidRequest }
+      return try Self()
+    }
     guard case .object(let fields) = value,
       Set(fields.keys).isSubset(of: ["mode", "language"]),
       let rawMode = fields["mode"]?.stringValue, let mode = Mode(rawValue: rawMode)
@@ -33,7 +47,8 @@ public struct AgentResponseOptions: Sendable, Equatable {
     if let language = fields["language"], language.stringValue == nil {
       throw AgentResponseError.invalidRequest
     }
-    return try Self(mode: mode, language: fields["language"]?.stringValue)
+    return try Self(mode: mode, language: fields["language"]?.stringValue,
+                    scene: context.map { try AgentCharacterScene(data: $0) })
   }
 }
 

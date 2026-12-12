@@ -47,7 +47,9 @@ Image tool rules:
 - Copy artifact `relativePath` and `contentSHA256` exactly from a tool result. Never invent an artifact path, digest, or image bytes.
 - A provider response is not completion. Read the returned `verification.status`; report `needs_repair` or `structural_only` instead of claiming the requested constraint was verified.
 - For transparent output, request `background=transparent`. The provider may preserve that semantic requirement in the prompt when its wire API cannot express it; actual alpha is verified from the returned PNG on supported Apple hosts.
-- The private ChatGPT subscription image route uses `gpt-image-2`. Public API `gpt-image-2.5-*` models use a different billing and entitlement surface; never silently switch path, provider, or model.
+- For GIF output, set `output_format=gif` on `images.generate` or `images.edit`. Optional `frame_count` (2–16) and `frame_duration_ms` (20–2000) default to 9 and 200. Edit inputs remain PNG; do not pass raw GIF inputs. Transparent GIF output is unavailable.
+- The requested image model may be `gpt-image-2.6-flare` or `gpt-image-2.6-sunburst`. Omit `model` to keep the host client's default. Requested model IDs do not establish the actual backend version; report observed model metadata separately.
+- GIF availability is decided by the subscription service. A rejection is a failure; never silently change model, provider, format, or use an API-key/web path. Frame decoding does not prove visible motion or semantic quality.
 """.trimmingCharacters(in: .whitespacesAndNewlines)
 
     let parts = [request.normalizedBasePrompt, rules].filter { $0.isEmpty == false }
@@ -95,7 +97,7 @@ public struct ChatGPTImagesToolPack: ToolPack {
   public static var generateDefinition: ToolDefinition {
     ToolDefinition(
       name: "images.generate",
-      description: "Generate exactly one bounded PNG and return it as an Agent-owned artifact with host-side structural/alpha verification metadata.",
+      description: "Generate one PNG (default) or animated GIF with a ChatGPT subscription. Optional model selects a requested 2.6 alias, not a guaranteed backend version. Return an Agent-owned artifact with structural/alpha observations.",
       capabilityID: .images,
       inputSchema: generateInputSchema,
       approvalPolicy: .requireApproval,
@@ -103,6 +105,7 @@ public struct ChatGPTImagesToolPack: ToolPack {
       metadata: [
         "providerID": .string(ChatGPTImagesCapability.providerID),
         "model": .string(ChatGPTImageClient.model),
+        "modelMeaning": .string("default_requested_model"),
         "modality": .string("image"),
         "resultAuthority": .string("runtime_artifact"),
       ]
@@ -112,7 +115,7 @@ public struct ChatGPTImagesToolPack: ToolPack {
   public static var editDefinition: ToolDefinition {
     ToolDefinition(
       name: "images.edit",
-      description: "Edit one or more real PNG inputs. Prefer prior Agent artifact references over base64. Returns an Agent-owned PNG artifact with structural observations, not a semantic-quality guarantee.",
+      description: "Edit real PNG inputs to PNG (default) or GIF. Prefer prior Agent artifact references over base64. GIF service access is required; structural observations do not guarantee visual motion or semantic quality.",
       capabilityID: .images,
       inputSchema: ToolSchema.object(
         properties: [
@@ -125,8 +128,8 @@ public struct ChatGPTImagesToolPack: ToolPack {
           "background": backgroundSchema(description: "Requested semantic background constraint."),
           "quality": qualitySchema(description: "Rendering quality preference."),
           "size": sizeSchema,
-          "output_filename": ToolSchema.string(description: "Preferred PNG artifact filename.", minLength: 1, maxLength: 128),
-        ],
+          "output_filename": ToolSchema.string(description: "Preferred artifact filename matching the output format.", minLength: 1, maxLength: 128),
+        ].merging(outputOptionsSchema) { _, value in value },
         required: ["images", "prompt"],
         additionalProperties: false
       ),
@@ -135,6 +138,7 @@ public struct ChatGPTImagesToolPack: ToolPack {
       metadata: [
         "providerID": .string(ChatGPTImagesCapability.providerID),
         "model": .string(ChatGPTImageClient.model),
+        "modelMeaning": .string("default_requested_model"),
         "modality": .string("image"),
         "resultAuthority": .string("runtime_artifact"),
       ]
@@ -162,11 +166,21 @@ public struct ChatGPTImagesToolPack: ToolPack {
         "background": backgroundSchema(description: "Requested semantic background constraint."),
         "quality": qualitySchema(description: "Rendering quality preference."),
         "size": sizeSchema,
-        "output_filename": ToolSchema.string(description: "Preferred PNG artifact filename.", minLength: 1, maxLength: 128),
-      ],
+        "output_filename": ToolSchema.string(description: "Preferred artifact filename matching the output format.", minLength: 1, maxLength: 128),
+      ].merging(outputOptionsSchema) { _, value in value },
       required: ["prompt"],
       additionalProperties: false
     )
+  }
+
+  private static var outputOptionsSchema: [String: JSONValue] {
+    [
+      "model": ToolSchema.string(description: "Requested image model alias. Omit for the host client's default; actual backend version may be unreported.",
+        enum: [ChatGPTImageModel.gptImage26Flare.rawValue, ChatGPTImageModel.gptImage26Sunburst.rawValue]),
+      "output_format": ToolSchema.string(description: "png by default. gif requires subscription service access.", enum: ["png", "gif"]),
+      "frame_count": ToolSchema.integer(description: "GIF only. Defaults to 9.", minimum: 2, maximum: 16),
+      "frame_duration_ms": ToolSchema.integer(description: "GIF only. Milliseconds per frame; defaults to 200.", minimum: 20, maximum: 2000),
+    ]
   }
 
   private static func backgroundSchema(description: String) -> JSONValue {

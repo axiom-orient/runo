@@ -15,6 +15,12 @@ public struct AgentApproval: Sendable {
         AgentApproval(router: DenyAllApprovalRouter())
     }
 
+    /// Persist the approval request and return a waiting run. The host submits
+    /// the decision later with `resolveApproval`.
+    public static var deferToHost: AgentApproval {
+        AgentApproval(router: HostApprovalRouter())
+    }
+
     /// Approve every requested tool. Use only for a fully trusted tool set.
     public static var allowAll: AgentApproval {
         AgentApproval(router: AllowAllApprovalRouter())

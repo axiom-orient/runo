@@ -20,7 +20,7 @@ struct AgentLoopToolProcessor: Sendable {
         context: ToolExecutionContext
     ) async throws -> SessionSnapshot {
         guard let definition = registry.definition(named: call.name),
-              let executor = registry.executor(named: call.name) else {
+              registry.executor(named: call.name) != nil else {
             return try await appendToolErrorAndSave(
                 callID: call.id,
                 toolName: call.name,
@@ -43,12 +43,16 @@ struct AgentLoopToolProcessor: Sendable {
             )
         }
 
+        guard let executor = try await registry.invocationExecutor(for: call) else {
+            throw AgentError.toolNotFound(call.name)
+        }
         let approval = try await resolveApproval(
-            definition: definition,
+            definition: executor.definition,
             call: call,
             snapshot: snapshot
         )
         let approvedSnapshot = approval.snapshot
+        if approvedSnapshot.status == .waiting { return approvedSnapshot }
         if let approvalError = approval.errorMessage {
             return try await appendToolErrorAndSave(
                 callID: call.id,

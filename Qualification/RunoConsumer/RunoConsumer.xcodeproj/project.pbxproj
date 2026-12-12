@@ -1,0 +1,522 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1B62CF23B85E9A8FBA24700D /* ConsumerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1B042FB34073C5DC79DD6C /* ConsumerUITests.swift */; };
+		2339A0D7CB657A2A304D407B /* ChatGPTAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */; };
+		2C2666547EF53689C46A3A69 /* DocumentFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9441EF0251AEF4399D03CABE /* DocumentFixture.swift */; };
+		326A32EC4A259BB8E9EE1B56 /* RunoManager in Frameworks */ = {isa = PBXBuildFile; productRef = C47571128BD2FB06BFA47351 /* RunoManager */; };
+		A2E95EEF52232BC58B550F8C /* LanguageModelRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 7F7A30B52323B7A6A75CDACA /* LanguageModelRuntime */; };
+		B49B051240AE2884392F1861 /* LanguageModelCore in Frameworks */ = {isa = PBXBuildFile; productRef = B8170153F51EE9BC43142BBB /* LanguageModelCore */; };
+		BDD9423CB76599A88908E41A /* Runo in Frameworks */ = {isa = PBXBuildFile; productRef = 61D2E09A5EA510DB595556B1 /* Runo */; };
+		D4EFB0EBBB56A9A07C52621D /* ChatGPTTextProvider in Frameworks */ = {isa = PBXBuildFile; productRef = 758AE8C7590F2F0968409ABF /* ChatGPTTextProvider */; };
+		DC38B836D1305452FA49258D /* ControlledClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */; };
+		E86F4BC428316656D3E2F83E /* ConsumerHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23C03BCB761DE406909B62F4 /* ConsumerHost.swift */; };
+		F8A057FCA901510F0B8773C5 /* RunoUIIntegration in Frameworks */ = {isa = PBXBuildFile; productRef = 469F3628FA981885FAF41C65 /* RunoUIIntegration */; };
+		FAABE50A5FEA858490D0352E /* ConsumerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26942069D215E9D2C08152EF /* ConsumerApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1002139AA3576A1D99E0CD2D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C88E6EE1F18F266C7B962909 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0FF5FADCAC5A4CB48BF07798;
+			remoteInfo = RunoConsumer;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		23C03BCB761DE406909B62F4 /* ConsumerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHost.swift; sourceTree = "<group>"; };
+		26942069D215E9D2C08152EF /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
+		36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlledClient.swift; sourceTree = "<group>"; };
+		6BA6F5433056C277EB6BECF4 /* RunoConsumerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RunoConsumerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8240AB03C67D9D0510A7ED3F /* Runo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Runo; path = ../..; sourceTree = SOURCE_ROOT; };
+		93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = DeviceSigning.xcconfig; sourceTree = "<group>"; };
+		9441EF0251AEF4399D03CABE /* DocumentFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentFixture.swift; sourceTree = "<group>"; };
+		9E58F95A78046E94BBA4B389 /* RunoConsumer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = RunoConsumer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DF1B042FB34073C5DC79DD6C /* ConsumerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerUITests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DBB707208408B1A91CAC01FE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F8A057FCA901510F0B8773C5 /* RunoUIIntegration in Frameworks */,
+				BDD9423CB76599A88908E41A /* Runo in Frameworks */,
+				326A32EC4A259BB8E9EE1B56 /* RunoManager in Frameworks */,
+				B49B051240AE2884392F1861 /* LanguageModelCore in Frameworks */,
+				A2E95EEF52232BC58B550F8C /* LanguageModelRuntime in Frameworks */,
+				2339A0D7CB657A2A304D407B /* ChatGPTAccount in Frameworks */,
+				D4EFB0EBBB56A9A07C52621D /* ChatGPTTextProvider in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1EDD31DE629F7ABBE3B56EEA /* App */ = {
+			isa = PBXGroup;
+			children = (
+				26942069D215E9D2C08152EF /* ConsumerApp.swift */,
+				23C03BCB761DE406909B62F4 /* ConsumerHost.swift */,
+				36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */,
+				9441EF0251AEF4399D03CABE /* DocumentFixture.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		44738BD9B95C3EA1ABBDEB94 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				8240AB03C67D9D0510A7ED3F /* Runo */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		617784863B3FC21D205EF58B /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				DF1B042FB34073C5DC79DD6C /* ConsumerUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		87933BC92E1C7037F3F45096 /* RunoConsumer */ = {
+			isa = PBXGroup;
+			children = (
+				93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */,
+			);
+			name = RunoConsumer;
+			path = .;
+			sourceTree = "<group>";
+		};
+		94EFA0C01FF5D23BFAFB77F7 = {
+			isa = PBXGroup;
+			children = (
+				1EDD31DE629F7ABBE3B56EEA /* App */,
+				87933BC92E1C7037F3F45096 /* RunoConsumer */,
+				44738BD9B95C3EA1ABBDEB94 /* Packages */,
+				617784863B3FC21D205EF58B /* UITests */,
+				B9857E0E8949FCF3C6AF21D5 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B9857E0E8949FCF3C6AF21D5 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9E58F95A78046E94BBA4B389 /* RunoConsumer.app */,
+				6BA6F5433056C277EB6BECF4 /* RunoConsumerUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0FF5FADCAC5A4CB48BF07798 /* RunoConsumer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E8180AD071EA22C13B7B2D8B /* Build configuration list for PBXNativeTarget "RunoConsumer" */;
+			buildPhases = (
+				8B81139D8678B09C58333144 /* Sources */,
+				DBB707208408B1A91CAC01FE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RunoConsumer;
+			packageProductDependencies = (
+				469F3628FA981885FAF41C65 /* RunoUIIntegration */,
+				61D2E09A5EA510DB595556B1 /* Runo */,
+				C47571128BD2FB06BFA47351 /* RunoManager */,
+				B8170153F51EE9BC43142BBB /* LanguageModelCore */,
+				7F7A30B52323B7A6A75CDACA /* LanguageModelRuntime */,
+				2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */,
+				758AE8C7590F2F0968409ABF /* ChatGPTTextProvider */,
+			);
+			productName = RunoConsumer;
+			productReference = 9E58F95A78046E94BBA4B389 /* RunoConsumer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		96C28E7294AFB341BEDC689C /* RunoConsumerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B917177B7C367E77F41D6A7 /* Build configuration list for PBXNativeTarget "RunoConsumerUITests" */;
+			buildPhases = (
+				67018DE00C3E1915F565AB83 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				67383210D66B2336049A3BCD /* PBXTargetDependency */,
+			);
+			name = RunoConsumerUITests;
+			packageProductDependencies = (
+			);
+			productName = RunoConsumerUITests;
+			productReference = 6BA6F5433056C277EB6BECF4 /* RunoConsumerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C88E6EE1F18F266C7B962909 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					96C28E7294AFB341BEDC689C = {
+						TestTargetID = 0FF5FADCAC5A4CB48BF07798;
+					};
+				};
+			};
+			buildConfigurationList = 942A6EC2E8D6A74CD85F7EE8 /* Build configuration list for PBXProject "RunoConsumer" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 94EFA0C01FF5D23BFAFB77F7;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				679A87CDC805CB48CCA7A859 /* XCLocalSwiftPackageReference "../.." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B9857E0E8949FCF3C6AF21D5 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0FF5FADCAC5A4CB48BF07798 /* RunoConsumer */,
+				96C28E7294AFB341BEDC689C /* RunoConsumerUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		67018DE00C3E1915F565AB83 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1B62CF23B85E9A8FBA24700D /* ConsumerUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8B81139D8678B09C58333144 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FAABE50A5FEA858490D0352E /* ConsumerApp.swift in Sources */,
+				E86F4BC428316656D3E2F83E /* ConsumerHost.swift in Sources */,
+				DC38B836D1305452FA49258D /* ControlledClient.swift in Sources */,
+				2C2666547EF53689C46A3A69 /* DocumentFixture.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		67383210D66B2336049A3BCD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0FF5FADCAC5A4CB48BF07798 /* RunoConsumer */;
+			targetProxy = 1002139AA3576A1D99E0CD2D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		18112D55F5D4FAA080562DC9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.nativeagent.qualification.consumer.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = RunoConsumer;
+			};
+			name = Debug;
+		};
+		240F51F0A2D284A62209D5AD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		41A946DBA836043E188E884C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Simulator.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
+				INFOPLIST_KEY_CFBundleDisplayName = "Runo UI";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AI 계정 연결의 로컬 콜백을 수신합니다.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.nativeagent.qualification.consumer;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		47293156C7B29F7D1E7277E6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Simulator.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
+				INFOPLIST_KEY_CFBundleDisplayName = "Runo UI";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AI 계정 연결의 로컬 콜백을 수신합니다.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.nativeagent.qualification.consumer;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		50ED6E4D369739D09924EDB8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGN_IDENTITY = "-";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		DAC81A5655095159802BD96E /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 93EC4D745AC8072FAE002355 /* DeviceSigning.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.nativeagent.qualification.consumer.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = RunoConsumer;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4B917177B7C367E77F41D6A7 /* Build configuration list for PBXNativeTarget "RunoConsumerUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18112D55F5D4FAA080562DC9 /* Debug */,
+				DAC81A5655095159802BD96E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		942A6EC2E8D6A74CD85F7EE8 /* Build configuration list for PBXProject "RunoConsumer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				240F51F0A2D284A62209D5AD /* Debug */,
+				50ED6E4D369739D09924EDB8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E8180AD071EA22C13B7B2D8B /* Build configuration list for PBXNativeTarget "RunoConsumer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				47293156C7B29F7D1E7277E6 /* Debug */,
+				41A946DBA836043E188E884C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		679A87CDC805CB48CCA7A859 /* XCLocalSwiftPackageReference "../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChatGPTAccount;
+		};
+		469F3628FA981885FAF41C65 /* RunoUIIntegration */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RunoUIIntegration;
+		};
+		61D2E09A5EA510DB595556B1 /* Runo */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Runo;
+		};
+		758AE8C7590F2F0968409ABF /* ChatGPTTextProvider */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChatGPTTextProvider;
+		};
+		7F7A30B52323B7A6A75CDACA /* LanguageModelRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LanguageModelRuntime;
+		};
+		B8170153F51EE9BC43142BBB /* LanguageModelCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LanguageModelCore;
+		};
+		C47571128BD2FB06BFA47351 /* RunoManager */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RunoManager;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C88E6EE1F18F266C7B962909 /* Project object */;
+}

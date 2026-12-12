@@ -12,6 +12,20 @@ public actor MemoryController {
         self.engine = AgentMemoryEngine(configuration: configuration.agentMemoryConfiguration)
     }
 
+    /// The workspace UUID changes when the memory database is replaced. A pending
+    /// approval cannot follow a new database mounted at the same path.
+    public func tools(for binding: AgentMemoryBinding) async throws -> MemoryToolPack {
+        do {
+            try Task.checkCancellation()
+            let workspace = try await engine.prepare()
+            try Task.checkCancellation()
+            return MemoryToolPack(memory: self, binding: binding, workspaceID: workspace.workspaceID)
+        } catch {
+            if isMemoryCancellation(error) { throw CancellationError() }
+            throw mapMemoryError(error)
+        }
+    }
+
     @discardableResult
     public func prepare() async throws -> URL {
         do {

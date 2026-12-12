@@ -123,18 +123,19 @@ let package = Package(
     .testTarget(
       name: "RunoManagerTests",
       dependencies: [
-        "RunoManager", "Runo", "RunoDomain", "RunoSkills",
+        "RunoManager", "Runo", "RunoDomain", "RunoSkills", "RunoMemory",
         "RunoTestSupport", modelCore, modelRuntime,
       ],
       resources: [.copy("Fixtures")],
       swiftSettings: strict
     ),
     .testTarget(
-      name: "LanguageModelRuntimeTests",
+      name: "RunoModelRuntimeTests",
       dependencies: [
         "Runo", "RunoDomain", "RunoExecution", "RunoStore",
         modelCore, modelRuntime,
       ],
+      path: "Tests/LanguageModelRuntimeTests",
       swiftSettings: strict
     ),
     .testTarget(

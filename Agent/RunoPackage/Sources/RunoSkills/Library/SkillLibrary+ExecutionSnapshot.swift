@@ -1,6 +1,18 @@
 import Foundation
 
 extension SkillLibrary {
+    package func restoreExecutionSnapshot(skills: [ManagedSkill], digest: String) async throws -> SkillExecutionSnapshot {
+        try await prepare()
+        return try await withLibraryAccess(kind: .read) {
+            try SkillExecutionSnapshot.restore(
+                selectedSkills: skills,
+                digest: digest,
+                cacheRoot: workspace.supportRootURL.appendingPathComponent("runtime/skill-execution-snapshots"),
+                fileManager: fileManager
+            )
+        }
+    }
+
     package func captureExecutionSnapshot() async throws -> SkillExecutionSnapshot {
         try await prepare()
         return try await withLibraryAccess(kind: .read) {

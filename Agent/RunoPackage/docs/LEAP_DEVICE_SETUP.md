@@ -12,7 +12,7 @@ import ModelArtifactStore
 import LEAPProvider
 
 let owner = LeapRuntime(store: try ModelArtifactStore(rootURL: modelStoreURL))
-let prepared = try await owner.importModel(from: cachedModelDirectory)
+let prepared = try await owner.importModel(.qad, from: cachedModelDirectory)
 let runtime = try await owner.makeTextRuntime(prepared)
 let agent = try Agent(modelRuntime: runtime, storage: dataStore.storage)
 let result = try await agent.run("Reply briefly.")
@@ -24,6 +24,8 @@ try await owner.unload()
 
 ## iOS host integration
 
-LEAP 0.11.0-SNAPSHOT은 `LeapSDK`와 `inference_engine`을 형제 framework로 제공한다. 두 framework를 product 의존성으로 연결하고 SwiftPM/Xcode의 embed/sign을 사용한다. 이전 nested dylib 서명 script는 제거했다. 실제 app bundle의 codesign 검증과 실행을 확인한다.
+LEAP 0.11.0-4-SNAPSHOT은 `LeapSDK`와 `inference_engine`을 형제 framework로 제공한다. 두 framework를 product 의존성으로 연결하고 SwiftPM/Xcode의 embed/sign을 사용한다. 이전 nested dylib 서명 script는 제거했다. 실제 app bundle의 codesign 검증과 실행을 확인한다.
 
 Background download callback은 LeapBackgroundDownloads.handleEvents(for:completionHandler:)로 전달한다. Voice model, XcodeGen input과 실기기 test는 [LEAP DeviceQualification](../../../Providers/LEAP/DeviceQualification/README.md)에 있다. Text model, voice model, background completion, device process-death와 실제 audio quality는 각각 별도 qualification이다.
+
+기본 text manifest는 LFM3 1.7B QAD Q4_0입니다. 별도 voice 모델은 LFM2.5 Audio를 사용합니다. SDK는 upstream deprecated이며, 정확한 LFM3 QAD 체크포인트는 iPhone 15에서 실제 두 턴 대화를 확인했습니다. 다른 기기/OS와 전체 취소·해제는 별도 검증입니다. [현재 의존성·검증 경계](../../../docs/PACKAGING.md#current-dependencies--2026-12-04)를 따릅니다.

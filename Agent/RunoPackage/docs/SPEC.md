@@ -2,6 +2,14 @@
 
 이 문서는 Runo public behavior와 수용 기준을 정의한다. 정확한 API와 schema는 연결된 source가 정본이며 first-party format 경계는 [clean-break ADR](adr/003-v1-clean-break.md)를 따른다.
 
+## 승인 대상과 실행 결과
+
+기본 `SkillIntentRouterService`에서 `run_intent`를 승인할 때는 선택한 동작의 인자, 실행기 식별자, 동작 정의를 함께 고정한다. 승인 확정과 실제 호출 시점에 동일성을 확인한다. 다른 이름의 동작 변경은 현재 승인에 영향을 주지 않는다. 해당 실행기를 제거하거나 교체하면 이전 승인으로 새 실행기를 호출할 수 없다. 요청 거절과 결과 조회에는 실행기가 필요 없다.
+
+`SkillIntentHandler`는 생성할 때마다 새로운 `executionID`를 부여한다. 앱을 다시 시작한 뒤에도 같은 승인을 이어가려면 앱이 동일한 구현과 권한 범위를 확인한 뒤 저장해 둔 UUID를 명시한다. 동작·계정·권한 범위가 달라지면 새 UUID를 사용한다. 임의로 주입한 `SkillIntentService`와 `SkillRuntimeClient` 내부의 실행기 선택은 해당 구현이 책임진다.
+
+관리형 세션에 미결 도구 호출이 남아 있으면 저장한 실행 스냅샷의 해시와 세션의 지침·응답·Skill 식별자를 확인한다. 결과 조회와 확정에는 당시 도구 정의만 전달한다. 정상 실행 재개 시에는 현재 도구 계약과 다시 대조한다. 실행 스냅샷을 가리키는 세션에서 필요한 파일을 읽을 수 없으면 현재 도구로 대체하지 않는다. 미결 호출이 없는 대화와 원래 승인 요청만 남은 대화는 실행 파일 없이 열 수 있다.
+
 ## 필수 기능·전제조건
 
 Host는 지원 toolchain/OS의 필요한 public product를 의존하고, 명시 provider/model 또는 ModelClient, 유효 storage root, 승인 정책, 필요한 ToolPack/service를 구성한다. provider credentials/model resources/OS permission 및 application lifecycle은 host 책임이다. 무권한·미준비는 성공 대신 명시 오류다.
@@ -22,6 +30,10 @@ Host는 지원 toolchain/OS의 필요한 public product를 의존하고, 명시 
 
 ## 입력·출력·오류 의미
 
+관리형 새 세션은 유효 지침·응답 정책·선택 Skill·도구 정의의 검증 가능한 실행 snapshot을 참조한다. 설정 변경은 다음 새 작업에 적용한다. 기존 세션의 후속 요청과 승인은 원래 snapshot을 사용하며, 원본을 검증할 수 없으면 현재 설정으로 대체하지 않는다. 도구 계약 변경은 실행 전에 차단한다. 명시적인 거절·요청 종료는 provider 없이 기존 승인 원장과 terminal state를 함께 저장한다. 기본 거절 후 모델 응답 계약은 유지한다.
+
+승인 대기는 원래 `ApprovalRequest`의 대상 호출·도구 정의·요청 ID를 함께 저장한다. 복원은 저장한 원형을 표시하고, 승인 실행 전 현재 등록 정의와 전체 일치를 확인한다. 정의가 달라지거나 원형이 없으면 승인하지 않고 대기를 보존한다. 거절은 도구를 실행하지 않는다. 설정 UI의 재표시나 앱 복귀를 위해 실행을 취소하거나 승인을 새로 생성하지 않는다.
+
 | 경계 | 입력·전제 | 출력·오류·금지 |
 |---|---|---|
 | model | canonical ModelRequest, 명시 selection, 지원 capability·한도 | ModelEvent/ModelTurn 또는 오류. 계정/모델/billing path 무음 교체 금지 |
@@ -35,6 +47,10 @@ Host는 지원 toolchain/OS의 필요한 public product를 의존하고, 명시 
 오류 구분은 invalid/unsupported, denied/unavailable, conflict/stale, definite execution failure, unknown external outcome, persistence/publication/cleanup failure를 보존해야 한다. 모든 오류를 하나의 빈 결과나 성공 status로 바꾸지 않는다.
 
 ## 실행 점유와 모델 취소
+
+`AgentApproval.deferToHost`를 선택한 실행은 첫 필수 승인 요청을 저장하고 `.waiting`으로 반환한다. 대기 중 해당 도구와 뒤따르는 도구는 실행되지 않는다.
+`resolveApproval`은 정확한 저장 승인 ID에 적용된다. 승인·거절 결정과 대기 해제를 한 트랜잭션에 기록한 뒤 실행을 진행한다. 완료되거나 다른 요청을 가리키는 승인 ID는 거부한다.
+이 계약은 모델이 제안한 도구와 `executeTool`로 제출한 도구에 적용한다.
 
 실행과 provider-independent recovery는 같은 `AgentStorage`의 `SessionExecutionAuthority`를 통과한다. claim release 실패와 release retry도 이 owner에 귀속된다. `coordinatorOnly`는 이 공유 storage 범위만 보호하며, 별도 storage/process의 상호 배제에는 `.sharedClaimRequired`를 사용한다.
 

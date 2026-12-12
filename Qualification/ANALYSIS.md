@@ -30,9 +30,9 @@ production owner는 원래 package에 남는다. qualification 보고서는 사�
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| manifest 조사 | REACHABLE | SATISFIED | PASS — 53개 식별, 48 평가; held 5개는 tools6.4 NOT_RUN | [manifest-evaluation.json](../docs/verification/imported-baseline/manifest-evaluation.json) |
-| 공통 source/포터블 계약 | REACHABLE | SATISFIED | PASS — 범위별 실제 logs; model I/O는 제외 | [README.md](../docs/verification/README.md) |
-| 모든 native/remote/SDK 조건 분기 | UNKNOWN | UNKNOWN | NOT_RUN — 환경/계정/기기/의존성 별도 | [environment-gates.json](../docs/verification/imported-baseline/production-refactor-20260920/environment-gates.json) |
+| manifest 조사 | REACHABLE | SATISFIED | PASS — 53개 식별, 48 평가; held 5개는 tools6.4 NOT_RUN | [manifest-evaluation.json](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/manifest-evaluation.json) |
+| 공통 source/포터블 계약 | REACHABLE | NOT_RUN | 이번 변경의 실행 결과 없음 | [출시 판단](../docs/production/QUALIFICATION.md) |
+| 모든 native/remote/SDK 조건 분기 | UNKNOWN | UNKNOWN | NOT_RUN — 환경/계정/기기/의존성 별도 | [environment-gates.json](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/environment-gates.json) |
 
 ## 실패·취소·복구 / findings
 

@@ -39,7 +39,8 @@ func imagesToolPackGeneratesVerifiedArtifact() async throws {
   #expect(result.artifacts.count == 1)
   #expect(result.artifacts[0].preferredFilename == "jellyfish.png")
   #expect(result.metadata["providerID"]?.stringValue == ChatGPTRuntime.providerID)
-  #expect(result.metadata["model"]?.stringValue == ChatGPTImageClient.model)
+  #expect(result.metadata["model"] == .null)
+  #expect(result.metadata["observedModelID"] == .null)
   #expect(result.output.objectValue?["verification"]?.objectValue?["status"]?.stringValue == "verified")
 }
 

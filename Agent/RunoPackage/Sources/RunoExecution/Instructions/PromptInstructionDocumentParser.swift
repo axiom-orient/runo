@@ -31,11 +31,12 @@ struct PromptInstructionDocumentParser: Sendable {
     func parseMergeMode(_ lines: [String]) -> InstructionDocumentMergeMode {
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.hasPrefix(InstructionDocumentFrontMatter.mergeModeKey) else {
+            guard let key = [InstructionDocumentFrontMatter.mergeModeKey, InstructionDocumentFrontMatter.previousMergeModeKey]
+                .first(where: { trimmed.hasPrefix($0 + ":") || trimmed.hasPrefix($0 + " ") || trimmed.hasPrefix($0 + "\t") }) else {
                 continue
             }
             let rawValue = trimmed
-                .dropFirst(InstructionDocumentFrontMatter.mergeModeKey.count)
+                .dropFirst(key.count)
                 .drop(while: { $0 == ":" || $0 == " " || $0 == "\t" })
             return InstructionDocumentMergeMode.parse(String(rawValue))
         }

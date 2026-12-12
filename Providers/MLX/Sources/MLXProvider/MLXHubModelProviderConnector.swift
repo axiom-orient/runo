@@ -113,8 +113,14 @@ public actor MLXHubModelProviderConnector: ModelProviderConnector, HubModelImpor
   }
 
   public func models() async throws -> [ModelDescriptor] {
-    let registeredModels = try await runtime.registeredModels()
-    return registeredModels.map(MLXTextRuntime.modelDescriptor(for:))
+    var result: [ModelDescriptor] = []
+    for model in try await runtime.registeredModels() {
+      try Task.checkCancellation()
+      if try await runtime.readiness(for: model) != .missing {
+        result.append(MLXTextRuntime.modelDescriptor(for: model))
+      }
+    }
+    return result
   }
 
   public func acquireRuntime(modelID: String?) async throws -> ModelRuntimeAccess {
@@ -126,10 +132,9 @@ public actor MLXHubModelProviderConnector: ModelProviderConnector, HubModelImpor
     guard let model = models.first(where: { Self.modelID($0) == selectedID }) else {
       throw ModelGenerationFailure(.invalidRequest, "Unknown MLX model: \(selectedID)")
     }
-    // Re-prepare the pinned revision if the local artifact was removed or found to be damaged.
-    let prepared = try await runtime.prepare(model)
+    let loaded = try await runtime.loadInstalledRuntime(model, policy: policy)
     if defaultModelID == nil { defaultModelID = selectedID }
-    return .owned(try await runtime.loadRuntime(prepared, policy: policy))
+    return .owned(loaded)
   }
 
   private func beginModelMutation() throws {
@@ -137,7 +142,7 @@ public actor MLXHubModelProviderConnector: ModelProviderConnector, HubModelImpor
     modelMutationInProgress = true
   }
 
-  private static func modelID(_ model: MLXModel) -> String {
+  public nonisolated static func modelID(_ model: MLXModel) -> String {
     "\(model.repositoryID)@\(model.revision)"
   }
 

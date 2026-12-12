@@ -22,6 +22,7 @@ public struct LiteRTTextModel: Hashable, Sendable {
     supportsToolCalls ? LiteRTProvider.capabilities : [.textInput, .textOutput, .structuredOutput]
   }
   public let sampling: LiteRTSampling
+  public let thinkingEnabled: Bool?
   public let id: String
   public let modelURL: URL
   public let displayName: String?
@@ -37,7 +38,8 @@ public struct LiteRTTextModel: Hashable, Sendable {
     contextWindowTokens: Int? = nil,
     cacheDirectoryURL: URL? = nil,
     sampling: LiteRTSampling = .modelDefault,
-    supportsToolCalls: Bool = false
+    supportsToolCalls: Bool = false,
+    thinkingEnabled: Bool? = nil
   ) throws {
     let descriptor = ModelDescriptor(
       id: id,
@@ -57,6 +59,7 @@ public struct LiteRTTextModel: Hashable, Sendable {
     }
     self.supportsToolCalls = supportsToolCalls
     self.sampling = sampling
+    self.thinkingEnabled = thinkingEnabled
     self.id = id
     self.modelURL = modelURL.standardizedFileURL
     self.displayName = displayName

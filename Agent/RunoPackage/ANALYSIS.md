@@ -34,9 +34,9 @@ SessionExecutionAuthority=동일 storage execution/recovery admission; Coordinat
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| kernel admission/approval/원장/복구 | REACHABLE | SATISFIED | PASS — exact-source kernel 571 Swift Testing + 3 XCTest; Manager 제외 | [native-kernel.json](../../docs/verification/imported-baseline/production-refactor-20260920/native-kernel.json) |
-| 실제 root manifest kernel target | PUBLIC_LIBRARY | SATISFIED | PASS — swift build --target Runo | [native-root-build.log](../../docs/verification/imported-baseline/production-refactor-20260920/native-root-build.log) |
-| AgentManager 전체 product | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — full package NaturalLanguage 불가 | [native-root-full-test.log](../../docs/verification/imported-baseline/native-root-full-test.log) |
+| kernel admission/approval/원장/복구 | REACHABLE | SATISFIED | PASS — exact-source kernel 571 Swift Testing + 3 XCTest; Manager 제외 | [native-kernel.json](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/native-kernel.json) |
+| 실제 root manifest kernel target | PUBLIC_LIBRARY | SATISFIED | PASS — swift build --target Runo | [native-root-build.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/native-root-build.log) |
+| AgentManager 전체 product | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — full package NaturalLanguage 불가 | [native-root-full-test.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/native-root-full-test.log) |
 | Memory/Goals/Evolution/Consensus/Skills | PUBLIC_LIBRARY | PARTIAL | PASS — 포함된 non-Apple tests; 실제 host 시나리오 NOT_RUN | Package.swift/Sources/Tests |
 | Files/Web/Browser/OS Tools | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — OS 권한·실제 network/UI effects; portable 일부는 전체 proof 아님 | Sources/RunoTools, RunoWeb, RunoBrowser |
 | ChatGPT/ASK/MCP optional integration | PUBLIC_LIBRARY | PARTIAL | NOT_RUN — full adapter composition; 별도 ANALYSIS | Packages 및 Knowledge/ASK/Packages/ASKAgentTools |

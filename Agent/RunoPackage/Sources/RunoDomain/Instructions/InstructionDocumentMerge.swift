@@ -29,5 +29,6 @@ package enum InstructionDocumentMergeMode: String, Codable, Sendable, Equatable,
 
 package enum InstructionDocumentFrontMatter {
     package static let delimiter = "---"
-    package static let mergeModeKey = "native-agent-merge"
+    package static let mergeModeKey = "runo-merge"
+    package static let previousMergeModeKey = "native-agent-merge"
 }

@@ -25,6 +25,9 @@ public struct AgentUIStyle: Sendable {
     public var cardRadius: CGFloat = 18
     public var maximumWidth: CGFloat = 640
     public var selectionAnimation: Animation? = .easeInOut(duration: 0.18)
+    public var workspaceAccent: Color?
+    public var workspaceCanvas: Color?
+    public var workspacePaper: Color?
 
     public init() {}
 

@@ -160,6 +160,17 @@ extension SessionCoordinator {
     requestMetadata: [String: JSONValue] = [:],
     responseContinuation: ResponseContinuationPolicy? = nil
   ) async throws -> SessionSnapshot {
+    try await continueSession(sessionID: sessionID, userPrompt: userPrompt, expectedRevision: nil,
+                              requestMetadata: requestMetadata, responseContinuation: responseContinuation)
+  }
+
+  package func continueSession(
+    sessionID: String,
+    userPrompt: String,
+    expectedRevision: Int64?,
+    requestMetadata: [String: JSONValue],
+    responseContinuation: ResponseContinuationPolicy? = nil
+  ) async throws -> SessionSnapshot {
     try await continueSession(
       sessionID: sessionID,
       userMessage: AgentMessage(
@@ -169,6 +180,7 @@ extension SessionCoordinator {
         createdAt: now(),
         metadata: requestMetadata
       ),
+      expectedRevision: expectedRevision,
       responseContinuation: responseContinuation
     )
   }
@@ -199,12 +211,25 @@ extension SessionCoordinator {
     userMessage: AgentMessage,
     responseContinuation: ResponseContinuationPolicy? = nil
   ) async throws -> SessionSnapshot {
+    try await continueSession(sessionID: sessionID, userMessage: userMessage, expectedRevision: nil,
+                              responseContinuation: responseContinuation)
+  }
+
+  private func continueSession(
+    sessionID: String,
+    userMessage: AgentMessage,
+    expectedRevision: Int64?,
+    responseContinuation: ResponseContinuationPolicy?
+  ) async throws -> SessionSnapshot {
     try resourceValidator.validateUserMessage(userMessage)
 
     return try await withSessionExecution(sessionID: sessionID) {
       var loadedSnapshot = try await loadExistingSnapshotForAdvancement(
         sessionID: sessionID
       )
+      if let expectedRevision, loadedSnapshot.revision != expectedRevision {
+        throw AgentError.invariantViolation("The conversation changed. Refresh before sending.")
+      }
       loadedSnapshot = try await prepareRunnableSnapshot(loadedSnapshot)
       loadedSnapshot = try SessionSnapshotTransitions.replacingMetadata(
         ResponseContinuationMetadata.applying(

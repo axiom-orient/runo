@@ -39,9 +39,9 @@ enum MemoryCaptureAdmission {
     ) -> Bool {
         metadata.contains { key, value in
             guard keys.contains(key.lowercased()) else { return false }
-            if value.boolValue == true { return true }
+            if value.boolValue == true || value == .integer(1) { return true }
             if case .string(let text) = value {
-                return text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "true"
+                return ["true", "1", "yes"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
             }
             return false
         }

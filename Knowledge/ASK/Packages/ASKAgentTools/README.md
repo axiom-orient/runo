@@ -18,4 +18,4 @@ swift test --package-path Knowledge/ASK/Packages/ASKAgentTools -Xswiftc -warning
 
 위 명령은 workspace root 기준이다. 원본 ASK의 실제 swift-markdown dependency가 필요하다.
 이번 환경에서는 swift-markdown repository resolve 단계의 Git cache/repository 오류로 7개 실제 ASK integration tests를 실행하지 못했다. [상세 ANALYSIS](ANALYSIS.md)를 참조한다.
-문법/manifest 검사와 integration 성공을 구분한다. [검증](../../../../docs/verification/README.md)을 따른다.
+문법/manifest 검사와 integration 성공을 구분한다. [출시 판단](../../../../docs/production/QUALIFICATION.md)을 따른다.

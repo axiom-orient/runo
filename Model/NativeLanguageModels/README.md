@@ -21,4 +21,4 @@ Options: tools, outputFormat, maxOutputBytes, deadline, limits.
 ToolCall은 반환만 한다. actual effect·승인·loop는 Agent/host의 책임이다.
 
 본 타입은 자체 mutable history/task/loader를 갖지 않는다. `@Generable`/`@Guide`/Apple generic response parity는 미지원이다.
-[계약](../../docs/SPEC.md) · [검증](../../docs/verification/README.md)
+[계약](../../docs/SPEC.md) · [출시 판단](../../docs/production/QUALIFICATION.md)

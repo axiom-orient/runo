@@ -10,6 +10,9 @@ struct ChatGPTGenerateImageToolArguments: Sendable {
   let quality: ChatGPTImageQuality
   let size: String
   let outputFilename: String?
+  let model: ChatGPTImageModel?
+  let outputFormat: ChatGPTImageOutputFormat
+  let animation: ChatGPTImageAnimation?
 
   init(
     _ arguments: JSONValue,
@@ -36,10 +39,38 @@ struct ChatGPTGenerateImageToolArguments: Sendable {
     } else { quality = defaultQuality }
     size = try ChatGPTImageInputPolicy.size(
       ChatGPTImageInputPolicy.string("size", in: object) ?? defaultSize)
+    if let name = try ChatGPTImageInputPolicy.string("model", in: object) {
+      guard let value = ChatGPTImageModel(rawValue: name) else {
+        throw AgentError.invalidToolCall("Unsupported image model: \(name)")
+      }
+      model = value
+    } else { model = nil }
+    let formatName = try ChatGPTImageInputPolicy.string("output_format", in: object) ?? "png"
+    guard let format = ChatGPTImageOutputFormat(rawValue: formatName) else {
+      throw AgentError.invalidToolCall("Unsupported image output format: \(formatName)")
+    }
+    outputFormat = format
+    if format == .gif {
+      guard background != .transparent else {
+        throw AgentError.invalidToolCall("Transparent GIF output is not supported")
+      }
+      animation = ChatGPTImageAnimation(
+        frameCount: try ChatGPTImageInputPolicy.integer("frame_count", in: object, range: 2...16, default: 9),
+        frameDurationMilliseconds: try ChatGPTImageInputPolicy.integer(
+          "frame_duration_ms", in: object, range: 20...2000, default: 200))
+    } else {
+      guard object["frame_count"] == nil, object["frame_duration_ms"] == nil else {
+        throw AgentError.invalidToolCall("Frame controls require output_format=gif")
+      }
+      animation = nil
+    }
     outputFilename = try ChatGPTImageInputPolicy.string("output_filename", in: object).map {
       let name = try ChatGPTImageInputPolicy.filename($0, maximumCharacters: 128)
-      let pngName = name.lowercased().hasSuffix(".png") ? name : name + ".png"
-      return try ChatGPTImageInputPolicy.filename(pngName, maximumCharacters: 255)
+      if format == .gif, name.lowercased().hasSuffix(".png") {
+        throw AgentError.invalidToolCall("GIF output requires a GIF filename")
+      }
+      let output = name.lowercased().hasSuffix(".\(format.rawValue)") ? name : name + ".\(format.rawValue)"
+      return try ChatGPTImageInputPolicy.filename(output, maximumCharacters: 255)
     }
   }
 }
@@ -51,6 +82,9 @@ struct ChatGPTEditImageToolArguments: Sendable {
   let quality: ChatGPTImageQuality
   let size: String
   let outputFilename: String?
+  let model: ChatGPTImageModel?
+  let outputFormat: ChatGPTImageOutputFormat
+  let animation: ChatGPTImageAnimation?
 
   init(_ arguments: JSONValue, context: ToolExecutionContext) throws {
     let common = try ChatGPTGenerateImageToolArguments(arguments, additionalKeys: ["images"])
@@ -64,6 +98,9 @@ struct ChatGPTEditImageToolArguments: Sendable {
     quality = common.quality
     size = common.size
     outputFilename = common.outputFilename
+    model = common.model
+    outputFormat = common.outputFormat
+    animation = common.animation
   }
 
   static func decodeImage(_ payload: JSONValue, context: ToolExecutionContext) throws -> ModelBinaryContent {

@@ -8,9 +8,23 @@ extension SkillRuntime {
         callID: String,
         context: ToolExecutionContext
     ) async throws -> ToolResult {
+        if let router = intentService as? SkillIntentRouterService {
+            let binding = try await router.binding(for: intent)
+            return try await runIntent(intent: intent, parametersJSON: parametersJSON, callID: callID,
+                                       context: context, using: binding)
+        }
+        return try await runIntent(intent: intent, parametersJSON: parametersJSON, callID: callID,
+                                   context: context, using: intentService)
+    }
+
+    func runIntent(intent: String, parametersJSON: String, callID: String, context: ToolExecutionContext,
+                   using intentService: any SkillIntentService) async throws -> ToolResult {
         let parameters = try decodeIntentParameters(parametersJSON)
         let definition = await intentService.toolDefinition(for: intent)
         if let definition {
+            guard definition.approvalPolicy != .alwaysDeny else {
+                throw AgentError.accessDenied("Skill intent is disabled by policy.")
+            }
             if definition.metadata["requiresSelectedSkill"]?.boolValue == true {
                 let selectedSkills = try await selectedSkillsLoader()
                 let isAuthorized = selectedSkills.contains { skill in

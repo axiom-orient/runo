@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from apple_package_runner import ios_destination, package_scheme, run_package_command, xcodebuild_command
+from apple_package_runner import ios_destination, package_scheme, run_package_command, swift_package_command, xcodebuild_command
 
 
 class PackageSchemeTests(unittest.TestCase):
@@ -84,6 +84,58 @@ class SimulatorSelectionTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ios_destination()
             self.assertEqual(run.call_count, 1)
+
+    def test_booted_ios27_never_replaces_the_permitted_device(self):
+        payload = {"devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+                {"udid": "6F7E3B30-7343-4290-8F67-399ED0A20EBC", "state": "Booted", "isAvailable": True},
+            ],
+            "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+                {"udid": "B462783D-86CD-46ED-8C12-E147F20A65C1", "state": "Shutdown", "isAvailable": True},
+            ],
+        }}
+        with patch.dict(os.environ, {}, clear=True), patch("apple_package_runner.subprocess.run") as run:
+            run.return_value.stdout = json.dumps(payload)
+            self.assertEqual(ios_destination(), "platform=iOS Simulator,id=B462783D-86CD-46ED-8C12-E147F20A65C1")
+
+    def test_ios27_override_is_rejected_without_dispatch(self):
+        with patch.dict(os.environ, {"NATIVEAI_IOS_DESTINATION": "platform=iOS Simulator,id=6F7E3B30-7343-4290-8F67-399ED0A20EBC"}, clear=True), patch("apple_package_runner.subprocess.run") as run:
+            with self.assertRaises(ValueError):
+                ios_destination()
+            run.assert_not_called()
+
+    def test_explicit_destination_must_exist_in_the_correct_runtime(self):
+        destination = "platform=iOS Simulator,id=B462783D-86CD-46ED-8C12-E147F20A65C1"
+        for payload in ({"devices": {}}, {"devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+                {"udid": "B462783D-86CD-46ED-8C12-E147F20A65C1", "isAvailable": True},
+            ],
+        }}, {"devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+                {"udid": "B462783D-86CD-46ED-8C12-E147F20A65C1", "isAvailable": False},
+            ],
+        }}):
+            with self.subTest(payload=payload), patch.dict(os.environ, {"NATIVEAI_IOS_DESTINATION": destination}, clear=True), patch("apple_package_runner.subprocess.run") as run:
+                ios_destination.cache_clear()
+                run.return_value.stdout = json.dumps(payload)
+                with self.assertRaises(RuntimeError):
+                    ios_destination()
+                self.assertEqual(run.call_count, 1)
+
+
+class HostCommandTests(unittest.TestCase):
+    def test_host_contracts_set_both_compiler_and_linker_deployment_without_simulator_discovery(self):
+        with patch("apple_package_runner.platform.system", return_value="Darwin"), patch("apple_package_runner.platform.machine", return_value="arm64"), patch("apple_package_runner.subprocess.run") as run:
+            command = swift_package_command(Path("/source/Example"), "test", Path("/scratch"))
+            self.assertEqual(command[command.index("--triple") + 1], "arm64-apple-macosx26.0")
+            self.assertEqual(command[command.index("--scratch-path") + 1], "/scratch")
+            run.assert_not_called()
+
+    def test_non_apple_host_keeps_its_native_target(self):
+        with patch("apple_package_runner.platform.system", return_value="Linux"):
+            command = swift_package_command(Path("/source/Example"), "build", target="Example")
+            self.assertNotIn("--triple", command)
+            self.assertEqual(command[command.index("--target") + 1], "Example")
 
 
 class PackageExecutionTests(unittest.TestCase):

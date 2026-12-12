@@ -68,7 +68,7 @@ package struct SessionRecoveryReader: Sendable {
     package func pendingApprovalRequest(sessionID: String) async throws -> ApprovalRequest? {
         let snapshot = try await loadExistingSnapshot(sessionID: sessionID)
         guard snapshot.status == .waiting, snapshot.waitState?.kind == .approval else { return nil }
-        return try PendingApprovalResolver(registry: registry).request(from: snapshot)
+        return try PendingApprovalResolver().request(from: snapshot)
     }
 
     package func pendingModelInvocation(sessionID: String) async throws -> PendingModelInvocation? {
@@ -77,8 +77,23 @@ package struct SessionRecoveryReader: Sendable {
         return try await PendingModelInvocationResolver(store: store, now: now).pending(from: snapshot)
     }
 
-    package func inspectRecovery(sessionID: String) async throws -> SessionRecoveryInspection {
-        let snapshot = try await loadExistingSnapshot(sessionID: sessionID)
+    package func rejectApproval(sessionID: String, requestID: String, decision: ApprovalDecision) async throws -> SessionSnapshot {
+        try await withExecutionClaim(sessionID: sessionID) {
+            let snapshot = try await loadExistingSnapshot(sessionID: sessionID)
+            let request = try PendingApprovalResolver().request(from: snapshot)
+            guard request.id == requestID else {
+                throw AgentError.invariantViolation("Approval resolution does not match the pending request.")
+            }
+            return try await ApprovalEffectLedger(store: store, now: now).rejectAndEnd(
+                request: request, decision: decision, waiting: snapshot, writer: snapshotWriter,
+                transitions: toolErrorAppender.transitions)
+        }
+    }
+
+    package func inspectRecovery(snapshot: SessionSnapshot) async throws -> SessionRecoveryInspection {
+        if snapshot.waitState?.kind == .approval {
+            _ = try PendingApprovalResolver().request(from: snapshot)
+        }
         return try await ToolEffectRecoveryInspector(
             store: store,
             registry: registry,

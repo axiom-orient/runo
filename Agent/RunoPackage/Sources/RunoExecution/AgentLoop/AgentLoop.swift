@@ -74,6 +74,7 @@ struct AgentLoop: Sendable {
         in: snapshot,
         context: context
       )
+      if snapshot.status == .waiting { return snapshot }
 
       let tools = registry.definitions
       let turnPrompt = try await TurnPromptProjection.make(
@@ -222,8 +223,9 @@ struct AgentLoop: Sendable {
             // not necessarily an adapter's buffered producer or remote request.
             // Once a run exists, interruption cannot authorize an automatic retry.
             // Even .started may have been buffered and lost during cancellation.
+            let knownModelFailure = (error as? any ModelClientFailure)?.modelFailureOutcome == .failed
             let outcomeUnknown = (modelRun != nil && interrupted)
-              || (modelRun?.effectState == .started
+              || (modelRun?.effectState == .started && !knownModelFailure
                 && EffectFailureClassifier.certainty(for: error) == .outcomeUnknown)
             if outcomeUnknown {
               snapshot = try await persistModelInvocationWait(
@@ -271,19 +273,10 @@ struct AgentLoop: Sendable {
           invocationRecordToComplete = nil
 
         case .uncertain(let pending):
-          let waitState = SessionWaitState.modelInvocation(
-            identifier: pending.id,
-            providerID: pending.providerID,
-            snapshotRevision: pending.snapshotRevision,
-            createdAt: pending.createdAt
-          )
-          let waitReduction = try transitions.markingWaiting(
-            waitState,
-            in: snapshot
-          )
-          snapshot = try await snapshotWriter.persist(
-            waitReduction,
-            journalEntries: [.waitEntered(waitState)]
+          snapshot = try await persistModelInvocationWait(
+            pending,
+            in: snapshot,
+            transitions: transitions
           )
           return snapshot
 
@@ -352,6 +345,7 @@ struct AgentLoop: Sendable {
             snapshot: snapshot,
             context: context
           )
+          if snapshot.status == .waiting { return snapshot }
           loopGuard.record(call, resultMessage: snapshot.messages.last)
         }
       }
@@ -369,27 +363,12 @@ struct AgentLoop: Sendable {
       throw maxTurnsError
     } catch is CancellationError {
       do {
-        snapshot = try await latestDurableSnapshot(
-          forRecoveryFrom: snapshot,
-          resourceValidator: resourceValidator
+        try await persistInterruptedExecutionFailure(
+          CancellationError(),
+          in: snapshot,
+          resourceValidator: resourceValidator,
+          recovery: interruptedToolRecovery
         )
-        if snapshot.status != .waiting
-          && snapshot.status != .failed
-          && snapshot.status != .completed
-        {
-          let failedReduction = try await interruptedToolRecovery.failureReduction(
-            in: snapshot,
-            error: CancellationError()
-          )
-          snapshot = try await snapshotWriter.persist(
-            failedReduction,
-            journalEntries: [
-              .sessionFailed(
-                errorType: String(reflecting: CancellationError.self)
-              )
-            ]
-          )
-        }
       } catch let recoveryError {
         throw AgentError.persistenceFailure(
           "Session \(snapshot.sessionID) was cancelled; durable cancellation recovery failed: "
@@ -408,27 +387,12 @@ struct AgentLoop: Sendable {
       }
 
       do {
-        snapshot = try await latestDurableSnapshot(
-          forRecoveryFrom: snapshot,
-          resourceValidator: resourceValidator
+        try await persistInterruptedExecutionFailure(
+          error,
+          in: snapshot,
+          resourceValidator: resourceValidator,
+          recovery: interruptedToolRecovery
         )
-        if snapshot.status != .waiting
-          && snapshot.status != .failed
-          && snapshot.status != .completed
-        {
-          let failedReduction = try await interruptedToolRecovery.failureReduction(
-            in: snapshot,
-            error: error
-          )
-          snapshot = try await snapshotWriter.persist(
-            failedReduction,
-            journalEntries: [
-              .sessionFailed(
-                errorType: String(reflecting: type(of: error))
-              )
-            ]
-          )
-        }
       } catch let recoveryError {
         throw AgentError.persistenceFailure(
           "Session \(snapshot.sessionID) failed with \(error.localizedDescription); "
@@ -496,7 +460,7 @@ struct AgentLoop: Sendable {
     let resourceValidator = RuntimeResourceValidator(limits: configuration.resourceLimits)
     try resourceValidator.validate(snapshot: initialSnapshot)
     let toolRuntime = makeToolRuntime(resourceValidator: resourceValidator)
-    var snapshot = initialSnapshot
+    let snapshot = initialSnapshot
     let transcriptRepair = TranscriptRepair(transitions: toolRuntime.transitions, registry: registry)
     let interruptedToolRecovery = InterruptedToolExecutionRecovery(
       registry: registry,
@@ -513,25 +477,12 @@ struct AgentLoop: Sendable {
       )
     } catch is CancellationError {
       do {
-        snapshot = try await latestDurableSnapshot(
-          forRecoveryFrom: snapshot,
-          resourceValidator: resourceValidator
+        try await persistInterruptedExecutionFailure(
+          CancellationError(),
+          in: snapshot,
+          resourceValidator: resourceValidator,
+          recovery: interruptedToolRecovery
         )
-        if snapshot.status != .waiting
-          && snapshot.status != .failed
-          && snapshot.status != .completed
-        {
-          let failedReduction = try await interruptedToolRecovery.failureReduction(
-            in: snapshot,
-            error: CancellationError()
-          )
-          _ = try await snapshotWriter.persist(
-            failedReduction,
-            journalEntries: [
-              .sessionFailed(errorType: String(reflecting: CancellationError.self))
-            ]
-          )
-        }
       } catch let recoveryError {
         throw AgentError.persistenceFailure(
           "Host-issued tool call in session \(snapshot.sessionID) was cancelled; "
@@ -550,25 +501,12 @@ struct AgentLoop: Sendable {
       }
 
       do {
-        snapshot = try await latestDurableSnapshot(
-          forRecoveryFrom: snapshot,
-          resourceValidator: resourceValidator
+        try await persistInterruptedExecutionFailure(
+          error,
+          in: snapshot,
+          resourceValidator: resourceValidator,
+          recovery: interruptedToolRecovery
         )
-        if snapshot.status != .waiting
-          && snapshot.status != .failed
-          && snapshot.status != .completed
-        {
-          let failedReduction = try await interruptedToolRecovery.failureReduction(
-            in: snapshot,
-            error: error
-          )
-          _ = try await snapshotWriter.persist(
-            failedReduction,
-            journalEntries: [
-              .sessionFailed(errorType: String(reflecting: type(of: error)))
-            ]
-          )
-        }
       } catch let recoveryError {
         throw AgentError.persistenceFailure(
           "Host-issued tool call in session \(snapshot.sessionID) failed with \(error.localizedDescription); "
@@ -661,6 +599,28 @@ struct AgentLoop: Sendable {
     return try await snapshotWriter.persist(
       waitReduction,
       journalEntries: [.waitEntered(waitState)]
+    )
+  }
+
+  private func persistInterruptedExecutionFailure(
+    _ error: any Error,
+    in current: SessionSnapshot,
+    resourceValidator: RuntimeResourceValidator,
+    recovery: InterruptedToolExecutionRecovery
+  ) async throws {
+    let snapshot = try await latestDurableSnapshot(
+      forRecoveryFrom: current,
+      resourceValidator: resourceValidator
+    )
+    guard snapshot.status != .waiting,
+      snapshot.status != .failed,
+      snapshot.status != .completed
+    else { return }
+
+    let reduction = try await recovery.failureReduction(in: snapshot, error: error)
+    _ = try await snapshotWriter.persist(
+      reduction,
+      journalEntries: [.sessionFailed(errorType: String(reflecting: type(of: error)))]
     )
   }
 

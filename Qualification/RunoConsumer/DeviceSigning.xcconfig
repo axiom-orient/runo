@@ -1,0 +1,2 @@
+// The app's device signing is host configuration, never an SDK dependency.
+#include? "Developer.local.xcconfig"

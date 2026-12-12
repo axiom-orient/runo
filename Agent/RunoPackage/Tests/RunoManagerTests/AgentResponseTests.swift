@@ -206,17 +206,16 @@ struct AgentResponseTests {
   }
 
   @Test
-  func persistedCharacterChangesRequireNewSessionAndCorruptionDoesNotResetSettings() async throws {
-    let fixture = try await makeFixture(turns: 2, character: profile())
+  func persistedCharacterChangesApplyToNewSessionsAndCorruptionDoesNotResetSettings() async throws {
+    let fixture = try await makeFixture(turns: 3, character: profile())
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let first = try await fixture.manager.run(agentID: "guide", input: "Hello")
     let handle = try await fixture.manager.handle(agentID: "guide")
     #expect(try await handle.responseConfiguration().character?.name == "별빛 기록자")
     try await handle.setResponseConfiguration(.init(character: .init(name: "다른 인물")))
-    await #expect(throws: AgentResponseError.snapshotChanged) {
-      try await fixture.manager.send(agentID: "guide", input: "continue", to: first.sessionID)
-    }
-    #expect(await fixture.client.callCount() == 1)
+    _ = try await fixture.manager.send(agentID: "guide", input: "continue", to: first.sessionID)
+    #expect(await fixture.client.callCount() == 2)
+    #expect(await fixture.client.recordedRequests()[1].messages[0].content.contains("별빛 기록자"))
     _ = try await fixture.manager.run(agentID: "guide", input: "new")
     #expect(await fixture.client.recordedRequests().last!.messages[0].content.contains("다른 인물"))
     try Data("{bad json".utf8).write(
@@ -273,6 +272,53 @@ struct AgentResponseTests {
         agentID: "guide", input: "Continue this session.", to: run.sessionID)
     }
     #expect(await fixture.client.callCount() == 1)
+  }
+
+  @Test
+  func sceneIsBoundToActorSessionAndOneTurn() async throws {
+    let fixture = try await makeFixture(turns: 2, character: profile())
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let scene = try AgentCharacterScene(agentID: "guide", sessionID: "scene-a",
+      role: "librarian", goal: "offer a bookmark", mood: "curious",
+      recall: .init(sourceID: "private-receipt", perspective: .witnessed, fact: "The guest returned an atlas."))
+    let options = try AgentResponseOptions(language: "en", scene: scene)
+    #expect(throws: AgentResponseError.invalidRequest) {
+      try AgentResponseOptions(mode: .polish, scene: scene)
+    }
+    await #expect(throws: AgentResponseError.invalidRequest) {
+      try await fixture.manager.run(agentID: "other", input: "Hello", sessionID: "scene-a", metadata: options.metadata)
+    }
+    let first = try await fixture.manager.run(agentID: "guide", input: "Hello", sessionID: "scene-a", metadata: options.metadata)
+    await #expect(throws: AgentResponseError.invalidRequest) {
+      try await fixture.manager.send(agentID: "guide", input: "Hello", to: "scene-b", metadata: options.metadata)
+    }
+    _ = try await fixture.manager.send(agentID: "guide", input: "And tomorrow?", to: first.sessionID)
+    let requests = await fixture.client.recordedRequests()
+    for request in requests {
+      #expect(request.metadata[PromptAugmentationRequest.localContextKey] == nil)
+      #expect(request.messages.allSatisfy { $0.metadata[PromptAugmentationRequest.localContextKey] == nil })
+    }
+    let prompts = requests.map { $0.messages.first { $0.role == .system }?.content ?? "" }
+    try #require(prompts.count == 2)
+    #expect(prompts[0].contains("witnessed"))
+    #expect(prompts[0].contains("returned an atlas"))
+    #expect(!prompts[0].contains("private-receipt"))
+    #expect(!prompts[1].contains("returned an atlas"))
+    #expect(!prompts[1].contains("offer a bookmark"))
+  }
+
+  @Test
+  func generalModeKeepsPreviouslyPinnedInstructionsWithoutAddingThemToNewChats() throws {
+    let config = AgentResponseConfiguration.standard
+    let old = try config.snapshotDigest(revision: "native-agent.response-policies/2")
+    let revision = try config.policyRevision(matching: old)
+    let previous = try AgentResponsePromptAugmentor(configuration: config, agentID: "guide", revision: revision)
+    let current = try AgentResponsePromptAugmentor(configuration: config, agentID: "guide")
+    let options = try AgentResponseOptions(language: "en").metadata
+    let phrase = "Follow the character's specified address form"
+    #expect(try previous.compile(input: "Hello", metadata: options).instructions.contains(phrase))
+    #expect(try !current.compile(input: "Hello", metadata: options).instructions.contains(phrase))
+    #expect(throws: AgentResponseError.snapshotChanged) { try config.policyRevision(matching: "forged") }
   }
 
   private func profile() throws -> AgentCharacterProfile {

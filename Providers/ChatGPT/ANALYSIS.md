@@ -40,15 +40,15 @@ Text와 Image는 서로 의존하지 않는다. Account 공유는 인증 공유�
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
 | Account/Text/Image 선택 의존 | PUBLIC_LIBRARY | SATISFIED | manifest/source closure 검사 | 각 Package.swift |
-| HTTP/SSE/Image wire lifecycle | REACHABLE | SATISFIED | 44 exact-source tests; 실제 loopback URLSession 포함 | [wire](../../docs/verification/imported-baseline/production-refactor-20260920/chatgpt-wire.json) |
-| ModelClient owned completion | REACHABLE | PARTIAL | 구현 + 3개 전체 모듈 회귀 추가; Linux CryptoKit로 full typecheck/test 미실행 | [환경 로그](../../docs/verification/imported-baseline/production-refactor-20260920/chatgpt-composition-environment.log) |
+| HTTP/SSE/Image wire lifecycle | REACHABLE | SATISFIED | 44 exact-source tests; 실제 loopback URLSession 포함 | [wire](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/chatgpt-wire.json) |
+| ModelClient owned completion | REACHABLE | PARTIAL | 구현 + 3개 전체 모듈 회귀 추가; Linux CryptoKit로 full typecheck/test 미실행 | [환경 로그](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/chatgpt-composition-environment.log) |
 | 실계정 auth/text/image/Agent | REACHABLE | UNKNOWN | NOT_RUN — 지원 Apple SDK·계정·실서비스 필요 | [상위 PLAN](../../docs/PLAN.md) |
 
 ## 실패·취소·복구 / findings
 
 **F06 구현 변경:** 기존 ModelClient를 `ModelClientWithOwnedInvocation`으로 연결하고 SSE와 HTTP에도 독립된 completion port를 추가했다. 정상·실패·취소 경로가 하위 join을 거친다. full Apple client qualification은 아직 열려 있으므로 F06 전체를 상용 PASS로 닫지 않는다.
 
-**R02 redirect race:** redirect delegate가 completionHandler(nil)보다 먼저 세션을 취소하던 경로에서 실제 Linux FoundationNetworking fatal error를 관측했다. redirect는 nil로 거절하고 task 완료 후 오류를 정리한다. redirect 대상 미호출을 실제 서버 기록으로 검증했다. [재현 로그](../../docs/verification/imported-baseline/production-refactor-20260920/regressions/redirect-callback-before.log).
+**R02 redirect race:** redirect delegate가 completionHandler(nil)보다 먼저 세션을 취소하던 경로에서 실제 Linux FoundationNetworking fatal error를 관측했다. redirect는 nil로 거절하고 task 완료 후 오류를 정리한다. redirect 대상 미호출을 실제 서버 기록으로 검증했다. [재현 로그](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/regressions/redirect-callback-before.log).
 
 **R03 late cancellation:** Image/Account의 공통 HTTP 소비 경계가 drain 도중 취소되면 결과를 성공 반환하지 않도록 마지막 취소 검사를 추가했다. 원격 mutation 부재나 rollback이라고 해석하지 않는다.
 
@@ -56,4 +56,4 @@ Text와 Image는 서로 의존하지 않는다. Account 공유는 인증 공유�
 
 ## Gap·검증·근거
 
-44개는 wire/local HTTP 검증이며 full AccountSession/ModelClient/ImageClient·live service 검증이 아니다. 3개 full ModelClient 회귀는 지원 Apple 환경에서 실행해야 한다. callback 자체를 주지 않는 외부 구현은 완료를 증명할 수 없으므로 wait를 성공시키지 않는다. wall-clock 상한이나 원격 중단을 보장한다고 주장하지 않는다. [검토 결과](../../docs/REVIEW_20260920.md), [검증](../../docs/verification/README.md).
+44개는 wire/local HTTP 검증이며 full AccountSession/ModelClient/ImageClient·live service 검증이 아니다. 3개 full ModelClient 회귀는 지원 Apple 환경에서 실행해야 한다. callback 자체를 주지 않는 외부 구현은 완료를 증명할 수 없으므로 wait를 성공시키지 않는다. wall-clock 상한이나 원격 중단을 보장한다고 주장하지 않는다. [검토 결과](../../docs/REVIEW_20260920.md), [출시 판단](../../docs/production/QUALIFICATION.md).

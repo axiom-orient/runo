@@ -13,4 +13,4 @@ swift test --package-path Runo/Qualification/ChatGPTCompositionChecks
 
 실계정 검사는 기존 `ChatGPTLiveIntegrationTests`의 명시 환경 opt-in을 유지합니다. token/namespace를 자동 탐색하거나 credentials를 source/로그에 추가하지 않습니다. 현재 로그인 상태·특정 live model 제공 여부는 UNKNOWN입니다.
 
-[workspace 검증](../../docs/verification/README.md) · [Current](../../docs/IMPLEMENTATION_STATUS.md) · [API 이동](../../docs/adr/0003-split-chatgpt-text-image.md)
+[출시 판단](../../docs/production/QUALIFICATION.md) · [Current](../../docs/IMPLEMENTATION_STATUS.md) · [API 이동](../../docs/adr/0003-split-chatgpt-text-image.md)

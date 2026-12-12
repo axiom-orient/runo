@@ -1,4 +1,4 @@
-"""Run SwiftPM package schemes against an iOS Simulator on macOS."""
+"""Run package checks on the host or the single permitted existing iOS Simulator."""
 
 from functools import lru_cache
 import json
@@ -16,16 +16,13 @@ def uses_xcode_ios_runner() -> bool:
 
 @lru_cache(maxsize=1)
 def ios_destination() -> str:
-    permitted = {
-        "B462783D-86CD-46ED-8C12-E147F20A65C1": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
-        "6F7E3B30-7343-4290-8F67-399ED0A20EBC": "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
-    }
+    permitted_id = "B462783D-86CD-46ED-8C12-E147F20A65C1"
+    permitted_runtime = "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
     explicit = os.environ.get("NATIVEAI_IOS_DESTINATION")
     if explicit:
         parts = dict(part.split("=", 1) for part in explicit.split(",") if "=" in part)
-        if parts.get("platform") != "iOS Simulator" or parts.get("id") not in permitted:
-            raise ValueError("The iOS destination must identify one of the two approved existing simulators.")
-        return explicit
+        if parts.get("platform") != "iOS Simulator" or parts.get("id") != permitted_id:
+            raise ValueError("Only the existing iOS 26.5 iPhone 17 Pro Max is permitted.")
 
     result = subprocess.run(
         ["xcrun", "simctl", "list", "devices", "available", "-j"],
@@ -35,28 +32,24 @@ def ios_destination() -> str:
         timeout=30,
     )
     devices = json.loads(result.stdout).get("devices", {})
-    candidates = []
-    for runtime, runtime_devices in devices.items():
-        if not runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-"):
-            continue
-        for device in runtime_devices:
-            if not device.get("isAvailable", True):
-                continue
-            if permitted.get(device["udid"]) != runtime:
-                continue
-            candidates.append(
-                (
-                    0 if device.get("state") == "Booted" else 1,
-                    runtime,
-                    device.get("name", ""),
-                    device["udid"],
-                )
-            )
-    if not candidates:
-        raise RuntimeError("Neither approved existing iOS Simulator is available; no device was created.")
+    if not any(device.get("udid") == permitted_id and device.get("isAvailable", True)
+               for device in devices.get(permitted_runtime, [])):
+        raise RuntimeError("The permitted iOS 26.5 Simulator is unavailable; no device was created.")
+    return f"platform=iOS Simulator,id={permitted_id}"
 
-    candidates.sort()
-    return f"platform=iOS Simulator,id={candidates[0][3]}"
+
+def swift_package_command(
+    package: Path, action: str, scratch: Path | None = None, target: str | None = None
+) -> list[str]:
+    command = ["swift", action, "--package-path", str(package), "-j", "4",
+               "-Xswiftc", "-warnings-as-errors"]
+    if scratch is not None:
+        command += ["--scratch-path", str(scratch)]
+    if platform.system() == "Darwin":
+        command += ["--triple", f"{platform.machine()}-apple-macosx26.0"]
+    if target is not None:
+        command += ["--target", target]
+    return command
 
 
 @lru_cache(maxsize=None)

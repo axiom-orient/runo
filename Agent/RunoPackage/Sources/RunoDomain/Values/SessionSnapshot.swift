@@ -21,6 +21,10 @@ public struct SessionSnapshot: Codable, Sendable, Equatable {
   public private(set) var failure: SessionFailure?
   public private(set) var lastSignal: SessionSignal?
 
+  public var permitsProviderTransition: Bool {
+    (status == .completed && failure == nil) || (status == .failed && failure?.isKnownRateLimitRejection == true)
+  }
+
   public init(
     schemaVersion: String = SessionSnapshot.currentSchemaVersion,
     revision: Int64 = 0,
@@ -277,6 +281,20 @@ public struct SessionSnapshot: Codable, Sendable, Equatable {
     case .metadataChanged(let metadata):
       result.metadata = metadata
       return result
+    case .providerTransitioned(let providerID, let modelID, let metadata, let updatedAt):
+      if let failure = result.failure, failure.isKnownRateLimitRejection {
+        var details = failure.details
+        if details["providerID"] == nil { details["providerID"] = result.providerID.map(JSONValue.string) ?? .null }
+        if details["modelID"] == nil { details["modelID"] = result.modelID.map(JSONValue.string) ?? .null }
+        result.failure = SessionFailure(code: failure.code, message: failure.message,
+          occurredAt: failure.occurredAt, details: details)
+      }
+      result.providerID = providerID
+      result.modelID = modelID
+      result.metadata = metadata
+      result.updatedAt = updatedAt
+      // A previous model's derived summary is not a lossless handover transcript.
+      result.contextCheckpoint = nil
     case .commandRecorded(let metadata, let updatedAt):
       result.metadata = metadata
       result.updatedAt = updatedAt
@@ -350,6 +368,7 @@ package enum SessionSnapshotEvent: Sendable {
   )
   case messagesReplaced([AgentMessage], updatedAt: Date)
   case metadataChanged([String: JSONValue])
+  case providerTransitioned(providerID: String, modelID: String, metadata: [String: JSONValue], updatedAt: Date)
   case commandRecorded([String: JSONValue], updatedAt: Date)
   case contextCheckpointChanged(SessionContextCheckpoint, updatedAt: Date)
   case resumed(updatedAt: Date)

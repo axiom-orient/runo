@@ -1,0 +1,98 @@
+import Foundation
+
+/// A host-confirmed episode. Witnesses and intentions do not count as participants.
+/// The host owns the journal and interprets its own actor, topic and world identifiers.
+public struct SharedEpisode<World: Equatable & Sendable, Actor: Hashable & Sendable, Topic: Hashable & Sendable>: Sendable, Equatable {
+  public let world: World
+  public let revision: Int
+  public let at: Date
+  public let participants: Set<Actor>
+  public let topic: Topic
+
+  public init(world: World, revision: Int, at: Date, participants: Set<Actor>, topic: Topic) {
+    self.world = world
+    self.revision = revision
+    self.at = at
+    self.participants = participants
+    self.topic = topic
+  }
+}
+
+/// Stable preferences. A decision is a proposal, never a performed action.
+public struct Persona<Actor: Hashable & Sendable, Topic: Hashable & Sendable>: Sendable {
+  public enum Initiative: Sendable {
+    /// Keep returning to a familiar activity.
+    case familiar
+    /// Offer the least recently shared activity, preferring new experiences.
+    case explore
+    /// Follow the character's standing priority regardless of history.
+    case routine
+  }
+
+  public enum Move: Equatable, Sendable {
+    case invite(Topic)
+    case acknowledge(Topic)
+    case listen
+  }
+
+  public struct Turn<World: Equatable & Sendable>: Equatable, Sendable {
+    public let move: Move
+    public let memory: SharedEpisode<World, Actor, Topic>?
+  }
+
+  public let actor: Actor
+  public let interests: [Topic]
+  public let initiative: Initiative
+
+  public init(actor: Actor, interests: [Topic], initiative: Initiative) {
+    self.actor = actor
+    self.interests = interests
+    self.initiative = initiative
+  }
+
+  /// Only the host can offer a destination or admit an encounter there. A prior
+  /// visit, a planned route and an actual current encounter are distinct facts.
+  public func turn<World>(
+    with partner: Actor, in world: World, through revision: Int, at now: Date,
+    available: Set<Topic>, reunionAt: Topic? = nil,
+    episodes: [SharedEpisode<World, Actor, Topic>]
+  ) -> Turn<World> {
+    guard partner != actor, revision >= 0, now.timeIntervalSinceReferenceDate.isFinite else {
+      return Turn(move: .listen, memory: nil)
+    }
+    typealias Episode = SharedEpisode<World, Actor, Topic>
+    func earlier(_ a: Episode, _ b: Episode) -> Bool { (a.at, a.revision) < (b.at, b.revision) }
+    var latest: [Topic: Episode] = [:]
+    var seen: [Int: Episode] = [:]
+    for event in episodes where event.world == world && event.revision > 0
+      && event.revision <= revision && event.at <= now && event.at.timeIntervalSinceReferenceDate.isFinite {
+      if let prior = seen[event.revision], prior != event {
+        // Conflicting versions of a journal entry cannot justify a shared memory.
+        return Turn(move: .listen, memory: nil)
+      }
+      seen[event.revision] = event
+      guard available.contains(event.topic), event.participants.contains(actor),
+            event.participants.contains(partner) else { continue }
+      if let previous = latest[event.topic], !earlier(previous, event) { continue }
+      latest[event.topic] = event
+    }
+    if let reunionAt, available.contains(reunionAt), let event = latest[reunionAt] {
+      return Turn(move: .acknowledge(reunionAt), memory: event)
+    }
+    let choices = interests.filter { available.contains($0) }
+    guard var choice = choices.first else { return Turn(move: .listen, memory: nil) }
+    for candidate in choices.dropFirst() {
+      let current = latest[choice]
+      let alternative = latest[candidate]
+      switch initiative {
+      case .routine: break
+      case .familiar:
+        if let alternative, current.map({ earlier($0, alternative) }) ?? true { choice = candidate }
+      case .explore:
+        if let current, alternative.map({ earlier($0, current) }) ?? true { choice = candidate }
+      }
+    }
+    let memory = latest[choice] ?? latest.values.max(by: earlier)
+    return Turn(move: .invite(choice), memory: memory)
+  }
+}

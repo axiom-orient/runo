@@ -5,9 +5,17 @@ import Foundation
 /// Agent runtime depends on this protocol, not on any concrete provider
 /// module, so provider-specific status and retry metadata can cross the
 /// boundary without coupling durable execution to HTTP implementations.
+/// Certainty about this model request, never about an enclosing tool or external mutation.
+public enum ModelRequestFailureOutcome: Sendable, Equatable { case unknown, failed }
+
 public protocol ModelClientFailure: Error, LocalizedError, Sendable {
+  var modelFailureOutcome: ModelRequestFailureOutcome { get }
   var modelFailureCode: String { get }
   var modelFailureDetails: [String: JSONValue] { get }
+}
+
+public extension ModelClientFailure {
+  var modelFailureOutcome: ModelRequestFailureOutcome { .unknown }
 }
 
 public struct ModelInputFootprint: Sendable, Equatable {

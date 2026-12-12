@@ -12,7 +12,7 @@ import LanguageModelRuntime
 public enum ChatGPTRuntime {
   public static let providerID = "chatgpt.subscription"
   public static let capabilities: ModelCapabilities = [
-    .textInput, .textOutput, .streaming, .structuredOutput, .toolCalls,
+    .textInput, .imageInput, .textOutput, .streaming, .structuredOutput, .toolCalls,
   ]
 
   public static func makeRuntime(

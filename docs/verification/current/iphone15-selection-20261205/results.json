@@ -1,0 +1,31 @@
+{
+  "status": "PASS_SCOPED",
+  "device": "iPhone 15 / iOS 27.2.1 / 00008120-0006029E3AC0201E",
+  "inferenceRequests": 1,
+  "response": "response.json",
+  "relaunch": "relaunch-final.json",
+  "provider": "lino.kilo",
+  "actualModel": "liquid/lfm-3-1.7b:free",
+  "output": "selection preserved",
+  "method": "Physical-device qualification host using production AgentUIController/Manager/Runtime/Lino. Alternative provider readiness is controlled and never generates; live output is Lino.",
+  "preservation": {
+    "existingFilesChecked": 289,
+    "changedExistingFiles": [
+      "NativeAgentConsumer/physical-live-20261203/report.json"
+    ],
+    "preferencesUnchanged": true,
+    "ownedTestPathsRemaining": []
+  },
+  "modelFilesMetadataChecked": 4,
+  "modelMetadataChanges": [],
+  "unchangedSDKInputs": 751,
+  "sdkSourceDrift": [],
+  "hostSHA256": "36387c42a75a8e5da625cedeb0d46f5ba959f0a577aba9b3b9812caf85edb482",
+  "reusedVerification": "2026-12-05 Mac contracts/build/static checks; not rerun.",
+  "limits": [
+    "Not a new manual settings UI tap test; app-host controller workflow on physical device.",
+    "Original diagnostic report.json updated by normal app opening; all other 288 existing non-model files byte-identical, all preferences equal.",
+    "Initial relaunch harness sampled before UI loading; observation wait fixed, no additional inference performed.",
+    "Whole multi-provider release qualification remains separate."
+  ]
+}

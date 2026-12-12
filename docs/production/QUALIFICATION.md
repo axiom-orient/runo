@@ -1,62 +1,29 @@
-# Qualification — 현재 배포 범위와 남은 gate
+# Runo 출시 판단
 
-## Current · 2026-10-08
+## 2026-12-12
 
-현재 source 게시 범위는 최신 native 라이브러리, EmbeddingGemma 2, 저장·복구 보강이다.
-[메인 통합 검증](../verification/current/main-consolidation-20261008/REPORT.md)과
-[native 라이브러리 실기기 결과](../verification/current/native-libraries-20261007/REPORT.md),
-[embedding 실기기 결과](../verification/current/embedding-workflow-20261007/REPORT.md)를 각각 따른다.
-전체 상용 qualification은 실제 계정·OS 권한·host background/relaunch·전원 손실 검증이 남아 BLOCKED다.
-수동 source 릴리스와 전체 상용 gate 판정을 구별한다. 이전 검증을 현재 통과로 승계하지 않는다.
+**전체 출시 상태는 BLOCKED다.** [이번 대화·기억 검사 기록](../verification/current/memory-modes-20261212/results.json)은 해당 소스와 실행한 범위에만 적용한다.
 
-## Historical · 2026-09-20
+- macOS 호스트에서 Agent·기억·복구 관련 검사 124개, RunoPersona 4개, FolioAgentTools 1개, 공통 UI 컨트롤러 2개가 통과했다. RunoChatUI와 RunoUIIntegration은 각각 빌드했다.
+- 로컬 검색과 망각은 임시 SQLite, 원문 범위 제한은 FolioCore 0.8.0의 임시 자료함으로 확인했다. 모델 응답을 지정한 시험은 제어 흐름만 확인한다.
+- 실제 모델의 판단과 장기적인 성격 일관성, 기기별 실행, 원격 서비스 및 배포 조합은 이 검사의 범위 밖이다. 전체 출시 조건은 아래와 같다.
 
-**Source refactor 검증: local PASS. Production release: BLOCKED.** Linux x86_64 / Swift 6.2.1. 정확한 command/exit/source hash는 [verification index](../verification/README.md)와 [final JSON](../verification/current/final-verification.json)을 따른다. 입력의 과거 PASS는 합산하지 않는다.
+| 범위 | 남은 확인 |
+| --- | --- |
+| G0 계약 · G1 단위 | 제공자 경계, 실행기 교체 거부, 이전 도구 계약을 통한 복구, 설정 충돌과 초안 보존 |
+| G2 통합 | 최소 소비 앱에서 MLX 단독, 공통 채팅, 기본 조립, 선택형 Folio 0.8.0의 의존성과 실제 연결 |
+| G3 기기 | [지원 환경](../PACKAGING.md#지원-버전과-기능)별 Apple 입력 한도와 사용량, 모델 로드·취소·종료·재사용·해제 |
+| G4 외부 서비스 | 명시적으로 허용한 계정의 인증·철회, 요청 제한과 실패, 텍스트·이미지 처리 |
+| G5 앱 수명 | 여러 창, 백그라운드, 메모리 경고와 발열, 종료 후 복원 |
+| G6 저장과 복구 | Keychain과 파일의 동시 접근, 미확정 효과 확인, 저장 실패와 복구, Folio 문서·계정 변경 후 이전 승인 재사용 거부와 원격 모델 전환 차단 |
+| G7 배포 | 검토한 커밋과 배포 소스의 일치 여부 |
 
-## 이번 통과 범위
+실행하지 않은 항목은 NOT_RUN으로 기록한다. 환경 문제로 실패한 명령은 종료 코드와 로그를 남기고 SKIPPED_ENV로 구분한다. API 호출이나 쓰기의 결과가 불명확할 때는 원래 작업 기록을 먼저 조회한다.
 
-실제 manifest의 Core 57, Runtime 99, façade 3, Hub 10, AppleSystem common 10, Account 50, Text 3, Image 3과 Runo target/TextProvider build를 확인했다. Agent exact-source kernel은 571 Swift Testing + 3 XCTest이며 Manager를 제외한 임시 검증 manifest를 사용한다. wire 44개는 실제 local URLSession/HTTP fixture를 포함한다. **고유 850 Swift Testing + 3 XCTest = 853개**, Python source-closure 9 + release-boundary 14는 별도다.
+## Source package identity
 
-Account/Text/Image의 release tests와 TextProvider release build도 통과했다. Account/Text/Image는 각각 3회 반복했고 wire는 총 3회 통과했다. 반복은 고유 합계에 더하지 않는다. 6-package closure의 원본 SHA를 확인한 뒤 공개 README body를 consumer에서 컴파일·링크했다. Core projection/UTF-8 snapshot과 Linux의 명시적 unsupported account 동작만 실행했다.
+실행 증거에는 사용한 소스의 커밋, 변경 파일의 해시, 실제 명령과 종료 코드, 환경 및 대상 제품을 함께 기록한다. 로컬 변경이 있으면 HEAD만으로 소스를 식별할 수 없다. 배포본은 같은 리비전의 루트 매니페스트, 의존성 고정 파일, 제품 소스, 리소스, 라이선스와 NOTICE를 대조한다. 선택 패키지를 추출할 때는 [패키지 구성 절차](../PACKAGING.md#source-package-closures)를 따른다.
 
-53 manifest의 정적 dependency graph, 482 assertions, 1241 Swift 파일의 parse를 실행했다. 이를 전체 manifest `dump-package`나 Apple typecheck로 표시하지 않는다. unchanged Knowledge/ASK/MCP는 재검증하지 않았으며 source 보존만 확인한다.
+## 남아 있는 과거 기록
 
-## 현재 gate
-
-| Gate | 판정 | 필요한 증거 |
-|---|---|---|
-| G0 Contract | PASS_LOCAL | 공개 API 선언·pin 보존, 로컬 회귀, 외부 consumer compile/link |
-| G1 Unit | PASS_LOCAL | 위 실행 범위만; native 14개는 제외 |
-| G2 Integration | PARTIAL | 실제 local HTTP; native callback/Keychain/full composition 남음 |
-| G3 Native | NOT_RUN / BLOCKED | Apple SDK compile/link, Network callback ordering·deadline, native model settle/unload |
-| G4 Cloud | NOT_RUN / BLOCKED | 지원/사용 권한 확인, 승인된 실제 계정·이미지·quota·cancel |
-| G5 Host | PARTIAL / BLOCKED | public consumer의 pure 실행만; 앱 scene/background/logout/relaunch 미검증 |
-| G6 Security·Durability | PARTIAL / BLOCKED | parser/epoch는 로컬 검증; Keychain sync/process 경쟁·artifact crash·privacy 남음 |
-| G7 Source archive | final JSON 참조 | 보존·SHA/ZIP·추출본 source 검증; signed binary나 store release 아님 |
-
-## 환경 확인과 실패 의미
-
-`swiftc -typecheck`로 Network/CryptoKit/NaturalLanguage import를 각각 시도했고 모듈 부재로 실패했다. xcodebuild/xcrun도 없다. [environment-gates](../verification/current/environment-gates.json)에 정확한 diagnostic을 보존했다. 같은 사유로 full SDK build를 반복하지 않았다. native branch가 Linux에서 제외되어 생긴 0-test 실행을 통과라고 세지 않는다.
-
-Account의 `CallbackNativeTests` 14개는 구현했지만 실행하지 않았다. shutdown deadline이 실제 부하에서 적절한지, Swift 6 SDK annotation과 queue ordering이 일치하는지도 NOT_RUN이다. pure ledger의 receipt 순열 테스트는 native가 그 receipt를 제공한다는 증거가 아니다.
-
-## 지원 Apple 환경의 첫 실행
-
-```sh
-BUILD_ROOT="$(mktemp -d)"
-swift --version
-xcodebuild -version
-swift test --package-path Providers/ChatGPT/Account --scratch-path "$BUILD_ROOT/account" -Xswiftc -warnings-as-errors
-swift test --package-path Providers/ChatGPT/Account --scratch-path "$BUILD_ROOT/account" --filter CallbackNativeTests -Xswiftc -warnings-as-errors
-swift test --package-path Qualification/ChatGPTCompositionChecks --scratch-path "$BUILD_ROOT/composition" -Xswiftc -warnings-as-errors
-```
-
-실제 callback 성공·timeout·취소·이미 끝난 callback·동시 connection·over-admission·포트 점유 뒤 accepted count 0, cancellation receipt, immediate rebind를 확인한다. Account state/code/PKCE/token 검증·signOut/refresh/relogin을 Keychain과 연결한다. drain 실패 뒤 새 client/로그인으로 우회하지 않는다.
-
-## 나머지 검증 경계
-
-각 provider의 실제 artifact digest와 OS/device를 고정해 load→generate→warm reuse→cancel→settle→reuse→unload→reload를 기록한다. borrowed close는 resident unload가 아니다. low memory/storage, corrupted tokenizer, late callback, shared load의 waiter 취소를 구분한다.
-
-Keychain synchronizable/AfterFirstUnlock은 이번에 변경하지 않았다. 단일 Account actor는 다중 process/iCloud rotation lock이 아니다. device-only migration은 정책·데이터 보존·철회 계약부터 확정한다. Agent/Artifact의 process-kill·unknown outcome reconcile·atomic publication·lease/delete는 실제 filesystem/host에서 확인한다.
-
-ASKAgentTools/MCP 외부 dependency와 peer 검증은 남아 있다. 이전 imported-baseline의 resolution 실패를 이번 실행 실패로도, 이번 PASS로도 재분류하지 않는다. 실제 계정 suite의 `RUNO_LIVE_AUTH_FILE` / `RUNO_LIVE_IMAGES`는 승인된 opt-in만 사용한다. raw credential은 기록·패키징하지 않는다.
+[2026-12-05 iPhone 15 기록](../verification/current/iphone15-selection-20261205/results.json)은 당시 서버 경로 한 건과 재시작 후 선택 보존만 다룬다. MLX 추론, Apple 모델 사용량, 현재 작업본의 수명 관리에는 적용하지 않는다. 이전 보고서에서 인용한 나머지 실행 파일은 현재 작업 트리에 없다.

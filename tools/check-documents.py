@@ -12,7 +12,7 @@ try:
     from markdown_it import MarkdownIt
 except ImportError as error:
     raise SystemExit(
-        "Document checking requires markdown-it-py (tested: 4.2.0); no check was run."
+        "Document checking requires markdown-it-py (tested: 4.3.0); no check was run."
     ) from error
 
 ROOT = Path(__file__).resolve().parents[1]

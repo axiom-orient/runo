@@ -1,9 +1,9 @@
-LiteRT-LM 0.18.0 — Google LLC / The ODML Authors
-https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.18.0
+LiteRT-LM 0.20.1 — Google LLC / The ODML Authors
+https://github.com/google-ai-edge/LiteRT-LM/releases/tag/v0.20.1
 
 Official binary archives are referenced by URL and exact SHA-256. This source
 package does not redistribute their binary bytes or model weights. LICENSE is
-copied verbatim from the official 0.18.0 iOS framework. When redistributing the
+copied verbatim from the official 0.20.1 iOS framework. When redistributing the
 framework, retain its upstream LICENSE and third_party_licenses.bundle.
 
 Model licensing remains attached to the exact separately acquired model artifact.

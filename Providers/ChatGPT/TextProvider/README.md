@@ -9,4 +9,4 @@
 기존 `ChatGPTAgentFactory`는 [선택형 ChatGPTAgent](../../../Agent/RunoPackage/Packages/ChatGPTAgent/README.md)로 이동했다.
 factory 사용자는 `import ChatGPTAgent`를 추가한다. 텍스트 선택이 image capability를 켜지 않는다.
 
-실계정/native 전체 검증 여부는 [workspace verification](../../../docs/verification/README.md)을 따른다.
+실계정/native 전체 검증 여부는 [출시 판단](../../../docs/production/QUALIFICATION.md)을 따른다.

@@ -30,7 +30,7 @@ Optional product는 kernel 사용의 전제조건이 아니다. 각 선택 produ
 | [ChatGPTAgent](ChatGPTAgent/Package.swift) | ChatGPTAgent | Text provider와 AgentManager의 선택형 조립 |
 | [ChatGPTImageCapability](ChatGPTImageCapability/Package.swift) | ChatGPTImageCapability | 명시 Image 도구·skills·catalog·layers |
 | [AppleSystemModelProvider](../../../Providers/AppleSystemModel/Package.swift) | AppleSystemModelProvider | Apple Foundation Models runtime adapter |
-| [LEAPProvider](../../../Providers/LEAP/Package.swift) | LEAPProvider | LEAP text provider, LFM2 GGUF Hub installer와 별도 voice/native lifecycle |
+| [LEAPProvider](../../../Providers/LEAP/Package.swift) | LEAPProvider | LEAP text provider, LFM2/LFM3 text GGUF Hub installer와 별도 voice/native lifecycle |
 | [LiteRTProvider](../../../Providers/LiteRT/Package.swift) | LiteRTProvider | LiteRT-LM runtime과 `.litertlm` Hub installer |
 | [MLXProvider](../../../Providers/MLX/Package.swift) | MLXProvider, MLXModelRegistry | MLX model runtime과 safetensors Hub installer |
 | [RunoMCP](RunoMCP/Package.swift) | RunoMCP | Remote MCP tool adapter; peer/transport/auth lifecycle은 host-owned |

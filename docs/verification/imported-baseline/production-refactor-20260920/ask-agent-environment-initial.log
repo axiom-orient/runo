@@ -1,2 +1,0 @@
-Fetching https://github.com/swiftlang/swift-markdown.git
-error: Git command 'git -C /home/oai/.cache/org.swift.swiftpm/repositories/swift-markdown-5ccdcf70 config --get remote.origin.url' failed: fatal: cannot change to '/home/oai/.cache/org.swift.swiftpm/repositories/swift-markdown-5ccdcf70': No such file or directory

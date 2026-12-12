@@ -1,0 +1,77 @@
+name: RunoConsumer
+options:
+  deploymentTarget:
+    iOS: '26.5'
+  bundleIdPrefix: dev.runo.qualification
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGNING_ALLOWED: YES
+    CODE_SIGN_IDENTITY: "-"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 9
+packages:
+  Runo:
+    path: ../..
+targets:
+  RunoConsumer:
+    type: application
+    platform: iOS
+    sources: [App]
+    configFiles:
+      Debug: DeviceSigning.xcconfig
+      Release: DeviceSigning.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.nativeagent.qualification.consumer
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: Runo UI
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+        "CODE_SIGN_STYLE[sdk=iphoneos*]": Automatic
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Simulator.entitlements
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: 'AI 계정 연결의 로컬 콜백을 수신합니다.'
+    dependencies:
+      - package: Runo
+        product: RunoUIIntegration
+      - package: Runo
+        product: Runo
+      - package: Runo
+        product: RunoManager
+      - package: Runo
+        product: LanguageModelCore
+      - package: Runo
+        product: LanguageModelRuntime
+      - package: Runo
+        product: ChatGPTAccount
+      - package: Runo
+        product: ChatGPTTextProvider
+  RunoConsumerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    configFiles:
+      Debug: DeviceSigning.xcconfig
+      Release: DeviceSigning.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.nativeagent.qualification.consumer.uitests
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+        "CODE_SIGN_STYLE[sdk=iphoneos*]": Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: RunoConsumer
+schemes:
+  RunoConsumer:
+    build:
+      targets:
+        RunoConsumer: all
+    test:
+      targets:
+        - name: RunoConsumerUITests
+          parallelizable: false
+      gatherCoverageData: false

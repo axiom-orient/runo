@@ -4,6 +4,7 @@ import RunoPresentation
 /// Provider-neutral settings composition. Hosts supply controls and effects;
 /// the shared card renders identity, readiness and externally styled content.
 public struct AgentUISettingsCard<Content: View>: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     private let provider: AgentUIProvider
     private let state: AgentUIConnectionState
@@ -18,7 +19,9 @@ public struct AgentUISettingsCard<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 AgentUIProviderMark(provider: provider, color: style.statusColor(state))
@@ -27,7 +30,7 @@ public struct AgentUISettingsCard<Content: View>: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(provider.title).font(style.headline.weight(.semibold))
-                        Text(state.title)
+                        Text(l(state.title))
                             .font(style.smallCaption.weight(.semibold))
                             .foregroundStyle(style.statusColor(state))
                     }

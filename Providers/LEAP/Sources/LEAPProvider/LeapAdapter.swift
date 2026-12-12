@@ -216,7 +216,7 @@ extension LeapTextSessionLoader {
     // QAD is a text-only GGUF. Use the local-file API with companion-file
     // discovery disabled so a neighboring projector or audio asset can never
     // be pulled into this resident session. mmap keeps the approximately
-    // 696 MB weights file file-backed and makes its pages reclaimable under
+    // 1.05 GB weights file file-backed and makes its pages reclaimable under
     // memory pressure. The 8,192-token context leaves useful headroom for
     // multi-turn text while remaining a finite device-side allocation.
     let options = LiquidInferenceEngineOptions(

@@ -1144,19 +1144,19 @@ struct ChatGPTTests {
     #expect(await mediaTransport.requests.isEmpty)
   }
 
-  @Test func imageProtocolProfileMatchesCodexRust01610Provenance() {
+  @Test func imageProtocolProfileMatchesCodexRust01740Provenance() {
     let profile = ChatGPTProtocolProfile.codexSubscription
-    #expect(profile.clientVersion == "0.161.0")
+    #expect(profile.clientVersion == "0.174.0")
     #expect(
       profile.sourceRevision
-        == "openai/codex:rust-v0.161.0@979011409de0a60b52f179721948e65531d26144")
+        == "openai/codex:rust-v0.174.0@2d42293d1d32079068f1e4ed8aa70fdbf146ec01")
     #expect(
       profile.imageGenerationsEndpoint.absoluteString
         == "https://chatgpt.com/backend-api/codex/images/generations")
     #expect(
       profile.imageEditsEndpoint.absoluteString
         == "https://chatgpt.com/backend-api/codex/images/edits")
-    #expect(ChatGPTImageClient.model == "gpt-image-2")
+    #expect(ChatGPTImageClient.model == "gpt-image-2.6-flare")
     #expect(ChatGPTImageClient.maximumEditImages == 5)
     #expect(ChatGPTImageClient.maximumInputImageBytes == 50 * 1_024 * 1_024)
     #expect(ChatGPTImageClient.maximumImageBytes == 32 * 1_024 * 1_024)
@@ -1197,20 +1197,20 @@ struct ChatGPTTests {
     #expect(request.url == ChatGPTProtocolProfile.codexSubscription.imageGenerationsEndpoint)
     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer header.payload.signature")
     #expect(request.value(forHTTPHeaderField: "Chatgpt-Account-Id") == "account-1")
-    #expect(request.value(forHTTPHeaderField: "Version") == "0.161.0")
+    #expect(request.value(forHTTPHeaderField: "Version") == "0.174.0")
     #expect(request.value(forHTTPHeaderField: "Originator") == "codex_cli_rs")
     #expect(
       request.value(forHTTPHeaderField: "x-codex-image-turn-id")
         == "00000000-0000-4000-8000-000000000001")
     #if os(macOS)
-      #expect(request.value(forHTTPHeaderField: "User-Agent") == "codex_cli_rs/0.161.0 (macOS; arm64)")
+      #expect(request.value(forHTTPHeaderField: "User-Agent") == "codex_cli_rs/0.174.0 (macOS; arm64)")
     #endif
     let body = try #require(request.httpBody)
     let object = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
     #expect((object["prompt"] as? String)?.hasPrefix("a red fox in a field") == true)
     #expect((object["prompt"] as? String)?.contains("fully opaque PNG background") == true)
     #expect(object["background"] as? String == "auto")
-    #expect(object["model"] as? String == "gpt-image-2")
+    #expect(object["model"] as? String == "gpt-image-2.6-flare")
     #expect(object["quality"] as? String == "medium")
     #expect(object["size"] as? String == "1024x1536")
     #expect(object["n"] == nil)

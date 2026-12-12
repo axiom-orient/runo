@@ -85,6 +85,8 @@ class DistributionManifestTests(unittest.TestCase):
             'ChatGPTTextProvider': dump(ROOT / 'Providers/ChatGPT/TextProvider'),
             'AppleSystemModelProvider': dump(ROOT / 'Providers/AppleSystemModel'),
             'ChatGPTImageCapability': dump(ROOT / 'Agent/RunoPackage/Packages/ChatGPTImageCapability'),
+            'LinoProvider': dump(ROOT / 'Providers/Lino'),
+            'RunoLinoTransport': dump(ROOT / 'Providers/Lino'),
         }
     def test_binary_distribution_preserves_leaf_url_and_checksum(self):
         self.assertEqual(binary_identity_errors(self.root, self.binary_leaf), [])
@@ -119,11 +121,12 @@ class DistributionManifestTests(unittest.TestCase):
     def test_products_select_concrete_modules_without_composition_targets(self):
         self.assertEqual(concrete_product_errors(self.root), [])
         products = {product['name'] for product in self.root['products']}
-        for required in ['Runo', 'RunoDomain', 'LanguageModelCore',
+        for required in ['Runo', 'RunoDomain', 'LanguageModelCore', 'ModelHub', 'RunoChatUI', 'RunoUIIntegration',
                          'LanguageModelRuntime', 'ChatGPTAccount', 'ChatGPTTextProvider',
                          'ChatGPTImage', 'ChatGPTImageCapability', 'AppleSystemModelProvider',
-                         'MLXProvider', 'MLXModelRegistry', 'LEAPProvider']:
+                         'MLXProvider', 'MLXModelRegistry', 'LEAPProvider', 'LinoProvider']:
             self.assertIn(required, products)
+        self.assertNotIn('RunoLinoTransport', products)
         mutant = copy.deepcopy(self.root)
         mutant['products'][0]['targets'].append('ChatGPTAccount')
         self.assertTrue(concrete_product_errors(mutant))
@@ -149,11 +152,17 @@ class DistributionManifestTests(unittest.TestCase):
         next(target for target in mutant['targets'] if target['name'] == 'inference_engine')['checksum'] = '0' * 64
         self.assertTrue(leap_native_errors(mutant, self.leap_owner))
 
-    def test_leap_binary_deployment_floors_are_honest(self):
-        for manifest in [self.root, self.leaves['LEAPProvider'], self.leap_owner]:
+    def test_declared_product_deployment_floors_match_supported_baseline(self):
+        root_platforms = {entry['platformName']: entry['version'] for entry in self.root['platforms']}
+        self.assertEqual(root_platforms, {'ios': '17.0', 'macos': '26.0'})
+        for manifest in [self.leaves['MLXProvider'], dump(ROOT / 'UI/Chat'), dump(ROOT / 'UI/Integration')]:
+            self.assertEqual({p['platformName']: p['version'] for p in manifest['platforms']}, root_platforms)
+        lino_platforms = {entry['platformName']: entry['version'] for entry in self.providers['LinoProvider']['platforms']}
+        self.assertEqual(lino_platforms, {'ios': '17.0', 'macos': '14.0'})
+        for manifest in [self.leaves['LEAPProvider'], self.leap_owner]:
             platforms = {entry['platformName']: entry['version'] for entry in manifest['platforms']}
-            self.assertEqual(platforms['ios'], '26.5')
-            self.assertEqual(platforms['macos'], '26.0')
+            self.assertEqual(platforms['ios'], '17.0')
+            self.assertEqual(platforms['macos'], '15.0')
 
     def test_core_and_kernel_preserve_dependency_direction(self):
         for name, forbidden in {

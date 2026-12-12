@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NativeAI source/graph/syntax guards. Never a native SDK or inference qualification."""
+"""Runo source/graph/syntax guards. Never a native SDK or inference qualification."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import argparse, hashlib, json, os, platform, re, subprocess
@@ -9,6 +9,10 @@ OUT = Path(os.environ.get("NATIVEAI_VERIFICATION_OUTPUT", ROOT / "docs/verificat
 HOLD = ROOT / "MigrationHold"
 IGNORED = {".git", ".build", ".swiftpm", "__pycache__", "design-input", "imported-baseline"}
 checks = []
+MODEL_IMPORTS = {
+    "Model/LanguageModelCore": {"Foundation", "CoreFoundation"},
+    "Model/LanguageModelRuntime": {"Foundation", "LanguageModelCore"},
+}
 
 def check(name, condition, scope):
     checks.append({"name": name, "status": "PASS" if condition else "FAIL", "scope": scope})
@@ -30,6 +34,55 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--skip-syntax", action="store_true", help="Graph/source guards only; syntax is explicitly NOT_RUN")
 args = parser.parse_args()
 manifests = sorted(p for p in ROOT.rglob("Package.swift") if not IGNORED.intersection(p.parts))
+distribution = json.loads(subprocess.check_output(
+    ["swift", "package", "--package-path", str(ROOT), "dump-package"], text=True, timeout=60))
+distribution_targets = {target["name"]: target for target in distribution["targets"]}
+distribution_edges = {
+    name: {value[0] for dependency in target.get("dependencies", [])
+           for kind, value in dependency.items() if kind in {"target", "byName", "product"}}
+    for name, target in distribution_targets.items()
+}
+provider_modules = {name for name, target in distribution_targets.items()
+                    if target.get("path", "").startswith("Providers/")}
+folio_adapter = "Knowledge/FolioAgentTools"
+check("Folio is absent from root dependency resolution",
+      not any(dep.get("identity", "").lower() in {"folio", "folioagenttools"}
+              for item in distribution["dependencies"] for group in item.values() for dep in group),
+      "root evaluated manifest")
+for name, expected in {
+    "LanguageModelCore": set(),
+    "LanguageModelRuntime": {"LanguageModelCore"},
+    "RunoDomain": {"LanguageModelCore"},
+    "RunoPersona": set(),
+    "RunoMemoryProjection": {"CSQLite"},
+    "RunoMemory": {"RunoDomain", "RunoMemoryProjection", "Runo", "LanguageModelRuntime"},
+    "RunoManager": {"Runo", "RunoDomain", "RunoSkills", "LanguageModelCore", "LanguageModelRuntime"},
+    "RunoExecution": {"RunoDomain", "LanguageModelRuntime"},
+    "RunoLinoTransport": set(),
+    "LinoProvider": {"RunoLinoTransport", "LanguageModelCore", "LanguageModelRuntime"},
+    "RunoChatUI": {"ModelHub", "RunoUI", "RunoManager", "Runo", "RunoDomain", "RunoSkills",
+                   "LanguageModelCore", "LanguageModelRuntime"},
+}.items():
+    check("distribution target dependencies: " + name,
+          name in distribution_targets and distribution_edges[name] == expected, "root evaluated manifest")
+for name, target in distribution_targets.items():
+    if name not in {"RunoChatUI", "MLXProvider"} and not target.get("path", "").startswith("Agent/RunoPackage/Sources/"):
+        continue
+    reachable, pending = set(), [name]
+    while pending:
+        current = pending.pop()
+        if current in reachable:
+            continue
+        reachable.add(current)
+        pending.extend(distribution_edges.get(current, set()) - reachable)
+    if name == "MLXProvider":
+        forbidden = (provider_modules - {"MLXProvider", "MLXModelRegistry"}) | {"ASK", "FolioCore", "Lino"}
+        check("MLX is usable independently of Agent, UI and other providers",
+              not reachable.intersection(forbidden) and not any(n.startswith("Runo") for n in reachable),
+              "root evaluated target graph")
+    else:
+        check("no transitive concrete provider: " + name,
+              not reachable.intersection(provider_modules | {"FolioCore", "Lino", "ASK"}), "root evaluated target graph")
 graph = {}
 for manifest in manifests:
     edges = []
@@ -50,6 +103,18 @@ for manifest in manifests:
         elif url:
             external_aliases.add((alias[1] if alias else url[1].rstrip('/').split('/')[-1].removesuffix('.git')).lower())
     graph[manifest.parent] = edges
+    relative_package = manifest.parent.relative_to(ROOT).as_posix()
+    if relative_package == folio_adapter:
+        check("Folio SDK version and adapter boundary",
+              external_aliases == {"folio"} and set(edges) == {ROOT / "Agent/RunoPackage", ROOT / "Model/LanguageModelCore"}
+              and re.search(r'url:\s*"https://github\.com/axiom-orient/Folio\.git",\s*exact:\s*"0\.8\.0"', text),
+              relative_package)
+    else:
+        check("Folio stays optional: " + relative_package,
+              "folio" not in external_aliases and ROOT / folio_adapter not in edges, "declared SwiftPM edges")
+    if relative_package in MODEL_IMPORTS or relative_package in {"UI/Chat", "Agent/RunoPersona"}:
+        check("no external package dependency: " + relative_package,
+              not external_aliases, "standalone package manifest")
     # Renaming a directory changes SwiftPM's default identity, even when product name is stable.
     for alias in re.findall(r'\.product\([^)]*?package:\s*"([^"]+)"', text, re.S):
         check("product package identity: " + str(manifest.relative_to(ROOT)) + " :: " + alias,
@@ -71,9 +136,9 @@ check("local package graph is acyclic", all(acyclic(node) for node in graph), "a
 for relative in ("Agent/RunoPackage", "Model/LanguageModelCore", "Model/LanguageModelRuntime",
                  "Model/NativeLanguageModels", "Model/FoundationModelsBridge", "Model/ModelArtifactStore",
                  "Model/ModelHub", "Providers/AppleSystemModel", "Providers/MLX", "Providers/LiteRT",
-                 "Providers/LEAP", "Providers/ChatGPT/Account", "Providers/ChatGPT/Text",
+                 "Providers/LEAP", "Providers/Lino", "Providers/ChatGPT/Account", "Providers/ChatGPT/Text",
                  "Providers/ChatGPT/TextProvider", "Providers/ChatGPT/Image", "Knowledge/ASK",
-                 "Knowledge/ASK/Packages/ASKAgentTools"):
+                 "Knowledge/ASK/Packages/ASKAgentTools", folio_adapter):
     check("required package exists: " + relative, (ROOT / relative / "Package.swift").is_file(), relative)
 
 check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/RunoPackage"]) == {
@@ -81,6 +146,19 @@ check("Agent kernel selects only Core and Runtime", set(graph[ROOT / "Agent/Runo
 check("Runtime selects only Core", set(graph[ROOT / "Model/LanguageModelRuntime"]) == {
     ROOT / "Model/LanguageModelCore"}, "Runtime manifest")
 check("Core has no package dependencies", graph[ROOT / "Model/LanguageModelCore"] == [], "Core manifest")
+check("Persona accepts only host values", graph.get(ROOT / "Agent/RunoPersona") == []
+      and imports(source_text(ROOT / "Agent/RunoPersona")) <= {"Foundation"}, "standalone character decisions")
+check("Chat UI leaf has no concrete provider dependencies", set(graph[ROOT / "UI/Chat"]) == {
+    ROOT / "UI", ROOT / "Agent/RunoPackage", ROOT / "Model/LanguageModelCore",
+    ROOT / "Model/LanguageModelRuntime", ROOT / "Model/ModelHub"}, "Chat UI manifest")
+check("Chat UI has no concrete provider imports",
+      not imports(source_text(ROOT / "UI/Chat")).intersection(provider_modules | {
+          "FoundationModels", "MLX", "MLXLLM", "LeapSDK", "CLiteRTLM", "Lino", "FolioCore", "ASK"
+      }), "UI/Chat/Sources")
+check("Lino selects only Core and Runtime", set(graph[ROOT / "Providers/Lino"]) == {
+    ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}, "Lino manifest")
+transport = "\n".join(p.read_text() for p in (ROOT / "Providers/Lino/Sources/RunoLinoTransport").glob("*.swift"))
+check("private Lino transport imports only Foundation", imports(transport) == {"Foundation"}, "stateless wire boundary")
 check("ASK root does not select its optional Agent adapter", ROOT / "Knowledge/ASK/Packages/ASKAgentTools" not in graph[ROOT / "Knowledge/ASK"], "ASK manifest")
 
 for manifest in manifests:
@@ -88,18 +166,24 @@ for manifest in manifests:
     text = source_text(package)
     actual_imports = imports(text)
     relative = str(package.relative_to(ROOT))
+    if relative == folio_adapter:
+        check("Folio adapter imports only contracts and FolioCore",
+              actual_imports == {"Foundation", "FolioCore", "RunoDomain", "LanguageModelCore"}, relative)
+    else:
+        check("no concrete Folio import: " + relative,
+              not any(name.startswith("Folio") for name in actual_imports), relative + "/Sources")
     if package.is_relative_to(ROOT / "Providers"):
         check("provider has no Agent/ASK imports: " + relative,
-              not any(name.startswith("Runo") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
+              not any((name.startswith("Runo") and name != "RunoLinoTransport") or name in {"ASK", "NativeLanguageModels"} for name in actual_imports), relative + "/Sources")
     if package == ROOT / "Agent/RunoPackage":
+        check("Agent has no distribution provider imports", not actual_imports.intersection(provider_modules), relative + "/Sources")
         check("Agent has no concrete provider imports", not actual_imports.intersection({
             "FoundationModels", "MLX", "MLXProvider", "LiteRTProvider", "LEAPProvider", "LeapSDK",
             "ChatGPTAccount", "ChatGPTText", "ChatGPTTextProvider", "ChatGPTImage", "ASK"}), relative + "/Sources")
-    if package in {ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}:
-        check("common model has no Agent/vendor/knowledge imports: " + relative,
-              not any(name.startswith("Runo") or name in {
-                  "FoundationModels", "MLX", "MLXLLM", "LeapSDK", "CLiteRTLM", "ASK", "ChatGPTAccount"
-              } for name in actual_imports), relative + "/Sources")
+    if relative in MODEL_IMPORTS:
+        unexpected = actual_imports - MODEL_IMPORTS[relative]
+        check("common model imports stay within contract: " + relative,
+              not unexpected, relative + "/Sources, unexpected imports " + str(sorted(unexpected)))
     if package == ROOT / "Knowledge/ASK":
         check("ASK root has no Agent imports", not any(name.startswith("Runo") for name in actual_imports), relative + "/Sources")
 
@@ -152,8 +236,8 @@ check("MapKit placemark API is absent",
 check("Retired migration entrypoints are absent",
       not any((HOLD / path).is_file() for path in ("Aco/Package.swift", "RunoRelease/scripts/release.py")),
       "explicit source/API retirement; ignored caches are outside scope")
-for url, version in (("https://github.com/ml-explore/mlx-swift", "0.32.3"),
-                     ("https://github.com/ml-explore/mlx-swift-lm", "3.32.3")):
+for url, version in (("https://github.com/ml-explore/mlx-swift", "0.33.0"),
+                     ("https://github.com/ml-explore/mlx-swift-lm", "3.33.0")):
     pattern = re.escape(url) + r'"\s*,\s*exact:\s*"' + re.escape(version) + '"'
     check("Current exact MLX pin: " + version,
           all(re.search(pattern, read(path)) for path in ("Package.swift", "Providers/MLX/Package.swift")),

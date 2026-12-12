@@ -17,14 +17,14 @@ import tempfile
 import threading
 import traceback
 
-from apple_package_runner import run_package_command, uses_xcode_ios_runner, xcodebuild_command
+from apple_package_runner import run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('NATIVEAI_VERIFICATION_OUTPUT', ROOT / 'docs/verification/current')).resolve()
 MODULES = {
     'ChatGPTAccount': ('Account', ['ChatGPTProtocol.swift', 'ChatGPTAccountPayload.swift', 'ChatGPTTransport.swift']),
     'ChatGPTText': ('Text', ['ChatGPTTextTypes.swift', 'ChatGPTTextPayload.swift', 'SSEParser.swift', 'ChatGPTTextWire.swift', 'ChatGPTToolWireCodec.swift']),
-    'ChatGPTImage': ('Image', ['ChatGPTImageTypes.swift', 'ChatGPTImageLimits.swift', 'ChatGPTImageWireCodec.swift']),
+    'ChatGPTImage': ('Image', ['ChatGPTImageTypes.swift', 'ChatGPTImageOutput.swift', 'ChatGPTImageGIF.swift', 'ChatGPTImageLimits.swift', 'ChatGPTImageWireCodec.swift']),
 }
 TESTS = ['ChatGPTAccountPayloadTests.swift', 'ChatGPTImageErrorTests.swift',
          'ChatGPTWireBoundaryTests.swift', 'ChatGPTTransportLifecycleTests.swift', 'ChatGPTURLSessionTests.swift']
@@ -109,7 +109,7 @@ def http_fixture():
         thread.join()
 
 
-def run(work):
+def run(work, host=False):
     if work == ROOT or work.is_relative_to(ROOT):
         raise SystemExit('Qualification scratch must be outside the source workspace.')
     OUT.mkdir(parents=True, exist_ok=True)
@@ -142,13 +142,13 @@ let strict: [SwiftSetting] = [.swiftLanguageMode(.v6), .enableUpcomingFeature("E
 ], swiftLanguageModes: [.v6])
 '''.replace('path: CORE', 'path: ' + json.dumps(str(core)))
     (work/'Package.swift').write_text(manifest)
-    if uses_xcode_ios_runner():
+    if uses_xcode_ios_runner() and not host:
         command = xcodebuild_command(work, 'test', work/'.derived-data')
     else:
-        command = ['swift', 'test', '--package-path', str(work), '-j', '4', '-Xswiftc', '-warnings-as-errors']
+        command = swift_package_command(work, 'test')
     with http_fixture() as (url, requests, fixture_errors):
         environment = {**os.environ, 'NATIVEAI_HTTP_FIXTURE_URL': url}
-        if uses_xcode_ios_runner():
+        if uses_xcode_ios_runner() and not host:
             environment['TEST_RUNNER_NATIVEAI_HTTP_FIXTURE_URL'] = url
         with (OUT/'chatgpt-wire.log').open('w') as log:
             code = run_package_command(
@@ -167,7 +167,8 @@ let strict: [SwiftSetting] = [.swiftLanguageMode(.v6), .enableUpcomingFeature("E
                       'mechanism': 'Production URLSessionChatGPTTransport + local HTTP sockets; no URLProtocol replacement.'},
         'excluded': ['ChatGPTAccountSession/CryptoKit/Keychain/loopback login', 'ChatGPTTextSession/ModelClient',
                      'ChatGPTImageClient', 'Agent adapters', 'live ChatGPT account/network E2E'],
-        'note': 'Gate fixtures prove ordering only. On macOS the test runs on the discovered iOS Simulator. Local URLSession tests prove real local HTTP behavior, not ChatGPT service compatibility.',
+        'runner': 'ios-simulator' if uses_xcode_ios_runner() and not host else 'host-contracts',
+        'note': 'Gate fixtures prove ordering only. Local URLSession tests prove real local HTTP behavior on the selected platform, not ChatGPT service compatibility.',
     }
     (OUT/'chatgpt-wire.json').write_text(json.dumps(report, ensure_ascii=False, indent=2)+'\n')
     print(json.dumps({k: report[k] for k in ('status', 'exitCode', 'swiftTestingCount')}), flush=True)
@@ -175,9 +176,10 @@ let strict: [SwiftSetting] = [.swiftLanguageMode(.v6), .enableUpcomingFeature("E
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host', action='store_true', help='Run host wire contracts without an iOS Simulator; not an iOS runtime gate.')
     parser.add_argument('--scratch', type=Path, help='Optional reusable exact-source qualification directory outside the workspace')
     args = parser.parse_args()
     if args.scratch:
-        raise SystemExit(run(args.scratch.resolve()))
+        raise SystemExit(run(args.scratch.resolve(), args.host))
     with tempfile.TemporaryDirectory(prefix='chatgpt-exact-wire-') as directory:
-        raise SystemExit(run(Path(directory)))
+        raise SystemExit(run(Path(directory), args.host))

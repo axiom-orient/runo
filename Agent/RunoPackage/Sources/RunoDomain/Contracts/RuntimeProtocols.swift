@@ -9,6 +9,12 @@ public protocol ToolExecutor: Sendable {
     ) async throws -> ToolResult
 }
 
+/// A dispatcher can resolve different operations behind one advertised tool.
+/// Bind the approval identity and the callable together for this invocation only.
+package protocol ApprovalBindingExecutor: ToolExecutor {
+    func bindForApproval(_ call: ToolCall) async throws -> ClosureToolExecutor
+}
+
 public protocol ToolPack: Sendable {
     var packID: String { get }
     func executors() -> [any ToolExecutor]

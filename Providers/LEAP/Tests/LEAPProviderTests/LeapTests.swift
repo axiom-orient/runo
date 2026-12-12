@@ -134,25 +134,26 @@ final class LeapTests: XCTestCase {
 
   func testPinnedQADTextModelIsExactAndValidated() throws {
     let model = LeapTextModel.qad
-    XCTAssertEqual(model.repositoryID, "LiquidAI/LFM2.5-2.6B-GGUF")
-    XCTAssertEqual(model.revision, "84022ce711b28455e8c4fc364ce68c00cf995875")
-    XCTAssertEqual(model.modelPath, "LFM2.5-2.6B-QAD-Q4_0.gguf")
+    XCTAssertEqual(LeapTextModel.default, model)
+    XCTAssertEqual(model.repositoryID, "LiquidAI/LFM3-1.7B-GGUF")
+    XCTAssertEqual(model.revision, "cd0c74c575b5c416f3011b5b4c298077f26ca8c2")
+    XCTAssertEqual(model.modelPath, "LFM3-1.7B-QAD-Q4_0.gguf")
     XCTAssertEqual(model.manifest.files.count, 1)
-    XCTAssertEqual(model.manifest.files[0].byteCount, 1_593_894_944)
+    XCTAssertEqual(model.manifest.files[0].byteCount, 1_049_615_680)
     XCTAssertEqual(
       model.manifest.files[0].sha256.rawValue,
-      "a247afd6414918eac8e520a9e6137dc271235461ecbe1180462221d5b8d40b03")
+      "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452")
     XCTAssertEqual(
       model.manifestDigest.rawValue,
-      "5c68f7dc81e7a85e225dc9cf1840b7a419b104ef1c63229ac5c1c612f35eb549")
+      "2fd34f531ed925355213001385e483a9417a5a238597d382a3d222eb914a0569")
     XCTAssertEqual(model.identity.modelPath, model.modelPath)
     XCTAssertEqual(model.identity.manifestDigest, model.manifestDigest)
-    XCTAssertEqual(model.manifest.totalBytes, 1_593_894_944)
+    XCTAssertEqual(model.manifest.totalBytes, 1_049_615_680)
+    XCTAssertTrue(LEAPProviderConnector.modelID(model).hasPrefix("lfm3-qad-"))
   }
 
   func testPinnedQAD1_2BTextModelIsExactAndValidated() throws {
-    let model = LeapTextModel.default
-    XCTAssertEqual(model, .qad1_2B)
+    let model = LeapTextModel.qad1_2B
     XCTAssertEqual(model.repositoryID, "LiquidAI/LFM2.5-1.2B-Instruct-GGUF")
     XCTAssertEqual(model.revision, "6767265158422fb8a19c62ceb45f16f05363615b")
     XCTAssertEqual(model.modelPath, "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf")
@@ -173,7 +174,7 @@ final class LeapTests: XCTestCase {
     XCTAssertNotEqual(model.identity, LeapTextModel.qad.identity)
   }
 
-  func testDefaultTextPrepareRoutesToLFM1_2BWithoutNativeInference() async throws {
+  func testDefaultTextPrepareRoutesToLFM3QADWithoutNativeInference() async throws {
     let root = try temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: root) }
     let store = try ModelArtifactStore(rootURL: root, minimumFreeBytes: 0)
@@ -186,9 +187,9 @@ final class LeapTests: XCTestCase {
       XCTFail("The test downloader stops before downloading any model")
     } catch LeapError.nativeFailure {}
     let observed = await downloader.observed
-    XCTAssertEqual(observed?.repositoryID, LeapTextModel.qad1_2B.repositoryID)
-    XCTAssertEqual(observed?.revision, LeapTextModel.qad1_2B.revision)
-    XCTAssertEqual(observed?.manifest, LeapTextModel.qad1_2B.manifest)
+    XCTAssertEqual(observed?.repositoryID, LeapTextModel.qad.repositoryID)
+    XCTAssertEqual(observed?.revision, LeapTextModel.qad.revision)
+    XCTAssertEqual(observed?.manifest, LeapTextModel.qad.manifest)
   }
 
   func testManagedTextPrepareIsVerifiedIdempotentAndIdentityBound() async throws {
@@ -449,7 +450,7 @@ final class LeapTests: XCTestCase {
   }
 
   func testCurrentNativeSDKVersion() {
-    XCTAssertEqual(LeapSDKVersion.shared.version, "0.11.0-SNAPSHOT")
+    XCTAssertEqual(LeapSDKVersion.shared.version, "0.11.0-4-SNAPSHOT")
   }
 
   func testNativeGenerationOptionsPreserveSchemaWhenSettingSampling() throws {

@@ -1,24 +1,18 @@
 # ADR-0004 — 실제 SDK 루트와 선택형 adapter
 
-- 날짜: 2026-09-20
-- 상태: 채택·구조 적용. Apple runtime qualification은 별도.
-
-## 문제
-
-Runo 폴더 자체에는 manifest가 없고 실제 kernel package가 세 단계 아래에 있었다.
-루트 Integrations에는 production adapter와 검증용 package가 함께 있어 SDK 소비 경계가 흐려졌다.
+- 최초 결정: 2026-09-20
+- 현재 기준: 2026-12-04. package 경계 유지, 이전 Aco adapter 폐기 반영.
 
 ## 결정
 
-Runo의 기존 package는 `Agent/RunoPackage/`에 둔다. core/runtime 및 선택 provider의 독립 manifest는 유지한다.
-Aco root는 Runo를 강제 의존하지 않는다.
-기존 adapter는 `MigrationHold/Aco/Packages/RunoProviderAco`로 이동하며 공개 이름을 유지한다.
-검증 소비자는 각 SDK의 Qualification에 둔다. 전체 앱 조립은 소비 앱이 소유한다.
-ASK는 `Knowledge/ASK/`에 독립 구현을 보존한다. 새 umbrella package·manager·server를 만들지 않는다.
+Runo repository root의 `Package.swift`는 concrete products를 각각 공개한다. Agent kernel package는 `Agent/RunoPackage/`, 모델 계층은 `Model/`, provider는 `Providers/`에 둔다. 하위 manifest는 독립 개발·검증에 사용한다. ASK는 `Knowledge/ASK/`에서 독립성을 유지한다.
 
-## 결과
+소비 앱은 필요한 product와 공통 UI를 선택하고 scene·데이터·권한·도구를 조립한다. 배포 전용 facade·runtime owner·provider routing을 추가하지 않는다. 검증 소비자는 Qualification에 두며 별도 제품 앱으로 확장하지 않는다.
 
-활성 Agent와 보존된 Aco root를 구분해 선택한다. 보존 API는 현재 native qualification 완료나 활성 dependency가 아니다. optional adapter를 쓰지 않는 소비자에게 SDK 의존성을 추가하지 않는다.
-기존 source·API·resource를 바꾸지 않고 package 경로와 관리용 검사·문서를 갱신한다.
-배포 검사에 root manifest·root source hash·올바른 root 의존·root 밖 escape 거부 회귀 테스트를 추가한다.
-현재 배포 루트와 과거 이동의 이름을 구분했다. 자세한 설치 및 한계는 [PACKAGING](../PACKAGING.md)을 따른다.
+## 폐기한 이전 결정
+
+이전에는 Aco adapter를 MigrationHold에 보존했다. 사용자의 명시적 폐기 요청으로 이 영역과 이전 public API를 제거했다. 호환 wrapper·데이터 migration·옛 package 경로를 재생성하지 않는다.
+
+## 적용 범위
+
+Core/kernel은 provider·knowledge·UI에 역의존하지 않는다. optional product를 쓰지 않는 소비자에게 해당 기능의 실행 상태를 강제하지 않는다. 배포 루트·선택 source closure·OS 하한·현재 의존성은 [PACKAGING](../PACKAGING.md)을 따른다. 구조 결정은 native qualification 성공을 뜻하지 않는다.

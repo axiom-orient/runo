@@ -13,13 +13,11 @@ struct AgentLoopRequestBuilder: Sendable {
     }
 
     func effectiveRequestMetadata(snapshot: SessionSnapshot) -> [String: JSONValue] {
-        guard let latestUserMessage = latestUserMessage(in: snapshot.messages),
-              latestUserMessage.metadata.isEmpty == false else {
-            return snapshot.metadata
-        }
-
         var metadata = snapshot.metadata
-        metadata.merge(latestUserMessage.metadata) { _, new in new }
+        if let user = latestUserMessage(in: snapshot.messages) {
+            metadata.merge(user.metadata) { _, new in new }
+        }
+        metadata.removeValue(forKey: PromptAugmentationRequest.localContextKey)
         return metadata
     }
 
@@ -40,8 +38,8 @@ struct AgentLoopRequestBuilder: Sendable {
 
     private func applyingTurnPrompt(to messages: [AgentMessage]) -> [AgentMessage] {
         let rendered = messages.map { message in
-            if let userPromptOverride, message.id == userPromptOverride.id { return userPromptOverride }
-            return message
+            if let userPromptOverride, message.id == userPromptOverride.id { return userPromptOverride.providerMessage }
+            return message.providerMessage
         }
         guard let systemPromptOverride else { return rendered }
         return [systemPromptOverride] + rendered.drop(while: { $0.role == .system })
@@ -131,5 +129,16 @@ struct AgentLoopRequestBuilder: Sendable {
             return message
         }
         return nil
+    }
+}
+
+extension AgentMessage {
+    /// Keep the projection identical for live requests and durable request hydration.
+    var providerMessage: AgentMessage {
+        guard role == .user, metadata[PromptAugmentationRequest.localContextKey] != nil else { return self }
+        var fields = metadata
+        fields.removeValue(forKey: PromptAugmentationRequest.localContextKey)
+        return AgentMessage(id: id, role: role, contentParts: contentParts, createdAt: createdAt,
+                            toolCallID: toolCallID, toolName: toolName, toolCalls: toolCalls, metadata: fields)
     }
 }

@@ -1,56 +1,31 @@
-# Callback Completion Refactor — 구현·비판적 리뷰
+# Runo 구현 검토
 
-## 결론
+## 2026-12-12 로컬 작업본
 
-입력 Production Refactored 패키지의 `docs/PLAN.md`와 `HANDOFF.md`에서 callback completion/I/O isolation을 다음 구현 범위로 선정했다. accepted connection을 소유하지 않는 native 경로, complete-invalid 요청의 대기 연장, retry 산술식의 trap을 수정했다. 새 provider·gateway·외부 dependency·public wrapper는 추가하지 않았다.
+[캐릭터 대화 검토](../CHARACTER_AGENTS.md)에서 지속적인 말투, 현재 장면, 공동 경험과 실제 행동을 분리했다. 장면을 제공자에게 전달할 때 원본 식별값을 제외하며 복구에도 같은 변환을 적용한다. 지침 파일은 템플릿에서 사용하는 `runo-merge`와 기존 `native-agent-merge`를 모두 인식한다.
 
-**세 관점으로 반복한 동일 작업자의 비판적 자기검토다. 독립 외부 리뷰어가 참여한 것은 아니다.** 전수 graph/syntax 검사와 선택한 실행 경로의 정밀 검토를 구분한다. source/fixture 계약 테스트를 Apple/실계정 증거로 확대하지 않는다.
+[패키지](../../Package.swift)와 호출 경로를 읽고 수정했다. 실행 결과는 [출시 판단](QUALIFICATION.md)에서 분리해 관리한다.
 
-## 1차 — Ownership / execution path
+| 경계 | 기존 위험 | 현재 처리 |
+| --- | --- | --- |
+| 모델 ↔ 앱 | 모든 모델과 계정 모듈이 공통 채팅에 필요했다. | [채팅 패키지](../../UI/Chat/Package.swift)는 제공자 계약을 사용한다. [기본 조립](../../UI/Integration/Sources/RunoUIIntegration/OnDevice.swift)만 구체 제공자와 계정을 등록한다. |
+| 모델 ↔ 운영체제 | Apple 모델의 지원 버전이 설치형 모델의 진입점까지 제한했다. | 기기별 사용 가능 여부와 [OS·SDK 버전](../PACKAGING.md#지원-버전과-기능)을 나눴다. 텍스트와 도구 입력을 한 번씩 변환하고, 생성 종료 후에만 응답을 확정한다. |
+| 화면 ↔ 대화 | 다른 창의 변경이나 늦은 조회가 초안의 전송 위치를 바꿀 수 있었다. | [컨트롤러](../../UI/Chat/Sources/RunoChatUI/AgentUIController.swift)는 대화·승인·복구를 한 기록으로 읽는다. [AgentManager](../../Agent/RunoPackage/Sources/RunoManager/AgentManager.swift)가 모델 선택과 대화 버전을 대조한다. |
+| 모델 목록 ↔ 선택 | 제공자 하나의 오류가 전체 목록을 가리거나 다른 모델을 준비된 것으로 표시할 수 있었다. | [모델 목록](../../UI/Chat/Sources/RunoChatUI/AgentUIModelCatalog.swift)은 제공자별 결과를 보관한다. 현재 상태는 선택한 모델 ID로 계산한다. |
+| 설정 ↔ 파일 | 원본 확인과 저장 사이에 다른 창이 같은 파일을 변경할 수 있었다. | [설정 초안](../../UI/Chat/Sources/RunoChatUI/AgentUISettings.swift)이 마지막 확인값을 전달한다. [작업 공간](../../Agent/RunoPackage/Sources/RunoManager/AgentWorkspace.swift)은 파일별로 잠금 안에서 원본 비교·저장·재조회를 수행한다. |
+| 승인 ↔ 실행 | 같은 이름의 다른 실행기가 기존 승인을 사용할 수 있었다. | 기본 [Skill 라우터](../../Agent/RunoPackage/Sources/RunoSkills/HostBridge/SkillIntentRouterService.swift)는 실행기와 동작 정의를 고정한다. 외부 구현은 [승인 계약](../../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과)을 따른다. |
+| 도구 제거 ↔ 복구 | 현재 등록된 도구가 사라지면 미확정 결과를 확인하기 어려웠다. | [관리형 복구](../../Agent/RunoPackage/Sources/RunoManager/ManagedAgentAssembler.swift)는 실행 당시 계약을 읽는다. 결과 확정은 재실행 권한을 주지 않는다. |
+| 서버 ↔ 로컬 | 서버 동의를 앱이나 대화의 다른 상태와 섞을 수 있었다. | [LinoProvider](../../Providers/Lino/README.md)는 수신처·동의·카탈로그를 확인한다. 독립 Lino의 자동 라우터는 사용하지 않는다. |
+| 대화 방식 ↔ 기억 | 캐릭터 프로필 유무와 기억 사용 여부를 한 설정으로 취급하면 일반 업무에서 기억을 쓰기 어렵다. | [응답 설정](../../Agent/RunoPackage/Sources/RunoManager/Response/AgentResponseConfiguration.swift)으로 모드를 판정하고 장기 기억 소유권을 별도로 선택한다. 지난 대화의 응답 지침은 저장된 버전을 사용한다. |
+| 개인 지식 ↔ 대화 | 기본 검색 범위를 재사용하면 계정과 인물이 달라도 같은 기억을 읽을 수 있었다. | [관리형 범위](../../Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift)가 사용자·공간·Agent·모드에 묶인 한 출처만 허용한다. [RunoMemory](../../Agent/RunoPackage/Sources/RunoMemory/ToolPack/MemoryToolPack.swift)와 [Folio](../../Knowledge/FolioAgentTools/README.md)는 승인 후 기기 내 모델에서 조회한다. |
 
-원본은 NWListener.cancelled만 기다렸다. accepted NWConnection은 registry·state handler가 없었고 receive 작업이 callback별 MainActor Task로 넘어갔다. 따라서 listener 정리와 connection/I/O 완료가 별개라는 사실을 표현하지 못했다. 이 결함은 원본 source 경로로 확인했으며 Linux에서 실제 Network.framework를 재현했다고 주장하지 않는다.
+## 남은 한계
 
-`ChatGPTCallbackState`가 connection과 최대 한 개 pending I/O token을 소유한다. adapter는 전용 serial queue에서 API admission과 native callback을 처리한다. listener, connection.cancelled, 정확한 I/O receipt의 순열·중복·stale 결과·weak lifetime을 순수 회귀로 검증했다. start/wait의 caller identity와 취소 등록 race도 adapter에 명시했다.
+- Git 루트는 외부 의존성 버전 제약을 공유한다. 독립적인 로컬 의존성 구성이 필요하면 [소스 패키지](../PACKAGING.md#source-package-closures)를 선택한다.
+- 설정 파일은 하나씩 반영한다. 여러 파일에 걸친 저장이 도중에 실패하면 먼저 확인된 파일은 유지하고 나머지 변경을 초안에 남긴다. 같은 잠금을 사용하지 않는 외부 프로그램의 쓰기까지 제어할 수는 없다.
+- 외부 지식을 선택해도 Folio의 권한·동기화·도구가 자동으로 등록되지는 않는다. 소비 앱이 허용한 자료와 작업만 전달한다.
+- 모바일 앱이 직접 관리하는 모델의 수명과 SDK가 관리하는 모델의 수명을 중복 지정하지 않는다. 앱별 자료함과 계정, 동기화 설정은 각 앱에서 관리한다.
 
-## 2차 — Input / failure / regression
+## 이전 검토
 
-원본 그대로의 protocol 파일과 추출한 원본 parser 메서드를 실제 Swift로 컴파일했다. Content-Length: 8, Transfer-Encoding: chunked, NUL header가 callback으로 수락되는 것을 재현했다. complete-invalid와 incomplete가 같은 nil을 반환해 malformed 입력이 OAuth 만료까지 대기할 수 있는 경로도 확인했다. exact source SHA와 red 로그는 [baseline probes](../verification/current/regressions/baseline-probes.json)에 있다. 이것은 pure parser 재현이지 native socket 재현이 아니다.
-
-새 parser는 byte 경계·size·endpoint·header/body framing을 확인하고 `.incomplete / .invalid / .callback`을 반환한다. OAuth state/code 검증은 Account에 남겨 decision owner를 중복하지 않았다. HTTP 200의 문구도 callback 수신 알림으로 고쳐 token 검증 이전의 로그인 성공 표시를 제거했다.
-
-**작업 중 새 회귀도 발견했다.** Swift String에서 CRLF를 네 Character로 잘라 정상 Host와 control 검사까지 손상시켰고 테스트 3개가 실패했다. Data의 delimiter byte 범위를 먼저 자르도록 수정했다. 정상 요청·모든 유효 prefix·정확한 16 KiB 경계·trailing/pipelined bytes를 다시 검증했다. 실패 로그를 삭제하거나 테스트를 약화하지 않았다.
-
-## 3차 — Minimality / public contract / packaging
-
-기존 `attempt + 1`을 Int.max로 실행해 Linux에서 overflow trap(SIGILL)을 재현했다. 음수도 재시도를 허용했다. 기존 유효 0-based retry 횟수는 유지하고 음수 guard와 덧셈 없는 비교로 수정했다. Int.min/-1/0/1/2/Int.max 회귀가 있다.
-
-connection당 I/O는 하나이므로 token Set 대신 `UUID?`로 축소했다. 동시 read/response, response 뒤 재입력, cancelled/stale receipt가 새 작업을 settle하지 못하게 검증했다. 취소 호출은 반복해도 native cancel effect를 중복 발생시키지 않는다. 5초 shutdown 상한은 성공이 아니라 sticky failure이며 Account의 기존 retained failure 경로와 연결된다.
-
-Native socket 테스트 8개를 Agent 조립에서 Account leaf로 옮기고 6개를 추가했다. stalled connection, 여러 연결 timeout, 성공 뒤 다른 연결 drain, malformed header 즉시 거절, cached callback의 취소, admission 초과를 다룬다. 점유 test helper도 start 실패 후 acquired listener를 join하도록 고쳤다. **14개 모두 Apple 환경 실행은 NOT_RUN**이다.
-
-## REMOVE / INTEGRATE / KEEP
-
-| 판단 | 내용 | 근거 |
-|---|---|---|
-| REMOVE | callback별 MainActor Task hop, 중복 terminal/shutdown booleans, private Result wrapper, TestPortOccupier wrapper | 단일 queue/ledger/직접 pattern matching과 실제 server owner로 대체 |
-| INTEGRATE | request validation → pure parser; listener/connection/I/O facts → pure ledger; native 테스트 → Account leaf | 실행·검증 경계가 실제 package owner와 일치 |
-| KEEP | public products/API, manifest/lockfile/pin, OAuth/PKCE/port 순서, Keychain sync 정책, Text/Image 독립성 | 유효 계약을 바꿀 근거 없음 |
-| KEEP | Agent/ASK approval·journal, borrowed LocalBackend, optional Apple/MLX/LiteRT/LEAP/Image/MCP, MigrationHold | 이번 callback 결함과 독립이며 parity 삭제 증거 없음 |
-| KEEP | 기존 검증 도구와 과거 raw evidence | 실제 재검증/출처 확인에 필요. 과거 current는 imported-baseline으로 분리 |
-
-## 실제 확인과 미확인
-
-[Qualification](QUALIFICATION.md), [machine report](../verification/current/final-verification.json), [변경·보존 대조](../verification/current/change-review.json)가 최종 결과다. public README consumer를 재배치한 dependency closure에서 컴파일·링크했다. 실행한 것은 Core 값 계약과 미지원 host의 명시적 거부이며 로그인·이미지·모델 호출이 아니다.
-
-검증 관찰 명령이 중간에 timeout된 한 번의 harness 실행은 중단으로 기록하고 남은 compiler process group을 명시 종료했다. 감독 가능한 재실행의 exit/log를 별도로 남겼다. Swift Testing macro의 mutating-expression harness 오류도 production 결함과 구분해 보존했다.
-
-Current 소스에서 추가 correctness를 입증하지 못하는 전면 rewrite·새 프로토콜·dependency 변경은 하지 않았다. Native callback/Keychain/SDK·device·live service·host durability gate가 남아 production release는 BLOCKED다.
-
-
-## 4차 — ModelHub identity / validation authority
-
-추가 전수 검색에서 `HubModelAddress`와 `HubModelImportCandidate`가 동일 repository identity를 서로 다른 validator로 판정하는 duplicate authority를 발견했다. Candidate 쪽은 repository part의 문자 집합조차 제한하지 않았고, Address 쪽도 공식 Hub 제한보다 느슨했다. 이를 `HubRepositorySyntax` 하나로 수렴했다.
-
-동시에 candidate ID가 artifact path를 comma join하여 `['a,b','c']`와 `['a','b,c']`를 구분하지 못하고 provider ID를 포함하지 않는 identity collision을 확인했다. 길이-prefix path encoding과 provider authority 포함으로 수정했다. 새로운 abstraction은 syntax owner 하나뿐이며 backend protocol·effect path는 건드리지 않았다.
-
-변경 후 ModelHub 13 tests를 3회 반복, release build까지 warnings-as-errors로 통과했다. 상위 영향 경로는 Core 57, Runtime 99, Account 50, Text 3, Image 3 및 Runo target build를 재검증했다.
+2026-12-05에는 재진입 시 모델 선택 유지, 무료 모델 가격 해석, 서버 전송 코드와 배포 구성을 검토했다. 당시 [iPhone 기록](../verification/current/iphone15-selection-20261205/results.json)은 서버 응답 한 건과 선택 유지에 한정된다. 이후 변경한 소스의 실행 근거로 사용하지 않는다.

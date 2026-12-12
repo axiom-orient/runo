@@ -36,7 +36,7 @@
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| admission·event·terminal·drain 상태 머신 | REACHABLE | SATISFIED | PASS — Runtime 98 controlled contract tests | [model-runtime.log](../../docs/verification/imported-baseline/production-refactor-20260920/model-runtime.log) |
+| admission·event·terminal·drain 상태 머신 | REACHABLE | SATISFIED | PASS — Runtime 98 controlled contract tests | [model-runtime.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-runtime.log) |
 | conversation commit/rollback/stale 차단 | REACHABLE | SATISFIED | PASS — Runtime tests; native provider에는 별도 gate | [ModelSession.swift](Sources/LanguageModelRuntime/ModelSession.swift) |
 | façade 위임 | PUBLIC_LIBRARY | SATISFIED | PASS — façade 3 tests; 독립 state/I/O 없음 | [LanguageModelSession.swift](../NativeLanguageModels/Sources/NativeLanguageModels/LanguageModelSession.swift) |
 | 취소된 registry 획득 | REACHABLE | SATISFIED | PASS — 신규 7 회귀 tests | [ProviderAcquisitionCancellationTests.swift](Tests/LanguageModelRuntimeTests/ProviderAcquisitionCancellationTests.swift) |

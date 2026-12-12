@@ -1,6 +1,6 @@
 # Runo Verification
 
-이번 리뉴얼의 실제 결과는 [workspace verification](../../../docs/verification/README.md)이 소유한다.
+현재 실행 범위와 한계는 [출시 판단](../../../docs/production/QUALIFICATION.md)에서 관리한다.
 Runo actual kernel target build와 exact-source kernel tests는 PASS이며,
 Manager/Apple-only/full package/device/account는 동일한 성공 범위가 아니다.
 

@@ -14,6 +14,7 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
   public let createdAt: Date
   public let resumeAt: Date?
   public let details: [String: JSONValue]
+  public let approvalRequest: ApprovalRequest?
 
   public init(
     kind: SessionWaitKind,
@@ -21,6 +22,18 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
     createdAt: Date = DeterministicCoreDefaults.timestamp,
     resumeAt: Date? = nil,
     details: [String: JSONValue] = [:]
+  ) {
+    self.init(kind: kind, identifier: identifier, createdAt: createdAt, resumeAt: resumeAt,
+              details: details, approvalRequest: nil)
+  }
+
+  public init(
+    kind: SessionWaitKind,
+    identifier: String,
+    createdAt: Date = DeterministicCoreDefaults.timestamp,
+    resumeAt: Date? = nil,
+    details: [String: JSONValue] = [:],
+    approvalRequest: ApprovalRequest?
   ) {
     precondition(
       Self.hasValidResumeShape(kind: kind, resumeAt: resumeAt),
@@ -31,6 +44,7 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
     self.createdAt = createdAt
     self.resumeAt = resumeAt
     self.details = details
+    self.approvalRequest = approvalRequest
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -39,6 +53,7 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
     case createdAt
     case resumeAt
     case details
+    case approvalRequest
   }
 
   public init(from decoder: any Decoder) throws {
@@ -48,6 +63,7 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
     let createdAt = try container.decode(Date.self, forKey: .createdAt)
     let resumeAt = try container.decodeIfPresent(Date.self, forKey: .resumeAt)
     let details = try container.decode([String: JSONValue].self, forKey: .details)
+    let approvalRequest = try container.decodeIfPresent(ApprovalRequest.self, forKey: .approvalRequest)
 
     guard Self.hasValidResumeShape(kind: kind, resumeAt: resumeAt) else {
       throw DecodingError.dataCorruptedError(
@@ -62,6 +78,7 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
     self.createdAt = createdAt
     self.resumeAt = resumeAt
     self.details = details
+    self.approvalRequest = approvalRequest
   }
 
   private static func hasValidResumeShape(kind: SessionWaitKind, resumeAt: Date?) -> Bool {
@@ -85,7 +102,8 @@ public struct SessionWaitState: Codable, Sendable, Equatable {
         "toolCallID": .string(request.toolCall.id),
         "toolName": .string(request.toolCall.name),
         "capabilityID": .string(request.definition.capabilityID.rawValue),
-      ]
+      ],
+      approvalRequest: request
     )
   }
 

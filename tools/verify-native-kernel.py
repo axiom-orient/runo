@@ -5,7 +5,7 @@ No production files or manifests are changed. Not a full package/Apple build.
 from pathlib import Path
 import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
 
-from apple_package_runner import run_package_command, uses_xcode_ios_runner, xcodebuild_command
+from apple_package_runner import run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=ROOT/'Agent/RunoPackage'
 parser = argparse.ArgumentParser(description=__doc__)
@@ -55,12 +55,7 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
         if uses_xcode_ios_runner() and not args.host:
             command=xcodebuild_command(work, 'test', work/'.derived-data')
         else:
-            command=['swift','test','--package-path',str(work),'-j','4','-Xswiftc','-warnings-as-errors']
-            if platform.system() == 'Darwin':
-                # The root distribution supports macOS 26. Keep this generated
-                # host qualification floor out of the iOS-only leaf manifest.
-                machine = platform.machine()
-                command += ['-Xswiftc','-target','-Xswiftc',f'{machine}-apple-macosx26.0']
+            command=swift_package_command(work, 'test')
             if args.filter:
                 command += ['--filter', args.filter]
         returncode = run_package_command(

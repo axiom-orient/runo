@@ -1,66 +1,40 @@
-# RunoUI — ANALYSIS
+# Runo UI — ANALYSIS
 
-## Verdict·책임 경계
+## 현재 경계 · 2026-12-12
 
-**정체성:** agent 작업/사용량/설정 presentation 값과 선택 SwiftUI renderer.
+`RunoPresentation`은 Sendable 표시 값, `RunoUI`는 기존 SwiftUI renderer와 style을 제공한다. 두 product는 domain/provider를 호출하지 않는다. `UI/Chat`의 `RunoChatUI`는 Manager와 등록된 모델 계약을 사용한다. `UI/Integration`의 `RunoUIIntegration`은 구체 제공자와 계정, 모델별 표시 규칙을 연결한다. 앱 전용 façade나 두 번째 Agent/계정/설정 저장소를 추가하지 않는다.
 
-**Caller:** Sumday JournalAIStyle/JournalAIViews/JournalAISettingsSurface 및 외부 SwiftUI host. **가치:** provider·제품에 종속하지 않는 표시를 제공한다.
+| concern | authority | UI 책임 |
+| --- | --- | --- |
+| 실행·승인·미확정 효과 | Agent / AgentManager | snapshot 표시, 원래 approval ID로 승인·거절, 명시적 취소·결과 확인 |
+| SOUL·USER·MEMORY·response | AgentManager 파일 | 편집 draft, 저장·재조회, 실패 입력 보존 |
+| Skill·secret | SkillLibrary | 선택·가져오기·보호된 입력·범위가 명확한 삭제 |
+| 계정 PKCE·callback·token·drain | ChatGPTAccountSession | 전송 동의·실제 인증 페이지·시도별 취소·연결 상태 |
+| readiness·모델 목록·I/O | 등록된 concrete provider | 실제 상태 표시, 명시적 모델 조회·선택 |
+| 앱 문서·revision·OS 권한·scene | 외부 소비 앱 | 허용된 원문을 값으로 전달, 도구는 host에서 revision 재검사 |
 
-**분석 분류:** 독립 분석 — 공개 계약/상태/I/O 또는 독립 build 경계를 소유하는 내부 배포 library. 별도 Sumday 앱으로 합치지 않는다.
+## 공개 흐름
 
-**방향:** MAINTAIN. 제공된 새 SDK 밖의 앱 소유 독립 표시 package로 유지하며 공개 product와 구현은 보존했다. **확신도:** 중간: manifest·공개 구현·주요 caller를 확인했으며 실환경 결과는 별도 판정한다.
+`AgentUIController`를 외부 앱의 scene 수명 동안 유지하고 `RunoView(controller:)`를 넣는다. 기본 화면은 AI 채팅이며 문서 제목이나 샘플 도메인을 사용하지 않는다. 실제 사용자/AI 메시지와 후속 대화를 표시한다. 준비된 AI는 메시지 한 번으로 답한다. 준비 불가면 같은 채팅에서 요청을 유지한 채 연결한다. 외부 전송을 명시하고 Account 완료·provider readiness·선택 저장 readback 뒤에만 원격 사용을 확정한다. iOS 인증 페이지는 모달 Safari이며 별도 로그인/비밀번호 UI를 만들지 않는다.
 
-이 문서는 수정 후 Current다. 연결 상태와 계약 만족, 실행 검증은 독립적으로 판단한다. 전체 통합 판정은 [전체 Current](../docs/IMPLEMENTATION_STATUS.md)에서 소유한다.
+설정 개요는 처리 위치 장면·예시 답변/간결·자세하게·연결한 기능이다. 대화 기록은 채팅에서 별도로 연다. 상세는 같은 면에서 한 번만 전환한다. `AgentUISettingsView`는 앱의 기존 설정 scene에서도 사용할 수 있다. 답변 길이는 USER.md의 보통 지침이며 현재 실행의 고정 설정을 바꾸지 않는다. 예시 답변과 실제 결과는 구분한다.
 
-## 공개 surface·입출력·호출·활성 조건
+기본 채팅은 context 없이 사용한다. 자료를 첨부할 때만 ID/revision/title을 durable session metadata와 모델 입력에 넣으며, 화면에는 입력한 메시지를 표시한다. 설정 복귀와 앱 재실행은 원래 대화·승인·결과를 복원한다. 첨부가 바뀌면 이전 작업의 승인을 막고 완료된 결과의 다음 요청은 새 세션으로 시작한다. 미확정 model/tool 결과는 확인 전 재실행하지 않는다. 화면 이동은 모델 소유권을 바꾸지 않는다. 백그라운드 진입·메모리 경고·심각한 발열에는 등록된 기기 내 모델 실행을 중단하고 종료를 기다린 뒤 메모리를 해제한다. 호스트가 빌려준 모델과 원격 계정은 해제하지 않는다.
+
+## 대화와 설정을 읽는 경로
 
 | Surface·활성 조건 | Caller→Handler | Input·검증 | State/Effect owner | Output·Failure | 근거 |
 |---|---|---|---|---|---|
-| presentation / public library | host→AgentUI contracts | readiness·availability·quota | immutable values | view input | AIContracts.swift |
-| SwiftUI / Apple | host→AIWorkView/Settings | style+callbacks | renderer | user intent callback | AIWorkView.swift, AIStyle.swift |
+| 새 대화와 이어 쓰기 | RunoView → AgentUIController → AgentManager | 모델 선택·대화 ID·기록 판 | AgentManager와 Agent | 선택이 바뀌거나 뒤늦게 도착한 화면 결과는 적용하지 않는다. | [전송 경로](Chat/Sources/RunoChatUI/AgentUIController.swift) |
+| 인물과 기억 편집 | 설정 초안 → updateProfile | 원래 값과 수정한 값 비교 | AgentWorkspace | 충돌하면 초안을 남긴다. 기존 대화의 인물은 바뀌지 않는다. | [초안](Chat/Sources/RunoChatUI/AgentUISettings.swift) |
+| 개인 지식이 필요한 대화 | 모델 목록 → providerAvailability | 기기 내 모델과 도구 지원 여부 | AgentManager와 제공자 | 원격 모델은 목록에서 제외한다. | [모델 목록](Chat/Sources/RunoChatUI/AgentUIModelCatalog.swift) |
 
-## 실제 흐름
-
-host immutable AgentUI value → RunoPresentation → RunoUI render → user callback → host effect. package View는 workspace·계정·generation I/O를 호출하지 않는다.
-
-## 현재 state·contract·I/O owner
-
-RunoPresentation은 Sendable 값, RunoUI는 그 렌더와 local interaction. provider status/quota는 host가 전달한 snapshot이며 credential authority가 아니다. 연결 여부만으로 image permission을 만들지 않는다.
-
-## 기능 현황
+## 실행 범위
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| 공용 AI 화면 사용 | REACHABLE | PARTIAL | wiring 확인; native rendering NOT_RUN | JournalAIStyle.swift, AIContracts.swift |
-| 외부 host presentation | PUBLIC_LIBRARY | SATISFIED | 실제 RunoPresentation 테스트 4개 PASS; SwiftUI는 별도 | Package.swift/Tests |
+| 캐릭터 설정 | 공통 UI에서 응답 설정으로 저장 | 새 대화에 반영 | Manager의 설정·프롬프트 검사. 공통 UI 조작은 별도 확인 대상이다. | [설정 API](../docs/API.md#설정-저장) |
+| 장면별 응답 | 호스트가 Manager에 직접 전달 | Agent ID와 대화 ID 대조 | 앱이 장면을 지정한다. 공통 UI는 임의로 회상이나 외부 작업을 만들지 않는다. | [캐릭터 대화](../docs/CHARACTER_AGENTS.md) |
+| 모델 없이 고르는 제안 | 소비 앱이 RunoPersona를 선택 | 제안과 사용자 선택 분리 | 앱별 화면과 게임 상태의 책임은 소비 앱에 있다. | [행동 결정](../Agent/RunoPersona/README.md) |
 
-## 실패·취소·복구·findings
-
-### 1. UI library에 원문 권한 금지
-
-문제 → 범용 컴포넌트가 앱 DB나 login을 소유하면 재사용 경계가 무너진다.
-
-근거 → presentation/SwiftUI target 의존성
-
-원인 → render input과 capability execution의 차이
-
-영향 → TCA store 강제 반입 또는 service locator는 불필요
-
-방향 → **MAINTAIN — local UI state와 callback 경계 유지**.
-
-## 의존성·경계 판단
-
-공개 product: `RunoUI`, `RunoPresentation`. manifest 평가 PASS는 package 선언이 해석된다는 증거이며 해당 제품의 build/test 성공이 아니다. 직접 package 의존성: 추가 package 없음.
-
-## Gap·검증·근거
-
-이번 전체 package test는 Linux에 SwiftUI가 없어 build 단계에서 중단됐다(NOT_RUN). SwiftUI 없는 앱/ASK에서 이 package를 끌어올 필요가 없다. 네이티브 시각/접근성 결과 NOT_RUN. optional UI products와 public prefix는 보존.
-
-- [Packages/Runo/UI/Package.swift](Package.swift)
-- [Packages/Runo/UI/Sources/RunoPresentation/AIContracts.swift](Sources/RunoPresentation/AIContracts.swift)
-- [Packages/Runo/UI/Sources/RunoUI/AIStyle.swift](Sources/RunoUI/AIStyle.swift)
-- [Packages/Runo/UI/Sources/RunoUI/AIWorkView.swift](Sources/RunoUI/AIWorkView.swift)
-
-## 이번 범위의 구조 판단
-
-MAINTAIN: 값·projection과 SwiftUI renderer가 target 수준에서 이미 분리되어 production 수정이 필요하지 않았다. root validation-only consumer가 실제 `RunoPresentation`과 기존 4개 tests를 실행했다. 전체 package는 Linux에서 SwiftUI import로 build가 막혔으므로 native renderer의 결과는 NOT_RUN이다. render state를 계정/모델 authority로 바꾸거나 app Store를 SDK에 주입하는 리뉴얼은 하지 않았다.
+[소비 앱 예시](../Qualification/RunoConsumer/README.md)와 [출시 판단](../docs/production/QUALIFICATION.md)을 구분한다. 기존 화면과 실행 기록은 최신 소스의 실기기 성공을 증명하지 않는다.

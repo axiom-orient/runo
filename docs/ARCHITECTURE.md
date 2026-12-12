@@ -1,6 +1,28 @@
-# NativeAI — ARCHITECTURE
+# Runo — ARCHITECTURE
 
-확정 경계와 소유권을 정의한다. 실제 graph·충족 상태·결함은 [Current](IMPLEMENTATION_STATUS.md)와 연결된 ANALYSIS를 따른다.
+## 모델과 앱의 경계
+
+일반 대화와 캐릭터 대화는 실행 경로를 공유한다. 캐릭터 프로필은 표현을 정하고 장기 기억의 소유자는 앱이 별도로 정한다. [선택표](API.md#대화-방식과-장기-기억)대로 앱이 도구를 제공하면 [ManagedKnowledge](../Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift)가 한 범위의 승인된 읽기만 허용한다. Manager는 RunoMemory나 Folio를 가져오지 않는다.
+
+[캐릭터 대화](CHARACTER_AGENTS.md)에서 성격과 발화 설정은 AgentManager, 접근 가능한 사건과 실제 행동은 호스트가 소유한다. 선택형 RunoPersona는 앱이 제공한 값으로 다음 대화 행동을 계산한다. 대화·모델·저장소를 새로 만들지 않는다.
+
+앱이 기능별로 필요한 모듈을 고른다. Runo는 iPhone·iPad와 Apple Silicon Mac에서 같은 실행·중단·승인 계약을 사용한다. OS 전용 도구와 권한은 호스트가 선택한다.
+
+| 용도 | 의존 방향 | 경계 |
+| --- | --- | --- |
+| 간편 호출·이미지 인식 | 앱 → 독립 Lino | 앱이 허용한 결과만 Runo에 전달한다. 같은 대화를 두 곳에 기록하지 않는다. |
+| 다운로드 모델 | 앱 → MLXProvider → 모델 계약·실행·파일 저장 | Agent·채팅 화면·서버 계정 없이 사용할 수 있다. |
+| 선택형 채팅 | 앱 → RunoChatUI → Manager·ModelHub·RunoUI | 앱이 실행할 모델과 직접 소유한 모델의 해제 동작을 전달한다. |
+| 기본 채팅 구성 | 앱 → RunoUIIntegration → RunoChatUI + 구체 제공자 | Apple·MLX·LiteRT·LEAP·서버·계정 연결과 모델별 설정을 조립한다. |
+| 개인 지식 | 앱 → [FolioAgentTools](../Knowledge/FolioAgentTools/README.md) → FolioCore·RunoDomain·LanguageModelCore | 앱이 자료함과 읽기 범위를 정한다. Folio가 근거를 확인한다. 외부 지식 모드에서는 로컬 MEMORY.md를 만들지 않는다. |
+
+Runo의 `LinoProvider`는 서버 연결만 담당한다. 독립 Lino의 자동 라우터를 Agent 실행 경로에 넣지 않는다. Folio를 쓰더라도 실행 승인, 미확정 효과와 복구 기록은 Runo가 관리한다. 설치 조합은 [패키지 안내](PACKAGING.md#minimal-model-and-ui-graphs)에서 설명한다.
+
+개인 지식 도구는 허용 범위를 도구 정의에 고정한다. Manager가 모델 목록과 대화 실행에 같은 기기 내 제한을 적용한다. Runtime은 등록된 연결의 실행 위치만 확인한다. 모델 코어, Runtime, Agent와 공통 UI에는 Folio SDK 의존성이 없다. 자료함 접근 권한과 동기화는 앱이 맡는다.
+
+모델 코어는 Foundation과 CoreFoundation만 가져온다. Runtime은 Foundation과 모델 코어만 가져온다. Apple SDK의 버전 분기와 도구 변환은 [Apple 제공자](../Providers/AppleSystemModel/Sources/AppleSystemModelProvider/FoundationModelsClient.swift)에 둔다. 공개 스트림 수집·시간 제한 함수는 기존 Core 호출 계약을 유지한다. 실행 등록과 종료, 모델 해제는 Runtime과 제공자가 담당한다.
+
+[현재 구현](IMPLEMENTATION_STATUS.md) · [버전별 기능](PACKAGING.md#지원-버전과-기능) · [의존성 경계 규칙](../tools/check-boundaries.py)
 
 ## Composition·의존 방향
 
@@ -39,7 +61,20 @@ Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Provi
 | session/effect durable refs | Agent Store | 외부 서비스 전체 transaction |
 | source/knowledge/receipt/journal | ASK의 domain별 owner | Agent execution approval |
 | artifact bytes/lease/publication | ModelArtifactStore 또는 해당 artifact adapter | 모델 선택·대화 transcript |
-| UI·계정 선택·권한·서비스 조립 | host | 공통 SDK가 임의 결정하지 않음 |
+| UI 표시·편집·연결 intent | RunoUI와 RunoChatUI | domain/credential authority를 복제하지 않음 |
+| namespace·원문·도구 범위·OS 권한·scene 조립 | host | 공통 SDK가 권한이나 전송 범위를 임의 확장하지 않음 |
+
+## 채팅 화면과 저장소
+
+[컨트롤러](../UI/Chat/Sources/RunoChatUI/AgentUIController.swift)는 대화 선택과 사용자 요청을 연결한다. [모델 목록](../UI/Chat/Sources/RunoChatUI/AgentUIModelCatalog.swift)은 준비 상태와 설치 목록을 조회한다. 다른 제공자의 오류가 정상 결과를 지우지 않는다. 현재 모델은 세션에 고정된 선택을 따른다. 아직 대화가 없으면 Agent 정의에서 읽는다.
+
+[설정 편집](../UI/Chat/Sources/RunoChatUI/AgentUISettings.swift)은 초안과 마지막으로 저장을 확인한 값만 보관한다. 파일 비교와 쓰기는 [작업 공간](../Agent/RunoPackage/Sources/RunoManager/AgentWorkspace.swift)이 같은 잠금 아래에서 수행한다. 설정을 바꿀 때 모델 목록과 계정을 다시 조회하지 않는다.
+
+## Lino와 배포 graph
+
+LinoProviderConnector는 host가 허용한 route·동의·catalog를 소유한다. 내부 RunoLinoTransport는 stateless HTTPS 요청·응답 변환만 담당하며 Account·대화·자동 provider 전환을 소유하지 않는다. 사용자 provider 선택은 Manager의 기존 정의·세션에 저장하고, 공통 UI는 이를 투영한다. 준비 상태 조회가 선택을 바꾸지 않는다.
+
+Root의 원격 배포 manifest와 leaf manifest는 서로 다른 소비 graph다. [경계 검사](../tools/check-boundaries.py)는 평가한 root target 의존성과 Agent의 transitive provider 의존 부재, leaf package와 실제 import를 함께 검사한다. 정적 graph 통과는 SDK link·실기기 실행 증거가 아니다.
 
 ## 실행과 상태
 

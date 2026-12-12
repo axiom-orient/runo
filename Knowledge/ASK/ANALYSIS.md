@@ -35,8 +35,8 @@ KnowledgeRuntime=canonical patch/receipt/journal; PageIndex=source identity/vers
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
 | plan/dryRun/apply/query root wiring | PUBLIC_LIBRARY | PARTIAL | NOT_RUN — root/ASKAgentTools external dependency resolve 차단 | [ASKClient.swift](Sources/ASK/ASKClient.swift) |
-| KnowledgeCore 순수 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 원본 package 36 tests; 순수 계약 범위 | [knowledgecore.log](../../docs/verification/imported-baseline/production-refactor-20260920/knowledgecore.log) |
-| KnowledgeRuntime journal/receipt/DecisionMemory | PUBLIC_LIBRARY | SATISFIED | PASS — 원본 package 109 tests; local file/journal 범위, OS crash 별도 | [knowledgeruntime.log](../../docs/verification/imported-baseline/production-refactor-20260920/knowledgeruntime.log) |
+| KnowledgeCore 순수 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 원본 package 36 tests; 순수 계약 범위 | [knowledgecore.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/knowledgecore.log) |
+| KnowledgeRuntime journal/receipt/DecisionMemory | PUBLIC_LIBRARY | SATISFIED | PASS — 원본 package 109 tests; local file/journal 범위, OS crash 별도 | [knowledgeruntime.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/knowledgeruntime.log) |
 | source/evidence/projection/maintenance | PUBLIC_LIBRARY | PARTIAL | 정적 caller/write trace; 전체 integration NOT_RUN | Packages/PageIndex, EvidenceIndex, KnowledgePresentation |
 | capture/document/MCP/Apple/UI | PUBLIC_LIBRARY | UNKNOWN | NOT_RUN — 서비스/format/device별 qualification | Packages catalog |
 

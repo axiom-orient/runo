@@ -12,6 +12,7 @@ package struct AgentToolCatalog: Sendable {
     capabilities: [any AgentCapability],
     toolPacks: [any ToolPack],
     tools: [any ToolExecutor],
+    contractOnlyDefinitions: [ToolDefinition] = [],
     configuration: AgentConfiguration
   ) throws {
     let registry = try ToolRegistry(
@@ -19,7 +20,8 @@ package struct AgentToolCatalog: Sendable {
         capabilities: capabilities,
         toolPacks: toolPacks,
         tools: tools
-      )
+      ),
+      contractOnlyDefinitions: contractOnlyDefinitions
     )
     try registry.validate(resourceLimits: configuration.runtimeResourceLimits)
     self.registry = registry

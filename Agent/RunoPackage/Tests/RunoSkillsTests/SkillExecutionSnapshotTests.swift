@@ -102,6 +102,9 @@ func localWebViewURLRemainsValidAfterExecutionSnapshotIsReleased() async throws 
     #expect(FileManager.default.fileExists(atPath: webViewURL.path))
     #expect(try String(contentsOf: webViewURL, encoding: .utf8) == html)
 
+    let stagingRoot = workspace.supportRootURL
+        .appendingPathComponent("runtime/skill-execution-snapshots/.staging", isDirectory: true)
+    try FileManager.default.removeItem(at: stagingRoot)
     let recaptured = try await SkillExecutionSnapshot.capture(library: library)
     let recapturedSkill = try #require(recaptured.selectedSkills.first)
     let recapturedURL = try recaptured.resolveWebViewURL(
@@ -110,6 +113,19 @@ func localWebViewURLRemainsValidAfterExecutionSnapshotIsReleased() async throws 
     )
     #expect(recaptured.digest == firstDigest)
     #expect(recapturedURL == webViewURL)
+    #expect(!FileManager.default.fileExists(atPath: stagingRoot.path))
+
+    let sourceRoot = try await library.skillDirectoryURL(for: recapturedSkill)
+    let sourceAsset = sourceRoot.appendingPathComponent("assets/preview/index.html")
+    let updatedHTML = "<html><body>updated preview</body></html>"
+    try updatedHTML.write(to: sourceAsset, atomically: true, encoding: .utf8)
+    let updated = try await SkillExecutionSnapshot.capture(library: library)
+    let updatedSkill = try #require(updated.selectedSkills.first)
+    let updatedURL = try updated.resolveWebViewURL(for: updatedSkill, urlString: "preview/index.html")
+    #expect(updated.digest != firstDigest)
+    #expect(updatedURL != webViewURL)
+    #expect(try String(contentsOf: updatedURL, encoding: .utf8) == updatedHTML)
+    #expect(try String(contentsOf: webViewURL, encoding: .utf8) == html)
 }
 
 @Test

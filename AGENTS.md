@@ -65,6 +65,7 @@ python3 tools/check-documents.py
 ASK 변경은 실제 ASKAgentTools 테스트, Apple 변경은 SDK 26/27 compile/link/device matrix를 추가한다.
 미실행은 NOT_RUN, 환경으로 실패한 명령은 exit/log와 SKIPPED_ENV를 함께 남긴다.
 verification/current의 source hash와 실제 명령 결과만 이번 증거다. 이전 입력의 검증 기록을 현재 PASS로 승계하지 않는다.
+게시 소스와 로컬 작업 트리의 해시는 [패키지 출처 기준](docs/production/QUALIFICATION.md#source-package-identity)에 따라 대조한다.
 배포는 검증한 source revision을 수동으로 게시한다. 이전 release script와 nested LEAP dylib 서명 도구는 제거했다.
 
 README=승인 안내·저작권, AGENTS=시작/탐색·운영 규칙, IDENTITY=목적/불변/발전, ARCHITECTURE=경계/owner,
@@ -82,3 +83,12 @@ SPEC=규범, IMPLEMENTATION_STATUS=현재 사실, PLAN=남은 작업,
 `ChatGPTCallbackState`만 listener/connection/I/O receipt를 소유한다. `ChatGPTLocalhostCallbackServer`는 전용 serial queue의 Network adapter이며 MainActor나 callback별 Task hop을 다시 추가하지 않는다. 취소 후 accepted connection과 submitted I/O까지 join한다. drain deadline은 성공이 아니라 sticky failure이며 기존 Account failure owner가 보존한다.
 
 `ChatGPTCallbackRequest`는 incomplete와 invalid를 구분한다. OAuth state/code/token의 승인 owner는 Account다. callback 수신의 HTTP 200을 로그인 성공으로 표시하지 않는다. Native socket 테스트는 Account의 `CallbackNativeTests`에 있다. Linux에서 제외된 suite는 NOT_RUN이며 pure ledger 테스트로 대체 인증하지 않는다.
+
+## 문서·스펙 기준
+
+작업 전 [프로젝트 공통 기준](../../repoMobileModule/MoToolbox/docs/PROJECT_STANDARD.md)을 읽는다.
+다른 host에서는 `~/.config/mot/env.zsh`의 `MOT_ROOT`에서 같은 정본을 찾는다. 제품 코드의 의존성이 아니다.
+문서 owner: [규범 계약](docs/SPEC.md) · [아키텍처](docs/ARCHITECTURE.md) · [현재 요구](docs/production/REQUIREMENTS.md).
+## 작업 자원 정리
+
+내 작업에서 열어 완료한 브라우저 탭은 닫고, 내 작업이 만든 더 이상 필요하지 않은 임시 파일·재생성 가능한 빌드 출력·테스트 전용 상태만 정리한다. 다른 사용자·작업·활성 변경, 원본 데이터·자격 증명·미완료 pending/recovery 및 필요한 증거는 보존한다. 세부 기준은 [공통 작업 자원 정리](../../repoMobileModule/MoToolbox/docs/PROJECT_STANDARD.md#작업-자원-정리)를 따른다.

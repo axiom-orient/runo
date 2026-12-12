@@ -276,7 +276,7 @@ extension SessionCoordinator {
         }
     }
 
-    private func validateCommand(_ identity: AgentCommandIdentity) throws {
+    func validateCommand(_ identity: AgentCommandIdentity) throws {
         guard (1...128).contains(identity.operationID.utf8.count),
               identity.operationID.unicodeScalars.allSatisfy({
                   ($0.value >= 48 && $0.value <= 57)
@@ -289,7 +289,7 @@ extension SessionCoordinator {
         }
     }
 
-    private func validate(_ identity: AgentCommandIdentity, for snapshot: SessionSnapshot) throws {
+    func validate(_ identity: AgentCommandIdentity, for snapshot: SessionSnapshot) throws {
         guard snapshot.revision == identity.expectedRevision else {
             throw AgentError.invariantViolation("Command revision is stale.")
         }
@@ -302,7 +302,7 @@ extension SessionCoordinator {
         }
     }
 
-    private func commandMetadata(
+    func commandMetadata(
         _ identity: AgentCommandIdentity,
         in metadata: [String: JSONValue]
     ) -> [String: JSONValue] {

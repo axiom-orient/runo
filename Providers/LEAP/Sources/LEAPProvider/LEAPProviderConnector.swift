@@ -24,13 +24,13 @@ public struct LEAPProviderConnector: ModelProviderConnector {
     }
     var indexed: [String: LeapPreparedTextModel] = [:]
     for prepared in preparedModels {
-      let id = Self.modelID(prepared)
+      let id = Self.modelID(prepared.model)
       guard indexed[id] == nil else {
         throw ModelGenerationFailure(.invalidRequest, "Duplicate LEAP text model: \(id)")
       }
       indexed[id] = prepared
     }
-    let resolvedDefault = defaultModelID ?? Self.modelID(preparedModels[0])
+    let resolvedDefault = defaultModelID ?? Self.modelID(preparedModels[0].model)
     guard indexed[resolvedDefault] != nil else {
       throw ModelGenerationFailure(.invalidRequest, "LEAP default text model is not registered.")
     }
@@ -65,7 +65,7 @@ public struct LEAPProviderConnector: ModelProviderConnector {
   public func models() async throws -> [ModelDescriptor] {
     modelsByID.values.map { prepared in
       ModelDescriptor(
-        id: Self.modelID(prepared),
+        id: Self.modelID(prepared.model),
         providerID: descriptor.id,
         displayName: prepared.model.repositoryID,
         capabilities: LeapModelClient.supportedCapabilities
@@ -82,7 +82,7 @@ public struct LEAPProviderConnector: ModelProviderConnector {
     return .owned(try await runtime.makeTextRuntime(prepared, policy: policy))
   }
 
-  private static func modelID(_ prepared: LeapPreparedTextModel) -> String {
-    "lfm2.5-qad-\(prepared.identity.manifestDigest.rawValue)"
+  public static func modelID(_ model: LeapTextModel) -> String {
+    model.runtimeModelID
   }
 }

@@ -9,7 +9,7 @@ import RunoStore
 /// This immutable value holds one actor-isolated coordinator. The runtime
 /// owns session state, tool effects, persistence, and recovery.
 public struct Agent: Sendable {
-  private let coordinator: SessionCoordinator
+  let coordinator: SessionCoordinator
   private let instructions: String?
 
   public init(
@@ -146,10 +146,20 @@ public struct Agent: Sendable {
     to sessionID: String,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    try await send(input, to: sessionID, expectedRevision: nil, metadata: metadata)
+  }
+
+  package func send(
+    _ input: String,
+    to sessionID: String,
+    expectedRevision: Int64?,
+    metadata: [String: JSONValue]
+  ) async throws -> AgentRun {
     AgentRun(
       snapshot: try await coordinator.continueSession(
         sessionID: sessionID,
         userPrompt: input,
+        expectedRevision: expectedRevision,
         requestMetadata: metadata
       )
     )

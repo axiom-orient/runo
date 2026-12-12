@@ -7,7 +7,7 @@ import Foundation
 /// ChatGPT-subscription image endpoint client.
 ///
 /// The subscription route follows the pinned Codex image contract: one canonical
-/// `gpt-image-2` model, `background=auto` on the wire, and semantic background intent preserved
+/// `gpt-image-2.6-flare` default model, `background=auto` on the wire, and semantic background intent preserved
 /// in the prompt. The host verifies returned PNG pixels before declaring the requested background
 /// constraint complete.
 public struct ChatGPTImageClient: Sendable {
@@ -26,6 +26,8 @@ public struct ChatGPTImageClient: Sendable {
   // Struct copies share quarantine for operations dispatched by this client.
   private let operationGate = ChatGPTImageOperationGate()
   private let account: ChatGPTAccountSession
+  private let selectedModel: ChatGPTImageModel
+  public var requestedModelID: String { selectedModel.rawValue }
   private let transport: any ChatGPTTransport
   private let maxRequestBytes: Int
   private let maxResponseBytes: Int
@@ -34,7 +36,8 @@ public struct ChatGPTImageClient: Sendable {
     account: ChatGPTAccountSession,
     transport: any ChatGPTTransport = URLSessionChatGPTTransport(),
     maxResponseBytes: Int = Self.defaultMaximumResponseBytes,
-    maxRequestBytes: Int = Self.defaultMaximumRequestBytes
+    maxRequestBytes: Int = Self.defaultMaximumRequestBytes,
+    model: ChatGPTImageModel = .gptImage26Flare
   ) throws {
     guard (Self.minimumRequestOrResponseBytes...Self.defaultMaximumResponseBytes).contains(maxResponseBytes),
       (Self.minimumRequestOrResponseBytes...Self.maximumEditRequestBytes).contains(maxRequestBytes)
@@ -42,6 +45,7 @@ public struct ChatGPTImageClient: Sendable {
       throw ChatGPTImageFailure(.invalidRequest)
     }
     self.account = account
+    self.selectedModel = model
     self.transport = transport
     self.maxRequestBytes = maxRequestBytes
     self.maxResponseBytes = maxResponseBytes
@@ -49,24 +53,29 @@ public struct ChatGPTImageClient: Sendable {
 
   public func generate(_ request: ChatGPTImageGenerationRequest) async throws -> ChatGPTImageResult {
     do {
+      let model = request.model ?? selectedModel
       try ChatGPTImageWireCodec.validatePrompt(request.prompt)
+      guard request.outputFormat != .gif || request.background != .transparent else {
+        throw ChatGPTImageFailure(.invalidRequest)
+      }
       let prompt = Self.promptPreservingBackgroundIntent(
         request.prompt,
-        background: request.background
+        background: request.background, outputFormat: request.outputFormat
       )
       let body = try ChatGPTImageWireCodec.encodeGenerationRequest(
         prompt: prompt,
         background: .auto,
         quality: request.quality,
         size: request.size,
-        model: Self.model,
-        maximumRequestBytes: maxRequestBytes
+        model: model.rawValue,
+        maximumRequestBytes: maxRequestBytes,
+        outputFormat: request.outputFormat == .gif ? .gif : nil, animation: request.animation
       )
       let profile = await account.protocolProfile()
       return try await perform(
         endpoint: profile.imageGenerationsEndpoint,
         body: body,
-        turnID: request.turnID
+        turnID: request.turnID, outputFormat: request.outputFormat, requestedModelID: model.rawValue
       )
     } catch let error as ChatGPTTransportDrainFailure {
       operationGate.quarantine(error)
@@ -78,10 +87,14 @@ public struct ChatGPTImageClient: Sendable {
 
   public func edit(_ request: ChatGPTImageEditRequest) async throws -> ChatGPTImageResult {
     do {
+      let model = request.model ?? selectedModel
       try ChatGPTImageWireCodec.validatePrompt(request.prompt)
+      guard request.outputFormat != .gif || request.background != .transparent else {
+        throw ChatGPTImageFailure(.invalidRequest)
+      }
       let prompt = Self.promptPreservingBackgroundIntent(
         request.prompt,
-        background: request.background
+        background: request.background, outputFormat: request.outputFormat
       )
       let body = try ChatGPTImageWireCodec.encodeEditRequest(
         images: request.images,
@@ -89,18 +102,19 @@ public struct ChatGPTImageClient: Sendable {
         background: .auto,
         quality: request.quality,
         size: request.size,
-        model: Self.model,
+        model: model.rawValue,
         maximumEditImages: Self.maximumEditImages,
         maximumInputImageBytes: Self.maximumInputImageBytes,
         maximumRequestBytes: maxRequestBytes,
         maximumPNGPixelCount: Self.maximumPNGPixelCount,
-        maximumPNGDecodedBytes: Self.maximumPNGDecodedBytes
+        maximumPNGDecodedBytes: Self.maximumPNGDecodedBytes,
+        outputFormat: request.outputFormat == .gif ? .gif : nil, animation: request.animation
       )
       let profile = await account.protocolProfile()
       return try await perform(
         endpoint: profile.imageEditsEndpoint,
         body: body,
-        turnID: request.turnID
+        turnID: request.turnID, outputFormat: request.outputFormat, requestedModelID: model.rawValue
       )
     } catch let error as ChatGPTTransportDrainFailure {
       operationGate.quarantine(error)
@@ -112,7 +126,8 @@ public struct ChatGPTImageClient: Sendable {
 
   static func promptPreservingBackgroundIntent(
     _ prompt: String,
-    background: ChatGPTImageBackground
+    background: ChatGPTImageBackground,
+    outputFormat: ChatGPTImageOutputFormat = .png
   ) -> String {
     let requirement: String?
     switch background {
@@ -122,7 +137,9 @@ public struct ChatGPTImageClient: Sendable {
         "Do not paint a checkerboard, white backdrop, solid backdrop, or faux transparency."
     case .opaque:
       requirement =
-        "Output a fully opaque PNG background with no transparent pixels."
+        outputFormat == .gif
+          ? "Output a fully opaque animated GIF with no transparent pixels."
+          : "Output a fully opaque PNG background with no transparent pixels."
     case .auto:
       requirement = nil
     }
@@ -132,7 +149,8 @@ public struct ChatGPTImageClient: Sendable {
       .joined(separator: "\n\n")
   }
 
-  private func perform(endpoint: URL, body: Data, turnID: UUID) async throws -> ChatGPTImageResult {
+  private func perform(endpoint: URL, body: Data, turnID: UUID, outputFormat: ChatGPTImageOutputFormat,
+    requestedModelID: String) async throws -> ChatGPTImageResult {
     try Task.checkCancellation()
     try operationGate.checkAdmission()
     var authorization = try await account.requestAuthorization()
@@ -177,7 +195,8 @@ public struct ChatGPTImageClient: Sendable {
         response.body,
         maximumImageBytes: Self.maximumImageBytes,
         maximumPNGPixelCount: Self.maximumPNGPixelCount,
-        maximumPNGDecodedBytes: Self.maximumPNGDecodedBytes
+        maximumPNGDecodedBytes: Self.maximumPNGDecodedBytes, outputFormat: outputFormat,
+        requiresSingleResult: outputFormat == .gif, requestedModelID: requestedModelID
       )
       try Task.checkCancellation()
       return decoded.withImageGenerationRequestID(
@@ -223,7 +242,8 @@ private extension ChatGPTImageResult {
       background: background,
       quality: quality,
       size: size,
-      imageGenerationRequestID: requestID.flatMap { $0.isEmpty ? nil : $0 }
+      imageGenerationRequestID: requestID.flatMap { $0.isEmpty ? nil : $0 }, gifMetadata: gifMetadata,
+      requestedModelID: requestedModelID, observedModelID: observedModelID
     )
   }
 }

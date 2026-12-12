@@ -1,4 +1,4 @@
-# NativeAI — SPEC
+# Runo — SPEC
 
 이 문서는 확정 계약과 수용 기준이다. 실제 충족 여부는 [Current](IMPLEMENTATION_STATUS.md), 세부 public 이름은 [API_MAPPING](API.md), Swift 원본 선언이 소유한다.
 
@@ -20,6 +20,12 @@
 
 ## 독립 제품의 선택 계약
 
+일반·캐릭터 모드는 저장된 응답 프로필에서 판정한다. 시작한 대화의 모드는 바뀌지 않는다. 장기 기억을 끈 대화도 기존 승인·복구와 대화 기록을 유지한다. 관리형 개인 기억 검색에는 한 사용자·공간·Agent·모드와 구체 저장소에 묶인 읽기 도구가 필요하다. 범위가 다르거나 서로 다른 출처를 섞은 구성은 실행 전에 거부한다. 모델은 장기 기억의 저장이나 삭제를 요청할 수 없다. [대화 방식과 기억 정책](API.md#대화-방식과-장기-기억)을 따른다.
+
+[캐릭터 대화](CHARACTER_AGENTS.md)는 호스트가 확정한 인물별 지식과 현재 장면에 한정한다. 장면의 Agent·대화 ID가 맞지 않으면 실행을 거부한다. 이전 차례의 장면과 출처 ID는 모델 요청 부가 데이터로 전달하지 않는다. 행동 제안은 실행 승인이나 완료 증거가 아니다.
+
+[FolioAgentTools](../Knowledge/FolioAgentTools/README.md)는 앱이 연 자료함 또는 지정 문서의 조회만 제공한다. 관리형 Agent는 개인 지식 도구를 외부 지식 모드와 도구 호출이 가능한 기기 내 모델에서만 실행한다. 읽기마다 승인이 필요하다. 도구를 제거하거나 범위를 바꾸면 기존 실행 계약으로 다른 자료를 읽을 수 없다. 기존 대화 조회와 미확정 효과의 확인은 유지한다.
+
 Runo를 선택하면 [Agent SPEC](../Agent/RunoPackage/docs/SPEC.md)의 approval/effect identity/revision/persistence/recovery 의미를 지킨다. 모델의 tool suggestion은 실행 승인이 아니다. ASK를 선택하면 [ASK SPEC](../Knowledge/ASK/docs/SPEC.md)의 source/evidence/plan/receipt/journal 의미를 지킨다.
 
 ASKAgentTools의 mutation은 host-bound plan/actionID, dryRun, Agent의 requireApproval, 실제 apply 순서를 사용한다. 모델이 path/plan을 바꾸지 못한다. 직접 executor를 호출하는 host는 승인 책임을 직접 가진다. apply 후 결과 불명확성은 outcomeUnknown이며 자동 replay를 허용하지 않는다.
@@ -32,7 +38,41 @@ NativeLanguageModels는 공통 Runtime의 편의 façade이며 Apple generic API
 
 각 하위 package의 Swift tools/platform/dependency pin은 해당 Package.swift/lockfile이 정본이다. Remote Git URL은 repository-root의 범용 concrete products를 제공하고, 하위 manifest는 source-level 개발·검증 경계로 유지한다. 소비 앱의 product 조합을 SDK에 추가하지 않는다. 하위 package 폴더를 임의로 떼어 배포하지 않는다. [PACKAGING](PACKAGING.md)을 따른다.
 
-새 UI·전역 model router·자동 cloud fallback·새 retry queue는 이 계약에 포함하지 않는다. 2026-10-07 명시적으로 요청된 native SDK 업그레이드와 보관된 legacy API 폐기는 현재 baseline에 반영한다. 하위 버전 호환이나 데이터 이행을 제공하지 않는다.
+전역 model router·자동 cloud fallback·새 retry queue는 이 계약에 포함하지 않는다. 2026-10-07 명시적으로 요청된 native SDK 업그레이드와 보관된 legacy API 폐기는 현재 baseline에 반영한다. 하위 버전 호환이나 데이터 이행을 제공하지 않는다.
+
+## 관리형 네이티브 UI
+
+`RunoChatUI`는 구체 제공자를 직접 참조하지 않는다. `RunoUIIntegration`은 기본 제공자를 조립하고 채팅 UI를 다시 공개한다. iOS 17 이상에서 다운로드형 모델을 등록할 수 있다. Apple 모델 등록은 OS 26 이상으로 제한한다. 저장된 선택의 미지원과 최초 선택을 구분한다. [지원 버전과 기능](PACKAGING.md#지원-버전과-기능)을 따른다.
+
+설정 변경은 파일별로 원래 값과 비교한다. 변경된 파일을 덮어쓰지 않고 초안을 유지한다. 앱이 저장을 확인한 필드만 기준값을 갱신한다. 새 모델을 등록하거나 Skill을 편집해도 진행 중인 대화의 설정은 그대로 유지한다.
+
+MLX의 이미 설치된 모델을 실행할 때 파일이 없어도 재설치하지 않는다. 다시 받는 동작은 사용자가 실행한다. 제공자 전환과 모델 실행 전에는 대상 외에 호스트가 지정한 모델의 메모리를 해제한다. 해제 실패 시 새 실행을 막고 오류를 보존한다. 앱이 빌린 모델의 해제 권한을 컨트롤러에 주지 않는다. 지식 소유자를 지정한 경우 기존 Agent의 설정을 덮어쓰지 않는다.
+ 기존
+`RunoUI`의 presentation-only 의존성과 저수준 API는 유지한다. 통합 UI는
+범용 채팅·대화 기록·온보딩·Soul·Skills·계정 연결을 제공하고, Agent 설정·저장은 AgentManager,
+인증·Keychain·callback은 ChatGPTAccountSession, 실행 종료는 기존 runtime이 소유한다.
+소비 앱은 데이터 root와 계정 actor/namespace, 추가 provider와 앱 도구를 명시한다.
+기본 화면은 AI 채팅이며 문서 제목·샘플 데이터·문서 편집을 강제하지 않는다. 앱의 context는
+선택적 첨부다. 사용자·AI 메시지는 실제 committed transcript에서 표시하고 후속 질문은 같은
+세션을 사용한다. 대화 기록은 채팅에서 접근한다. 외부 앱마다 UI 사본을 만들지 않는다.
+
+등록된 로컬 기본 경로가 준비됐으면 Agent를 생성·재조회하고 바로 작업한다. 미준비 시 같은
+작업면에서 준비하며, 외부 전송은 사용자 동의와 실제 인증을 확인한다. 이후 진입은 실제
+Agent 정의와 준비 상태를 읽는다. 최초 Agent 생성에서만 준비된 기본 경로를 선택한다.
+저장된 선택이나 대화의 provider가 미준비·연결 해제·실패 상태여도 다른 AI로 자동 전환하지 않는다.
+다른 provider 사용은 사용자의 명시적 선택을 요구하며 기존 대화·초안·동의와 미확정 효과를 보존한다. 설정 방문·연결 패널을 닫아도 입력을 보존한다.
+채팅 메뉴에서 Soul·Skills·계정/모델로 직접 이동한다. 공통 설정·기록 View는 내부 탐색을 제공하며 소비 앱에 별도 router를 요구하지 않는다. 모델이 준비됐으면 선택을 강제하지 않는다. 문서 저장이 거절되면 현재 채팅 설정을 바꾸지 않고 편집 초안을 보존한다. 대화 선택은 실제 세션 조회 성공에만 완료하며 실패 시 기존 세션을 유지한다. Soul은 SOUL.md의 정체성·행동 원칙만 편집하고 USER.md·MEMORY.md·response는 별도 목적 화면으로 제공한다. Skills의 패키지 관리와 선택한 파일 편집을 구분한다. 가져온 사용자 패키지의 문서 저장은 전체 패키지 변경 충돌을 거절하고 기존 SkillLibrary transaction·검증·권한을 따른다. 설치·사용 허용과 대화에서 실제 불러온 상태를 구분하며 본문을 상시 주입하지 않는다.
+Soul·Skill 변경은 다음 새 대화에 적용하며 진행 중인 세션을 수정하지 않는다.
+Apple 모델은 로컬 모델 중 하나이며 기본 LEAP/GGUF QAD·MLX·LiteRT LFM3 다운로드 경로를 같은 화면에 제공한다. 다른 다운로드형 provider는 소비 앱이 기존 registry·installer에 명시해 연결한다. 다운로드는 사용자 조작, 실제 HubModelInstaller와 artifact 검증을 거친다. 설치 목록·요청 snapshot·계정·실행 owner를 별도로 복제하지 않는다. 모델 변경 시 이전 대화를 보존하고 새 모델의 대화로 입력을 보낸다. 한국어·영어 UI는 View locale을 따르며 글자 확대는 xxLarge를 상한으로 한다.
+취소 후에는 기존 실행이 돌아올 때까지 새 생성을 막고 입력을 보존한다.
+가져온 Skill은 비선택 상태로 저장하고 지침·출처를 확인한 뒤 사용자가 활성화한다.
+
+계정 연결 UI는 기존 실험적 구독 provider의 begin/complete/cancel/signOut을 호출한다.
+브라우저를 열거나 callback을 받았다는 이유로 연결 성공을 표시하지 않는다. 인증 완료에 따른
+programmatic dismiss를 사용자 취소로 해석하지 않는다. 실제 Account
+status를 다시 읽어 표시하고, 실패·취소·종료 불명을 보존한다. 로컬 기본 모델에서 계정
+연결을 요구하거나 자동으로 원격 모델로 전환하지 않는다. 실제 서비스 지원·실계정 로그인은
+네이티브 UI와 별도 검증 조건이다.
 
 ## 검증 수용 규칙
 

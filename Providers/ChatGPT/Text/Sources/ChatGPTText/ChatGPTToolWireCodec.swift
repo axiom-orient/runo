@@ -21,13 +21,37 @@ enum ChatGPTToolWireCodec {
 
   static func inputItems(for messages: [AgentMessage]) throws -> [[String: Any]] {
     var items: [[String: Any]] = []
+    var imageCount = 0
+    var imageBytes = 0
     for message in messages {
       switch message.role {
       case .system, .user:
         guard message.toolCalls.isEmpty, message.toolCallID == nil else {
           throw ModelGenerationFailure(.invalidRequest, "Tool state is invalid for a non-tool message.")
         }
-        items.append(["role": role(message.role), "content": message.content])
+        if message.contentParts.allSatisfy({ if case .text = $0 { true } else { false } }) {
+          items.append(["role": role(message.role), "content": message.content])
+        } else {
+          guard message.role == .user else {
+            throw ModelGenerationFailure(.invalidRequest, "Images require a user message.")
+          }
+          let content: [[String: Any]] = try message.contentParts.map { part in
+            switch part {
+            case .text(let text): return ["type": "input_text", "text": text]
+            case .image(let image):
+              imageCount += 1
+              imageBytes += image.data.count
+              guard imageCount <= 16, imageBytes <= 64 * 1024 * 1024,
+                !image.data.isEmpty, image.data.count <= 8 * 1024 * 1024,
+                ["image/png", "image/jpeg", "image/webp"].contains(image.mimeType) else {
+                throw ModelGenerationFailure(.invalidRequest, "Image inputs must use bounded PNG, JPEG or WebP bytes.")
+              }
+              return ["type": "input_image", "image_url": "data:\(image.mimeType);base64,\(image.data.base64EncodedString())", "detail": "auto"]
+            default: throw ModelGenerationFailure(.invalidRequest, "Unsupported message media.")
+            }
+          }
+          items.append(["role": "user", "content": content])
+        }
 
       case .assistant:
         if !message.content.isEmpty {

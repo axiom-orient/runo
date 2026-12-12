@@ -36,7 +36,7 @@ Initial command failures (underdeclared macOS floor, an invalid fixture deadline
 unsupported x86_64 simulator build) are preserved in the full logs. The macOS floor was
 fixed in the manifests, the fixture now follows the public request limits, and arm64
 matches the official artifact and the user's permitted simulators. None is an inference
-fallback. [Current results](../../docs/verification/current/litert-release-20261007/REPORT.md).
+fallback. [Current results](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/current/litert-release-20261007/REPORT.md).
 
 ## EmbeddingGemma 2 complete workflow
 

@@ -23,19 +23,28 @@ public struct ChatGPTImageGenerationRequest: Hashable, Sendable {
   public let quality: ChatGPTImageQuality
   public let size: String
   public let turnID: UUID
+  public let outputFormat: ChatGPTImageOutputFormat
+  public let animation: ChatGPTImageAnimation?
+  public let model: ChatGPTImageModel?
 
   public init(
     prompt: String,
     background: ChatGPTImageBackground = .auto,
     quality: ChatGPTImageQuality = .auto,
     size: String = "auto",
-    turnID: UUID = UUID()
+    turnID: UUID = UUID(),
+    outputFormat: ChatGPTImageOutputFormat = .png,
+    animation: ChatGPTImageAnimation? = nil,
+    model: ChatGPTImageModel? = nil
   ) {
     self.prompt = prompt
     self.background = background
     self.quality = quality
     self.size = size
     self.turnID = turnID
+    self.outputFormat = outputFormat
+    self.animation = animation
+    self.model = model
   }
 }
 
@@ -46,6 +55,9 @@ public struct ChatGPTImageEditRequest: Hashable, Sendable {
   public let quality: ChatGPTImageQuality
   public let size: String
   public let turnID: UUID
+  public let outputFormat: ChatGPTImageOutputFormat
+  public let animation: ChatGPTImageAnimation?
+  public let model: ChatGPTImageModel?
 
   public init(
     images: [ChatGPTImageContent],
@@ -53,7 +65,10 @@ public struct ChatGPTImageEditRequest: Hashable, Sendable {
     background: ChatGPTImageBackground = .auto,
     quality: ChatGPTImageQuality = .auto,
     size: String = "auto",
-    turnID: UUID = UUID()
+    turnID: UUID = UUID(),
+    outputFormat: ChatGPTImageOutputFormat = .png,
+    animation: ChatGPTImageAnimation? = nil,
+    model: ChatGPTImageModel? = nil
   ) {
     self.images = images
     self.prompt = prompt
@@ -61,6 +76,9 @@ public struct ChatGPTImageEditRequest: Hashable, Sendable {
     self.quality = quality
     self.size = size
     self.turnID = turnID
+    self.outputFormat = outputFormat
+    self.animation = animation
+    self.model = model
   }
 }
 
@@ -73,6 +91,9 @@ public struct ChatGPTImageResult: Hashable, Sendable {
   public let size: String?
   /// Server correlation evidence. It is not an idempotency or exactly-once key.
   public let imageGenerationRequestID: String?
+  public let gifMetadata: ChatGPTImageGIFMetadata?
+  public let requestedModelID: String?
+  public let observedModelID: String?
 
   public init(
     image: ChatGPTImageContent,
@@ -80,7 +101,10 @@ public struct ChatGPTImageResult: Hashable, Sendable {
     background: ChatGPTImageBackground? = nil,
     quality: ChatGPTImageQuality? = nil,
     size: String? = nil,
-    imageGenerationRequestID: String? = nil
+    imageGenerationRequestID: String? = nil,
+    gifMetadata: ChatGPTImageGIFMetadata? = nil,
+    requestedModelID: String? = nil,
+    observedModelID: String? = nil
   ) {
     self.image = image
     self.createdAt = createdAt
@@ -88,6 +112,9 @@ public struct ChatGPTImageResult: Hashable, Sendable {
     self.quality = quality
     self.size = size
     self.imageGenerationRequestID = imageGenerationRequestID
+    self.gifMetadata = gifMetadata
+    self.requestedModelID = requestedModelID
+    self.observedModelID = observedModelID
   }
 }
 

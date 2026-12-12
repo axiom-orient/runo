@@ -9,4 +9,4 @@
 Image capability는 host가 별도로 선택하며 자동 추가하지 않는다.
 
 Agent state/lifecycle을 새로 보관하지 않는다. Linux에서는 Security/NaturalLanguage 전체 graph를 검증하지 못했다.
-[workspace verification](../../../../docs/verification/README.md)을 따른다.
+[출시 판단](../../../../docs/production/QUALIFICATION.md)을 따른다.

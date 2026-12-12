@@ -1,6 +1,6 @@
 # LEAP 음성 실기기 검증
 
-실제 iPhone에서 고정 `LeapVoiceModel.pinned`를 import하고 TTS → ASR → speech-to-speech를 실행한다. QAD1.2 텍스트 모델과 별개의 음성 아티팩트다.
+실제 iPhone에서 고정 `LeapVoiceModel.pinned`를 import하고 TTS → ASR → speech-to-speech를 실행한다. LFM3 QAD 텍스트 모델과 별개의 음성 아티팩트다.
 
 - 저장소: `LiquidAI/LFM2.5-Audio-1.5B-GGUF-LEAP`
 - revision: `d78ca1db4adae8be7a7dbab003d128abdb5b94c6`

@@ -180,15 +180,23 @@ public actor ModelProviderRegistry {
   }
 
   public func availability(providerID: String) async throws -> ModelProviderAvailability {
+    try await availability(providerID: providerID, requiring: nil)
+  }
+
+  public func availability(providerID: String, requiring kind: ModelProviderKind?) async throws -> ModelProviderAvailability {
     try Task.checkCancellation()
-    let result = try await connector(providerID: providerID).availability()
+    let result = try await connector(providerID: providerID, requiring: kind).availability()
     try Task.checkCancellation()
     return result
   }
 
   public func models(providerID: String) async throws -> [ModelDescriptor] {
+    try await models(providerID: providerID, requiring: nil)
+  }
+
+  public func models(providerID: String, requiring kind: ModelProviderKind?) async throws -> [ModelDescriptor] {
     try Task.checkCancellation()
-    let connector = try connector(providerID: providerID)
+    let connector = try connector(providerID: providerID, requiring: kind)
     let models = try await connector.models()
     try Task.checkCancellation()
     try Self.validate(models: models, providerID: providerID)
@@ -197,8 +205,15 @@ public actor ModelProviderRegistry {
 
   public func acquireRuntime(_ selection: ModelProviderSelection) async throws -> ModelRuntimeAccess
   {
+    try await acquireRuntime(selection, requiring: nil)
+  }
+
+  /// Check the actual connector used for this acquisition, before any provider I/O.
+  public func acquireRuntime(_ selection: ModelProviderSelection, requiring kind: ModelProviderKind?)
+    async throws -> ModelRuntimeAccess
+  {
     try Task.checkCancellation()
-    let connector = try connector(providerID: selection.providerID)
+    let connector = try connector(providerID: selection.providerID, requiring: kind)
     let availability = try await connector.availability()
     try Task.checkCancellation()
     switch availability {
@@ -254,9 +269,12 @@ public actor ModelProviderRegistry {
     throw ModelGenerationFailure(.sourceUnavailable, reason)
   }
 
-  private func connector(providerID: String) throws -> any ModelProviderConnector {
+  private func connector(providerID: String, requiring kind: ModelProviderKind? = nil) throws -> any ModelProviderConnector {
     guard let connector = connectors[providerID] else {
       throw ModelGenerationFailure(.sourceUnavailable, "Unknown model provider: \(providerID)")
+    }
+    if let kind, connector.descriptor.kind != kind {
+      throw ModelGenerationFailure(.policyViolation, "The selected provider does not meet the required execution locality.")
     }
     return connector
   }

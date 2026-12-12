@@ -116,6 +116,18 @@ public enum AgentToolEffectResolution: Sendable, Equatable {
 package struct AgentRecoveryAccess: Sendable {
     private let reader: SessionRecoveryReader
 
+    /// A completed transcript or a single approval wait carries all the information
+    /// needed for display and rejection, even if the execution archive was removed.
+    package static func embeddedContracts(in snapshot: SessionSnapshot) throws -> [ToolDefinition]? {
+        let pending = try PendingToolCallIndex.calls(in: snapshot)
+        if pending.isEmpty { return [] }
+        if pending.count == 1, snapshot.waitState?.kind == .approval,
+           let approval = snapshot.waitState?.approvalRequest, approval.toolCall == pending.first {
+            return [approval.definition]
+        }
+        return nil
+    }
+
     package init(
         storage: AgentStorage,
         capabilities: [any AgentCapability],
@@ -142,6 +154,10 @@ package struct AgentRecoveryAccess: Sendable {
         try await reader.pendingApprovalRequest(sessionID: sessionID)
     }
 
+    package func rejectApproval(sessionID: String, requestID: String, decision: ApprovalDecision) async throws -> AgentRun {
+        AgentRun(snapshot: try await reader.rejectApproval(sessionID: sessionID, requestID: requestID, decision: decision))
+    }
+
     package func pendingModelInvocation(
         sessionID: String
     ) async throws -> AgentPendingModelInvocation? {
@@ -149,8 +165,8 @@ package struct AgentRecoveryAccess: Sendable {
             .map(AgentPendingModelInvocation.init)
     }
 
-    package func inspectRecovery(sessionID: String) async throws -> AgentRecoveryInspection {
-        AgentRecoveryInspection(try await reader.inspectRecovery(sessionID: sessionID))
+    package func inspectRecovery(snapshot: SessionSnapshot) async throws -> AgentRecoveryInspection {
+        AgentRecoveryInspection(try await reader.inspectRecovery(snapshot: snapshot))
     }
 
     package func resolveModelInvocation(

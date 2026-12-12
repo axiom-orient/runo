@@ -59,6 +59,7 @@ actor AgentWorkspace {
     memory: String = "",
     knowledgeOwnership: AgentKnowledgeOwnership = .localCuratedMemory,
     response: AgentResponseConfiguration = .standard,
+    allowsAutomaticProviderSelection: Bool = false,
     now: Date = Date()
   ) throws -> AgentDefinition {
     try AgentIdentity.validate(id: id)
@@ -71,7 +72,7 @@ actor AgentWorkspace {
     case .localCuratedMemory:
       try validateDocument(
         memory, name: "MEMORY.md", maximumBytes: Self.maximumMemoryBytes, allowEmpty: true)
-    case .externalKnowledgeBase:
+    case .conversationOnly, .externalKnowledgeBase:
       guard memory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         throw ManagedAgentError.localMemoryDisabled
       }
@@ -92,6 +93,7 @@ actor AgentWorkspace {
           name: name,
           provider: provider,
           knowledgeOwnership: knowledgeOwnership,
+          allowsAutomaticProviderSelection: allowsAutomaticProviderSelection,
           createdAt: now,
           updatedAt: now
         )
@@ -131,11 +133,12 @@ actor AgentWorkspace {
   func selectProvider(
     agentID: String,
     provider: ModelProviderSelection,
+    allowsAutomaticProviderSelection: Bool = false,
     now: Date = Date()
   ) throws -> AgentDefinition {
     try mutationFence.withExclusiveMutation("agent.selectProvider") {
       let current = try loadDefinition(id: agentID)
-      let next = try current.selectingProvider(provider, updatedAt: now)
+      let next = try current.selectingProvider(provider, updatedAt: now, allowsAutomaticProviderSelection: allowsAutomaticProviderSelection)
       try writeJSON(next, to: profileURL(id: agentID), atomic: true)
       return next
     }
@@ -157,25 +160,25 @@ actor AgentWorkspace {
     return try readText(memoryURL(id: agentID), required: false)
   }
 
-  func setSoul(agentID: String, _ value: String) throws {
+  func setSoul(agentID: String, _ value: String, replacing original: String? = nil) throws {
     try validateDocument(
       value, name: "SOUL.md", maximumBytes: Self.maximumSoulBytes, allowEmpty: false)
     try mutationFence.withExclusiveMutation("agent.setSoul") {
       _ = try loadDefinition(id: agentID)
-      try writeText(value, to: soulURL(id: agentID), atomic: true)
+      try replaceText(value, original: original, at: soulURL(id: agentID), required: true)
     }
   }
 
-  func setUser(agentID: String, _ value: String) throws {
+  func setUser(agentID: String, _ value: String, replacing original: String? = nil) throws {
     try validateDocument(
       value, name: "USER.md", maximumBytes: Self.maximumUserBytes, allowEmpty: true)
     try mutationFence.withExclusiveMutation("agent.setUser") {
       _ = try loadDefinition(id: agentID)
-      try writeText(value, to: userURL(id: agentID), atomic: true)
+      try replaceText(value, original: original, at: userURL(id: agentID), required: false)
     }
   }
 
-  func setMemory(agentID: String, _ value: String) throws {
+  func setMemory(agentID: String, _ value: String, replacing original: String? = nil) throws {
     try validateDocument(
       value, name: "MEMORY.md", maximumBytes: Self.maximumMemoryBytes, allowEmpty: true)
     try mutationFence.withExclusiveMutation("agent.setMemory") {
@@ -183,7 +186,7 @@ actor AgentWorkspace {
       guard definition.knowledgeOwnership == .localCuratedMemory else {
         throw ManagedAgentError.localMemoryDisabled
       }
-      try writeText(value, to: memoryURL(id: agentID), atomic: true)
+      try replaceText(value, original: original, at: memoryURL(id: agentID), required: false)
     }
   }
 
@@ -217,29 +220,47 @@ actor AgentWorkspace {
     }
   }
 
-  func setResponseConfiguration(agentID: String, _ value: AgentResponseConfiguration) throws {
+  func setResponseConfiguration(agentID: String, _ value: AgentResponseConfiguration,
+                                replacing original: AgentResponseConfiguration? = nil) throws {
     try value.validate()
     try mutationFence.withExclusiveMutation("agent.setResponseConfiguration") {
       _ = try loadDefinition(id: agentID)
+      if let original {
+        let current = try responseConfiguration(agentID: agentID)
+        if current == value { return }
+        guard current == original else { throw AgentError.persistenceFailure("The response settings changed in another editor.") }
+      }
       try writeJSON(value, to: agentRootURL(id: agentID).appendingPathComponent("RESPONSE.json"), atomic: true)
+      if original != nil, try responseConfiguration(agentID: agentID) != value {
+        throw AgentError.persistenceFailure("The saved response settings could not be confirmed.")
+      }
+    }
+  }
+
+  /// Capture the complete baseline under the same fence as cooperating profile writers.
+  func conversationProfile(agentID: String) throws -> (AgentPromptSnapshot, AgentResponseConfiguration) {
+    try mutationFence.withExclusiveMutation("agent.readProfile") {
+      try (promptSnapshot(agentID: agentID), responseConfiguration(agentID: agentID))
     }
   }
 
   func promptSnapshot(agentID: String) throws -> AgentPromptSnapshot {
     let definition = try loadDefinition(id: agentID)
     let rawSoul = try readText(soulURL(id: agentID), required: true)
+    try validateDocument(rawSoul, name: "SOUL.md", maximumBytes: Self.maximumSoulBytes, allowEmpty: false)
     let soul = rawSoul.trimmingCharacters(in: .whitespacesAndNewlines)
-    let user = try readText(userURL(id: agentID), required: false)
-      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let rawUser = try readText(userURL(id: agentID), required: false)
+    try validateDocument(rawUser, name: "USER.md", maximumBytes: Self.maximumUserBytes, allowEmpty: true)
+    let user = rawUser.trimmingCharacters(in: .whitespacesAndNewlines)
     let memory: String
     switch definition.knowledgeOwnership {
     case .localCuratedMemory:
-      memory = try readText(memoryURL(id: agentID), required: false)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    case .externalKnowledgeBase:
+      let rawMemory = try readText(memoryURL(id: agentID), required: false)
+      try validateDocument(rawMemory, name: "MEMORY.md", maximumBytes: Self.maximumMemoryBytes, allowEmpty: true)
+      memory = rawMemory.trimmingCharacters(in: .whitespacesAndNewlines)
+    case .conversationOnly, .externalKnowledgeBase:
       memory = ""
     }
-    guard !soul.isEmpty else { throw ManagedAgentError.emptySoul }
 
     var sections = ["# Soul\n\(soul)"]
     if !user.isEmpty { sections.append("# User\n\(user)") }
@@ -321,6 +342,24 @@ actor AgentWorkspace {
     return try String(contentsOf: url, encoding: .utf8)
   }
 
+  /// The caller holds the workspace mutation fence through comparison, publication and readback.
+  private func replaceText(_ value: String, original: String?, at url: URL, required: Bool) throws {
+    if let original {
+      let current = try readText(url, required: required)
+      if current.utf8.elementsEqual(value.utf8) { return }
+      guard current.utf8.elementsEqual(original.utf8) else {
+        throw AgentError.persistenceFailure("The document changed in another editor.")
+      }
+    }
+    try writeText(value, to: url, atomic: true)
+    if original != nil {
+      let stored = try readText(url, required: required)
+      guard stored.utf8.elementsEqual(value.utf8) else {
+        throw AgentError.persistenceFailure("The saved document could not be confirmed.")
+      }
+    }
+  }
+
   private func writeText(_ value: String, to url: URL, atomic: Bool = false) throws {
     let data = Data(value.utf8)
     if atomic {
@@ -337,5 +376,46 @@ actor AgentWorkspace {
     var data = try encoder.encode(value)
     data.append(0x0A)
     try data.write(to: url, options: atomic ? [.atomic] : [])
+  }
+
+  func saveExecutionSnapshot(_ snapshot: ManagedExecutionSnapshot, agentID: String) throws -> String {
+    let bytes = try snapshot.encoded()
+    let digest = SHA256HexDigest.digest(bytes)
+    return try mutationFence.withExclusiveMutation("agent.executionSnapshot") {
+      let url = try executionSnapshotURL(agentID: agentID, digest: digest)
+      if !fileManager.fileExists(atPath: url.path) {
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .atomic)
+      }
+      _ = try loadExecutionSnapshot(agentID: agentID, digest: digest)
+      return digest
+    }
+  }
+
+  func loadExecutionSnapshot(agentID: String, digest: String) throws -> ManagedExecutionSnapshot {
+    let url = try executionSnapshotURL(agentID: agentID, digest: digest)
+    let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+    guard values.isRegularFile == true, values.isSymbolicLink != true,
+      let size = values.fileSize, size <= ManagedExecutionSnapshot.maximumBytes
+    else { throw ManagedAgentError.executionSnapshotUnavailable }
+    let bytes = try Data(contentsOf: url)
+    guard SHA256HexDigest.digest(bytes) == digest else {
+      throw ManagedAgentError.executionSnapshotUnavailable
+    }
+    return try ManagedExecutionSnapshot.decode(bytes)
+  }
+
+  private func executionSnapshotURL(agentID: String, digest: String) throws -> URL {
+    try AgentIdentity.validate(id: agentID)
+    guard digest.utf8.count == 64,
+      digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+    else { throw ManagedAgentError.executionSnapshotUnavailable }
+    _ = try loadDefinition(id: agentID)
+    let root = agentRootURL(id: agentID).standardizedFileURL.resolvingSymlinksInPath()
+    let directory = root.appendingPathComponent("runtime/managed-execution-snapshots", isDirectory: true)
+    guard directory.resolvingSymlinksInPath().path.hasPrefix(root.path + "/") else {
+      throw ManagedAgentError.executionSnapshotUnavailable
+    }
+    return directory.appendingPathComponent(digest + ".json", isDirectory: false)
   }
 }

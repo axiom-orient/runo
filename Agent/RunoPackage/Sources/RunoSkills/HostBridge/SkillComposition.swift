@@ -50,7 +50,7 @@ public struct SkillToolPack: ToolPack {
     public let packID = "toolpack.skills"
     private let runtime: any SkillRuntimeClient
 
-    package static var recoveryDefinitions: [ToolDefinition] {
+    package static var contractDefinitions: [ToolDefinition] {
         [loadSkillDefinition, readSkillFileDefinition, runJSDefinition, runIntentDefinition]
     }
 
@@ -87,16 +87,40 @@ public struct SkillToolPack: ToolPack {
                     context: context
                 )
             },
-            ClosureToolExecutor(definition: Self.runIntentDefinition) { call, context in
-                let arguments = try SkillRunIntentToolCallArguments(call.arguments)
-                return try await runtime.runIntent(
-                    intent: arguments.intent,
-                    parametersJSON: arguments.parametersJSON,
-                    callID: call.id,
-                    context: context
-                )
-            }
+            IntentExecutor(definition: Self.runIntentDefinition, runtime: runtime)
         ]
+    }
+
+    private struct IntentExecutor: ApprovalBindingExecutor {
+        let definition: ToolDefinition
+        let runtime: any SkillRuntimeClient
+
+        func execute(call: ToolCall, context: ToolExecutionContext) async throws -> ToolResult {
+            let args = try SkillRunIntentToolCallArguments(call.arguments)
+            return try await runtime.runIntent(intent: args.intent, parametersJSON: args.parametersJSON,
+                                               callID: call.id, context: context)
+        }
+
+        func bindForApproval(_ call: ToolCall) async throws -> ClosureToolExecutor {
+            guard let live = runtime as? SkillRuntime, let router = live.intentService as? SkillIntentRouterService else {
+                return ClosureToolExecutor(definition: definition) { call, context in
+                    try await self.execute(call: call, context: context)
+                }
+            }
+            let args = try SkillRunIntentToolCallArguments(call.arguments)
+            let binding = try await router.binding(for: args.intent)
+            var metadata = definition.metadata
+            metadata["skillIntentBinding"] = .string(try binding.approvalIdentity())
+            let reviewed = ToolDefinition(
+                name: definition.name, description: definition.description, capabilityID: definition.capabilityID,
+                inputSchema: definition.inputSchema, approvalPolicy: definition.approvalPolicy,
+                effect: definition.effect, metadata: metadata)
+            return ClosureToolExecutor(definition: reviewed) { invocation, context in
+                guard invocation == call else { throw AgentError.invalidToolCall("Skill intent call changed.") }
+                return try await live.runIntent(intent: args.intent, parametersJSON: args.parametersJSON,
+                                                callID: invocation.id, context: context, using: binding)
+            }
+        }
     }
 
     private static var loadSkillDefinition: ToolDefinition {

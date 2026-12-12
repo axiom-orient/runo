@@ -7,6 +7,7 @@ import RunoPresentation
 /// processing boundary, and the result before the host starts its effect.
 /// Nothing here mutates host data or assumes a particular journal model.
 public struct AgentUITextWorkDetailView: View {
+    @AgentUILocalized private var l
     @Environment(\.agentUIStyle) private var style
     public let detail: AgentUITextWorkDetail
     public let isEnabled: Bool
@@ -34,11 +35,12 @@ public struct AgentUITextWorkDetailView: View {
         self.accessibilityIdentifier = accessibilityIdentifier
     }
 
-    public var body: some View {
+    public var body: some View { cappedContent.dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+
+    @ViewBuilder private var cappedContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: style.sectionSpacing) {
                 intro
-                pipeline
                 sourceCard
                 resultCard
 
@@ -49,7 +51,7 @@ public struct AgentUITextWorkDetailView: View {
                 Button {
                     if isEnabled { onStart() } else { onSettings() }
                 } label: {
-                    Label(primaryActionTitle, systemImage: primaryActionSymbol)
+                    Label(l(primaryActionTitle), systemImage: primaryActionSymbol)
                         .font(style.headline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 54)
                 }
@@ -80,7 +82,7 @@ public struct AgentUITextWorkDetailView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(detail.processingTitle)
+                    Text(l(detail.processingTitle))
                         .font(style.caption.weight(.semibold))
                         .foregroundStyle(style.ready)
                     Text(detail.title)
@@ -96,46 +98,6 @@ public struct AgentUITextWorkDetailView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("\(accessibilityIdentifier).intro")
-    }
-
-    private var pipeline: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("작업 흐름")
-                .font(style.headline.weight(.semibold))
-                .padding(.bottom, 12)
-
-            stepRow(
-                index: 1,
-                title: "입력",
-                subtitle: detail.sourceTitle,
-                symbol: "doc.text",
-                state: .complete
-            )
-            connector
-            stepRow(
-                index: 2,
-                title: detail.processingTitle,
-                subtitle: isWorking ? "작업 중" : "시작 버튼을 누르면 실행",
-                symbol: detail.processingSymbol,
-                state: isWorking ? .active : .next
-            )
-            connector
-            stepRow(
-                index: 3,
-                title: "결과 확인",
-                subtitle: detail.resultTitle,
-                symbol: "checkmark.circle",
-                state: .next
-            )
-        }
-        .padding(16)
-        .background(style.raisedSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(style.rule, lineWidth: 1)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("\(accessibilityIdentifier).pipeline")
     }
 
     private var sourceCard: some View {
@@ -160,16 +122,13 @@ public struct AgentUITextWorkDetailView: View {
 
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("AI를 준비해 주세요", systemImage: "gearshape")
+            Label(l("AI를 준비해 주세요"), systemImage: "gearshape")
                 .font(style.headline.weight(.semibold))
                 .foregroundStyle(style.attention)
-            Text(unavailableMessage ?? "AI 설정에서 모델을 다운로드하면 이 작업을 사용할 수 있어요.")
+            Text(unavailableMessage ?? l("AI 설정에서 이 작업에 필요한 연결을 준비해 주세요."))
                 .font(style.body)
                 .foregroundStyle(style.secondaryForeground)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("AI 설정 열기", action: onSettings)
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("\(accessibilityIdentifier).settings")
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,7 +149,7 @@ public struct AgentUITextWorkDetailView: View {
         identifier: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: symbol)
+            Label(l(title), systemImage: symbol)
                 .font(style.caption.weight(.semibold))
                 .foregroundStyle(style.secondaryForeground)
             Text(headline)
@@ -209,66 +168,6 @@ public struct AgentUITextWorkDetailView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
-    }
-
-    private var connector: some View {
-        Rectangle()
-            .fill(style.rule)
-            .frame(width: 2, height: 12)
-            .padding(.leading, 13)
-    }
-
-    private enum StepState: Equatable {
-        case complete
-        case active
-        case next
-    }
-
-    private func stepRow(
-        index: Int,
-        title: String,
-        subtitle: String,
-        symbol: String,
-        state: StepState
-    ) -> some View {
-        let color: Color = {
-            switch state {
-            case .complete: return style.ready
-            case .active: return style.attention
-            case .next: return .secondary
-            }
-        }()
-
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle().fill(color.opacity(0.13))
-                if state == .complete {
-                    Image(systemName: "checkmark")
-                        .font(style.caption.weight(.black))
-                } else {
-                    Text("\(index)")
-                        .font(style.caption.weight(.bold).monospacedDigit())
-                }
-            }
-            .foregroundStyle(color)
-            .frame(width: 28, height: 28)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(style.subheadline.weight(.semibold))
-                Text(subtitle)
-                    .font(style.caption)
-                    .foregroundStyle(style.secondaryForeground)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 0)
-            Image(systemName: symbol)
-                .font(style.body.weight(.semibold))
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(index)단계 \(title), \(subtitle)")
     }
 
     private var primaryActionTitle: String {

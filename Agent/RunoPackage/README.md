@@ -73,4 +73,4 @@ Shared direct-provider local model은 workspace [`LocalBackend` architecture](..
 이 subtree만 떼어 게시하지 않는다. 형제 Core/Runtime 상대 참조를 포함하는
 [workspace 배포 계약](../../docs/PACKAGING.md)을 따른다.
 기존 monolithic release script는 현재 graph에서 제거했다.
-[현재 검증](../../docs/verification/README.md)과 [상세 분석](ANALYSIS.md)를 먼저 확인한다.
+[출시 판단](../../docs/production/QUALIFICATION.md)과 [상세 분석](ANALYSIS.md)를 먼저 확인한다.

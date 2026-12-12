@@ -1,7 +1,7 @@
 import RunoDomain
 
-enum PendingToolCallIndex {
-    static func calls(in snapshot: SessionSnapshot) throws -> [ToolCall] {
+package enum PendingToolCallIndex {
+    package static func calls(in snapshot: SessionSnapshot) throws -> [ToolCall] {
         let resolvedCallIDs = Set(
             snapshot.messages
                 .filter { $0.role == .tool }

@@ -1,10 +1,18 @@
 # Hugging Face MLX 모델을 앱에서 추가하기
 
-## Shared backend composition — 2026-09-19
+## 기기 내 실행
 
-Use `localBackend(for:)` once per host-selected prepared model. Frontends borrow the same ModelRuntime; only the host LocalBackend shuts it down. Dependencies are exact current releases: MLX Swift 0.32.3, MLX Swift LM 3.32.3, Hugging Face 0.13.0 and Transformers 1.3.4. No older-library fallback or migration package is provided. The root Git package exports MLXProvider and MLXModelRegistry directly.
+iOS 17 이상과 Apple Silicon Mac의 macOS 26 이상을 대상으로 한다. `MLXProvider`는 Agent, UI, Lino, Folio를 요구하지 않는다. 채팅 화면이 필요하면 [MLX만 등록하는 예시](../../UI/Chat/README.md)를 참고한다.
 
-`MLXProvider`는 앱 배포 후에도 사용자가 Hugging Face 모델 주소를 붙여 넣어 MLX 모델을 추가할 수 있는 SDK 경로를 제공합니다. 이 저장소에는 소비자 앱 UI가 없으므로, 앱은 주소 입력란과 아래 SDK 호출을 연결하면 됩니다.
+`installModel`과 `prepare`는 명시적인 설치·복구 경로다. 등록된 모델을 실행하는 `acquireRuntime`은 Hub에 접속하지 않는다. 파일이 없거나 손상되면 다른 모델로 바꾸지 않는다. 호출자가 같은 리비전을 다시 설치할 수 있다. URL을 받는 `loadRuntime(from:)`은 설치까지 요청하는 별도 API다.
+
+실제 iOS 기기에서 가중치를 새로 읽기 직전에 [앱의 가용 메모리](https://developer.apple.com/documentation/os/os_proc_available_memory)를 확인한다. 가중치 파일 크기를 넘는 여유가 없으면 로드를 거절한다. 이 기준은 이후 생성에 필요한 문맥·임시 메모리를 보장하지 않는다.
+
+## Shared backend composition
+
+Use `localBackend(for:)` once per host-selected prepared model. Frontends borrow the same ModelRuntime; only the host LocalBackend shuts it down. Dependencies are exact current releases: MLX Swift 0.33.0, MLX Swift LM 3.33.0, Hugging Face 1.0.1 and Transformers 1.4.0. No older-library fallback or migration package is provided. The root Git package exports MLXProvider and MLXModelRegistry directly.
+
+`MLXProvider`는 앱 배포 후에도 사용자가 Hugging Face 모델 주소를 붙여 넣어 MLX 모델을 추가할 수 있는 SDK 경로를 제공합니다. 기본 모델·채팅·설정은 [공통 UI](../../UI/Integration/README.md)를 재사용하고, 임의 주소를 지원할 때만 아래 API를 연결합니다.
 
 ## 공급자 한 번 등록, 모델은 필요할 때 추가
 
@@ -27,7 +35,7 @@ try await providers.register(mlxProvider)
 
 // Call from the app's “Add model” action with the pasted URL.
 let model = try await mlxProvider.installModel(
-  from: "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit",
+  from: "https://huggingface.co/LiquidAI/LFM3-1.7B-MLX-4bit/tree/91f34088d6946482cbcae11b85d4657093618c34",
   progress: { progress in
     print(progress.completedBytes, progress.totalBytes, progress.currentFile ?? "")
   })
@@ -56,3 +64,7 @@ For a host that does not need provider discovery, `try await mlx.loadRuntime(fro
 - 모델 파일 저장소와 `specificationsPersistenceURL`은 앱의 영구 저장소에 두어야 재시작 후 목록과 오프라인 실행을 유지할 수 있습니다. 모델 저장 공간과 사용자가 수락해야 하는 모델 라이선스 안내는 앱이 관리합니다.
 
 `MLXProviderConnector`는 빌드 시 준비한 고정 목록을 위한 기존 API입니다. 사용자 입력으로 모델 목록을 늘릴 앱은 `MLXHubModelProviderConnector`를 등록합니다.
+
+## LFM3 생성 설정
+
+공식 LFM3 MLX 4/8비트를 주소로 설치하면 일반 대화 권장값 temperature 0.1, topK 50, repetition penalty 1.1을 적용합니다. topP는 1로 추가 절단하지 않습니다. [공식 권장값](https://huggingface.co/LiquidAI/LFM3-1.7B). 다른 모델과 명시적 `MLXModel(..., sampling:)` 설정, 저장된 설정은 유지합니다. 기존 같은 commit을 다시 설치하면 권장 설정도 카탈로그에 저장하며, 재시작 시 그 설정을 우선 복원합니다.

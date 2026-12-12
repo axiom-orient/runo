@@ -24,7 +24,7 @@ struct LeapModelClient: ModelClientWithOwnedInvocation {
     self.modelDescriptor =
       modelDescriptor
       ?? ModelDescriptor(
-        id: "lfm2.5-qad-\(model.manifestDigest.rawValue)",
+        id: model.runtimeModelID,
         providerID: providerID,
         displayName: model.repositoryID,
         capabilities: Self.supportedCapabilities)

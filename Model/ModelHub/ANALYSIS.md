@@ -25,7 +25,7 @@ installer는 immutable backends 목록만 소유한다. 다운로드 progress는
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| 주소·선택·설치 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 실제 ModelHub 10 tests | [model-hub.log](../../docs/verification/imported-baseline/production-refactor-20260920/model-hub.log) |
+| 주소·선택·설치 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 실제 ModelHub 10 tests | [model-hub.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-hub.log) |
 | 취소 전 효과 차단·설치 후 결과 보존 | PUBLIC_LIBRARY | SATISFIED | PASS — 신규 5 tests | [HubImportBoundaryTests.swift](Tests/ModelHubTests/HubImportBoundaryTests.swift) |
 | installAndLoad 부분 효과 | PUBLIC_LIBRARY | PARTIAL | source trace — install 성공 후 makeRuntime 실패 시 tuple 미반환; disk rollback 없음 | HubModelInstaller.installAndLoad |
 | 실제 Hub 다운로드·provider load | REACHABLE | UNKNOWN | NOT_RUN — network/model/native backend | [HubModelInstaller.swift](Sources/ModelHub/HubModelInstaller.swift) |

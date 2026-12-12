@@ -41,22 +41,27 @@ final class NativeEmbeddingResident: @unchecked Sendable {
       }
       try file.close()
       guard digest == EmbeddingGemma2.artifactSHA256 else { throw EmbeddingFailure.artifactMismatch }
-      guard let metadata = litert_lm_loaded_file_create(modelURL.path) else { throw Self.failure() }
+      let metadata = try Self.create { litert_lm_loaded_file_create(modelURL.path, $0) }
       defer { litert_lm_loaded_file_delete(metadata) }
       // Family modality flags include vision/audio even in this text-only
       // file. The locked digest identifies its actual text/embedder sections.
-      guard litert_lm_loaded_file_model_type(metadata) == kLiteRtLmModelTypeEmbedding,
-        litert_lm_loaded_file_embedding_dimension(metadata) == 768,
-        litert_lm_loaded_file_supports_input_modality(metadata, kLiteRtLmModalityText)
+      var modelType = kLiteRtLmModelTypeUnknown
+      var dimension: Int32 = 0
+      var supportsText = false
+      try Self.check(litert_lm_loaded_file_model_type(metadata, &modelType))
+      try Self.check(litert_lm_loaded_file_embedding_dimension(metadata, &dimension))
+      try Self.check(litert_lm_loaded_file_supports_input_modality(metadata, kLiteRtLmModalityText, &supportsText))
+      guard modelType == kLiteRtLmModelTypeEmbedding, dimension == 768, supportsText
       else { throw EmbeddingFailure.artifactMismatch }
-      guard let settings = litert_lm_embedding_engine_settings_create(modelURL.path, "cpu", nil, nil)
-      else { throw Self.failure() }
+      let settings = try Self.create {
+        litert_lm_embedding_engine_settings_create(modelURL.path, "cpu", nil, nil, $0)
+      }
       defer { litert_lm_embedding_engine_settings_delete(settings) }
-      litert_lm_embedding_engine_settings_set_cache_dir(settings, cacheDirectory.path)
-      litert_lm_embedding_engine_settings_set_num_threads(settings, 2)
-      litert_lm_embedding_engine_settings_set_max_input_length(settings, Int32(EmbeddingGemma2.maximumInputTokens))
-      litert_lm_embedding_engine_settings_set_activation_data_type(settings, kLiteRtLmActivationDataTypeFloat32)
-      guard let engine = litert_lm_embedding_engine_create(settings) else { throw Self.failure() }
+      try Self.check(litert_lm_embedding_engine_settings_set_cache_dir(settings, cacheDirectory.path))
+      try Self.check(litert_lm_embedding_engine_settings_set_num_threads(settings, 2))
+      try Self.check(litert_lm_embedding_engine_settings_set_max_input_length(settings, Int32(EmbeddingGemma2.maximumInputTokens)))
+      try Self.check(litert_lm_embedding_engine_settings_set_activation_data_type(settings, kLiteRtLmActivationDataTypeFloat32))
+      let engine = try Self.create { litert_lm_embedding_engine_create(settings, $0) }
       self.handle = engine
     }
   }
@@ -64,27 +69,31 @@ final class NativeEmbeddingResident: @unchecked Sendable {
   func compute(_ text: String) async throws -> [Float] {
     try await perform {
       guard let engine = self.handle else { throw EmbeddingFailure.closed }
-      let input = text.withCString {
-        litert_lm_input_data_create(kLiteRtLmInputDataTypeText, $0, text.utf8.count)
+      let input = try text.withCString { textPointer in
+        try Self.create { litert_lm_input_data_create(kLiteRtLmInputDataTypeText, textPointer, text.utf8.count, $0) }
       }
-      guard let input else { throw Self.failure() }
       defer { litert_lm_input_data_delete(input) }
-      guard let options = litert_lm_embedding_options_create() else { throw Self.failure() }
+      let options = try Self.create { litert_lm_embedding_options_create($0) }
       defer { litert_lm_embedding_options_delete(options) }
-      litert_lm_embedding_options_set_normalize(options, false)
-      litert_lm_embedding_options_set_insert_special_tokens(options, true)
-      litert_lm_embedding_options_set_input_overflow_strategy(options, kLiteRtLmInputOverflowStrategyError)
-      litert_lm_embedding_options_set_output_size(options, 768)
+      try Self.check(litert_lm_embedding_options_set_normalize(options, false))
+      try Self.check(litert_lm_embedding_options_set_insert_special_tokens(options, true))
+      try Self.check(litert_lm_embedding_options_set_input_overflow_strategy(options, kLiteRtLmInputOverflowStrategyError))
+      try Self.check(litert_lm_embedding_options_set_output_size(options, 768))
       let inputs: [OpaquePointer?] = [input]
-      let response = inputs.withUnsafeBufferPointer {
-        litert_lm_embedding_engine_compute_embedding(engine, $0.baseAddress, $0.count, options)
+      let response = try inputs.withUnsafeBufferPointer { inputs in
+        try Self.create {
+          litert_lm_embedding_engine_compute_embedding(engine, inputs.baseAddress, inputs.count, options, $0)
+        }
       }
-      guard let response else { throw Self.failure() }
       defer { litert_lm_embedding_response_delete(response) }
-      guard litert_lm_embedding_response_get_size(response) == 768 else {
+      var size = 0
+      try Self.check(litert_lm_embedding_response_get_size(response, &size))
+      guard size == 768 else {
         throw EmbeddingFailure.invalidDimension
       }
-      guard let values = litert_lm_embedding_response_get_values(response) else {
+      var values: UnsafePointer<Float>?
+      try Self.check(litert_lm_embedding_response_get_values(response, &values))
+      guard let values else {
         throw EmbeddingFailure.invalidVector
       }
       return Array(UnsafeBufferPointer(start: values, count: 768))
@@ -114,10 +123,23 @@ final class NativeEmbeddingResident: @unchecked Sendable {
     }
   }
 
-  private static func failure() -> EmbeddingFailure {
-    // Thread-local native diagnostics may contain input text or file paths.
-    // Expose the actual status code without exporting those private values.
-    .nativeFailure(code: Int(litert_lm_get_last_error_code()))
+  private static func check(_ status: LiteRtLmStatusCode) throws {
+    // Native diagnostics can include input text or paths. Keep only the
+    // status returned by this call, without consulting stale thread-local state.
+    guard status == kLiteRtLmStatusOk else {
+      throw EmbeddingFailure.nativeFailure(code: Int(status.rawValue))
+    }
+  }
+
+  private static func create(
+    _ operation: (UnsafeMutablePointer<OpaquePointer?>) -> LiteRtLmStatusCode
+  ) throws -> OpaquePointer {
+    var handle: OpaquePointer?
+    try check(operation(&handle))
+    guard let handle else {
+      throw EmbeddingFailure.nativeFailure(code: Int(kLiteRtLmStatusInternal.rawValue))
+    }
+    return handle
   }
 }
 #endif

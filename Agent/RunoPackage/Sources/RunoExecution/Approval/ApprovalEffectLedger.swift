@@ -44,7 +44,40 @@ struct ApprovalEffectLedger: Sendable {
     )
   }
 
-  func completedRecord(
+  func persistDecision(
+    _ decision: ApprovalDecision,
+    request: ApprovalRequest,
+    waiting: SessionSnapshot,
+    writer: RuntimeSnapshotWriter
+  ) async throws -> SessionSnapshot {
+    guard let record = try completedRecord(request: request, decision: decision) else {
+      throw AgentError.invalidConfiguration("Approval resolution requires an EffectLedgerStore.")
+    }
+    let reduction = try SessionSnapshotTransitions.clearingWait(waiting, timestamp: now())
+    return try await writer.persist(
+      reduction,
+      effects: [record],
+      journalEntries: [.waitCleared(waiting.waitState), .approvalResolved(request, decision)]
+    )
+  }
+
+  /// An explicit rejection can end the request without acquiring a model or executing tools.
+  /// Decision, terminal state and journal are committed in the same existing transaction.
+  func rejectAndEnd(
+    request: ApprovalRequest, decision: ApprovalDecision, waiting: SessionSnapshot,
+    writer: RuntimeSnapshotWriter, transitions: AgentLoopSnapshotTransitions
+  ) async throws -> SessionSnapshot {
+    guard !decision.isApproved, let record = try completedRecord(request: request, decision: decision) else {
+      throw AgentError.invalidConfiguration("Ending an approval wait requires a denied decision and an EffectLedgerStore.")
+    }
+    let error = AgentError.approvalDenied(decision.reason ?? "Tool invocation denied.")
+    return try await writer.persist(
+      transitions.markingFailed(waiting, error: error), effects: [record],
+      journalEntries: [.waitCleared(waiting.waitState), .approvalResolved(request, decision),
+                       .sessionFailed(errorType: String(reflecting: type(of: error)))])
+  }
+
+  private func completedRecord(
     request: ApprovalRequest,
     decision: ApprovalDecision
   ) throws -> EffectRecord? {
