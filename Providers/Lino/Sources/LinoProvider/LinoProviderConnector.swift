@@ -9,64 +9,81 @@ public actor LinoProviderConnector: ModelProviderConnector {
   public nonisolated let descriptor: ModelProviderDescriptor
   public nonisolated let configuration: LinoProviderConfiguration
   public enum ConsentStatus: String, Sendable { case notRequested, allowed, denied }
-  private struct Consent: Codable { let origin: String; let fingerprint: String; let allowed: Bool }
+  private struct Consent: Codable {
+    let origin: String
+    let fingerprint: String
+    let allowed: Bool
+    let epoch: UUID
+  }
   private let consentURL: URL
   private let client: AIInferenceClient
-  private var consent: ConsentStatus
-  private var consentEpoch: UInt64 = 0
+  private var catalogEpoch: UUID?
   private var catalog: [AIInferenceModel] = []
   private var catalogExpiresAt = Date.distantPast
 
   public init(configuration: LinoProviderConfiguration = .kilo, consentStoreURL: URL) throws {
-    try self.init(configuration: configuration, consentStoreURL: consentStoreURL, client: AIInferenceClient())
+    try self.init(
+      configuration: configuration, consentStoreURL: consentStoreURL, client: AIInferenceClient())
   }
 
-  init(configuration: LinoProviderConfiguration, consentStoreURL: URL, client: AIInferenceClient) throws {
-    self.configuration = configuration; consentURL = consentStoreURL; self.client = client
-    descriptor = try ModelProviderDescriptor(id: "lino." + configuration.routeID,
+  init(configuration: LinoProviderConfiguration, consentStoreURL: URL, client: AIInferenceClient)
+    throws
+  {
+    guard consentStoreURL.isFileURL else {
+      throw LinoProviderFailure("invalidConfiguration", "Consent requires a local file.")
+    }
+    self.configuration = configuration
+    consentURL = consentStoreURL
+    self.client = client
+    descriptor = try ModelProviderDescriptor(
+      id: "lino." + configuration.routeID,
       displayName: "무료 AI", kind: .remote)
-    if FileManager.default.fileExists(atPath: consentStoreURL.path) {
-      let saved = try JSONDecoder().decode(Consent.self, from: Data(contentsOf: consentStoreURL))
-      consent = saved.origin == configuration.recipient && saved.fingerprint == configuration.fingerprint
-        ? (saved.allowed ? .allowed : .denied) : .notRequested
-    } else { consent = .notRequested }
   }
 
-  public func consentStatus() -> ConsentStatus { consent }
+  // Separate windows may own distinct connectors. The shared file is authoritative.
+  private func currentConsent() -> Consent? {
+    guard let file = try? FileHandle(forReadingFrom: consentURL) else { return nil }
+    defer { try? file.close() }
+    let limit = 8 * 1024
+    guard let data = try? file.read(upToCount: limit + 1), data.count <= limit,
+      let consent = try? JSONDecoder().decode(Consent.self, from: data),
+      consent.origin == configuration.recipient,
+      consent.fingerprint == configuration.fingerprint
+    else { return nil }
+    return consent
+  }
+
+  public func consentStatus() -> ConsentStatus {
+    guard let consent = currentConsent() else { return .notRequested }
+    return consent.allowed ? .allowed : .denied
+  }
 
   /// Call only from the host's explicit disclosure/consent action.
   public func grantConsent() throws { try saveConsent(allowed: true) }
   public func revokeConsent() throws { try saveConsent(allowed: false) }
 
   private func saveConsent(allowed: Bool) throws {
-    let next: ConsentStatus = allowed ? .allowed : .denied
-    if consent == next { return }
-    guard consentEpoch < .max else { throw LinoProviderFailure("invalidConfiguration", "Consent generation exhausted.") }
-    try FileManager.default.createDirectory(at: consentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let data = try JSONEncoder().encode(Consent(origin: configuration.recipient,
-      fingerprint: configuration.fingerprint, allowed: allowed))
+    guard currentConsent()?.allowed != allowed else { return }
+    try FileManager.default.createDirectory(
+      at: consentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let data = try JSONEncoder().encode(
+      Consent(
+        origin: configuration.recipient,
+        fingerprint: configuration.fingerprint, allowed: allowed, epoch: UUID()))
     try data.write(to: consentURL, options: .atomic)
-    consent = next; consentEpoch += 1
-    catalog = []
-    catalogExpiresAt = .distantPast
   }
 
   public func availability() async throws -> ModelProviderAvailability {
-    switch consent {
-    case .notRequested: return .authenticationRequired
-    case .denied: return .unavailable("Server AI is disabled.")
-    case .allowed:
-      // Readiness must not fetch an unused remote catalog and stall an already-ready local model.
-      // The selected runtime still resolves and validates the actual catalog in acquireRuntime.
-      return catalogExpiresAt > Date() && catalog.isEmpty
-        ? .unavailable("No eligible free AI model is available.") : .available
-    }
+    guard let consent = currentConsent() else { return .authenticationRequired }
+    guard consent.allowed else { return .unavailable("Server AI is disabled.") }
+    // Readiness does not fetch an unused remote catalog.
+    return consent.epoch == catalogEpoch && catalogExpiresAt > Date() && catalog.isEmpty
+      ? .unavailable("No eligible free AI model is available.") : .available
   }
 
   public func models() async throws -> [ModelDescriptor] {
-    let epoch = consentEpoch
-    try authorize(epoch: epoch)
-    if catalogExpiresAt <= Date() {
+    let epoch = try authorize()
+    if epoch != catalogEpoch || catalogExpiresAt <= Date() {
       let values: [AIInferenceModel]
       do { values = try await client.models(at: configuration.catalogURL) } catch {
         try authorize(epoch: epoch)
@@ -83,6 +100,7 @@ public actor LinoProviderConnector: ModelProviderConnector {
       }
       try Task.checkCancellation()
       catalog = eligible
+      catalogEpoch = epoch
       catalogExpiresAt = Date().addingTimeInterval(300)
     }
     return catalog.map { model in
@@ -99,8 +117,7 @@ public actor LinoProviderConnector: ModelProviderConnector {
   }
 
   public func acquireRuntime(modelID selectedID: String?) async throws -> ModelRuntimeAccess {
-    let epoch = consentEpoch
-    try authorize(epoch: epoch)
+    let epoch = try authorize()
     let descriptors = try await models()
     try authorize(epoch: epoch)
     guard
@@ -114,21 +131,30 @@ public actor LinoProviderConnector: ModelProviderConnector {
     }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    let client = LinoModelClient(descriptor: selected, wireModel: model.id,
+    let client = LinoModelClient(
+      descriptor: selected, wireModel: model.id,
       configuration: configuration, client: client,
-      catalogFingerprint: SHA256.hash(data: try encoder.encode(model)).map { String(format: "%02x", $0) }.joined(),
+      catalogFingerprint: SHA256.hash(data: try encoder.encode(model)).map {
+        String(format: "%02x", $0)
+      }.joined(),
       supportsTokenLimit: model.supportedParameters?.contains("max_tokens") == true,
-      authorize: { try await self.authorize(epoch: epoch) })
+      authorize: { _ = try await self.authorize(epoch: epoch) })
     // No resident or transport lifetime belongs to this runtime. Each invocation joins its own I/O.
-    return .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString),
-      client: client, descriptor: selected, cleanup: {}))
+    return .owned(
+      try ModelRuntime(
+        id: ModelRuntimeID(rawValue: UUID().uuidString),
+        client: client, descriptor: selected, cleanup: {}))
   }
 
   private func modelID(_ wireID: String) -> String { wireID + "@" + configuration.fingerprint }
-  private func authorize(epoch: UInt64) throws {
+  @discardableResult
+  private func authorize(epoch: UUID? = nil) throws -> UUID {
     try Task.checkCancellation()
-    guard consent == .allowed, epoch == consentEpoch else {
-      throw LinoProviderFailure("authenticationRequired", "Allow server AI before sending this request.")
+    guard let consent = currentConsent(), consent.allowed, epoch == nil || consent.epoch == epoch
+    else {
+      throw LinoProviderFailure(
+        "authenticationRequired", "Allow server AI before sending this request.")
     }
+    return consent.epoch
   }
 }

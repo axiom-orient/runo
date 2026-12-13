@@ -9,7 +9,7 @@
 | [응답과 다음 대화](../../Model/LanguageModelCore/README.md) | 한 응답에서 너무 많은 조각을 허용하면 다음 요청에 담을 수 없었다. | 입력과 출력의 조각 수를 맞추고, 텍스트가 UTF-8 바이트까지 같은지 확인한다. 스트림은 프레임과 조각 한도를 모두 지킨다. |
 | [ChatGPT 계정과 출력](../../Providers/ChatGPT/Text/README.md) | 전송 중 로그아웃하거나 마지막 응답이 앞선 조각과 충돌해도 대화나 도구 제안으로 남을 수 있었다. | 모델과 계정이 유효한지 확인하고 전송이 끝나야 완료를 알린다. 중단·거절된 응답에서는 도구를 제안하지 않는다. 모델 목록 캐시에는 인증 토큰을 두지 않는다. |
 | [저장된 대화와 새 실행기](../../Agent/RunoPackage/docs/SPEC.md#계정별-저장과-전송) | 대화를 다시 열면 모델 이름이 같아도 다른 계정에 연결될 수 있었다. | 로그인별 UUID를 로컬에서 대조한다. 같은 로그인에서 토큰을 갱신해도 대화를 이어 갈 수 있다. |
-| [Lino와 서버](../../Providers/Lino/README.md) | 동의 전에 목록을 조회할 수 있었고, 철회 전의 조회 결과가 뒤늦게 도착했다. 응답 크기는 전부 받은 뒤에 검사했다. | 같은 동의가 유지되는 동안만 결과를 반영한다. 수신 중 크기를 제한하고 취소한 전송의 종료를 확인한다. 서버가 보낸 오류 문구는 그대로 저장하지 않는다. |
+| [Lino와 서버](../../Providers/Lino/README.md) | 동의 전에 목록을 조회할 수 있었고, 철회 전의 조회 결과가 뒤늦게 도착했다. 응답 크기는 전부 받은 뒤에 검사했다. | 같은 파일을 사용하는 다른 화면에서 동의를 철회하면 기존 실행기로 전송하지 않는다. 같은 동의가 유지되는 동안만 결과를 반영한다. 수신 중 크기를 제한하고 취소한 전송의 종료를 확인한다. 서버가 보낸 오류 문구는 그대로 저장하지 않는다. |
 
 GitHub에서 스킬 목록을 찾을 때 [실제 요청 경로](../../Agent/RunoPackage/Sources/RunoSkills/Remote/URLSessionRemoteSkillFetcher+GitHubPlugins.swift)와 [저장소 예제](../../Agent/RunoPackage/Tests/RunoSkillsTests/GitHubRemoteSkillTests.swift)가 달라 404가 발생했다. 파일명은 `runo-skill-repository.json`으로 통일했고 본문의 `schemaVersion`은 그대로 유지했다.
 

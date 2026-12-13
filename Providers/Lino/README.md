@@ -1,6 +1,6 @@
 # LinoProvider
 
-Runo의 선택형 무료 서버 AI provider다. 공통 UI에서는 `AgentUIController.onDevice(...)`가 조립하고 전송 동의를 표시한다. 앱의 기존 registry에 직접 붙일 때는 `LinoProviderConnector(configuration:consentStoreURL:)`를 등록하고 수신처를 고지한 명시적 조작에서만 `grantConsent()`를 호출한다. `revokeConsent()`는 이후 요청을 차단한다. 모델 목록도 같은 동의가 필요하다. 동의를 변경하면 기존 목록을 비우고, 철회 전에 시작한 조회 결과는 재승인 후에도 사용하지 않는다.
+Runo의 선택형 무료 서버 AI provider다. 공통 UI에서는 `AgentUIController.onDevice(...)`가 조립하고 전송 동의를 표시한다. 앱의 기존 registry에 직접 붙일 때는 `LinoProviderConnector(configuration:consentStoreURL:)`를 등록하고 수신처를 고지한 명시적 조작에서만 `grantConsent()`를 호출한다. `revokeConsent()`는 이후 요청을 차단한다. 모델 목록도 같은 동의가 필요하다. 같은 동의 파일을 공유하는 화면은 전송 전에 최신 동의 상태를 확인한다. 철회 전에 받은 실행기와 진행 중이던 목록 조회 결과는 다시 허용한 뒤에도 사용하지 않는다. 이전 버전의 동의 파일처럼 동의를 구분하는 UUID가 없으면 다음 사용 전에 한 번 더 동의해야 한다.
 
 기본 경로는 Kilo이며 키 없이 사용할 수 있는 무료 모델만 카탈로그에서 확인한다. 가격은 문자열 전체가 유효한 0일 때만 무료로 인정한다. 기본 우선 모델은 `liquid/lfm-3-1.7b:free`다. 실제 지원 기능·모델·가격은 요청 준비 시 확인하며 알 수 없는 기능은 지원으로 간주하지 않는다. 서버 가용성과 무료 한도는 보장하지 않는다. [공식 인증·무료 조건](https://kilo.ai/docs/gateway/authentication).
 

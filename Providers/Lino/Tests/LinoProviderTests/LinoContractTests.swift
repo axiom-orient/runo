@@ -7,17 +7,88 @@ import RunoLinoTransport
 
 @Suite(.serialized)
 struct LinoContractTests {
-  private func connector(_ scenario: String) throws -> LinoProviderConnector {
+  private func connector(_ scenario: String, sharing file: URL? = nil) throws
+    -> LinoProviderConnector
+  {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [InferencePort.self]
     let endpoint = URL(string: "https://fixture.example/\(scenario)")!
-    let route = try LinoProviderConfiguration(routeID: "fixture", revision: 7, endpoint: endpoint,
+    let route = try LinoProviderConfiguration(
+      routeID: "fixture", revision: 7, endpoint: endpoint,
       catalogURL: URL(string: "https://fixture.example/models-\(scenario)")!,
       allowedOrigins: ["https://fixture.example"])
     return try LinoProviderConnector(
       configuration: route,
-      consentStoreURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json"),
+      consentStoreURL: file
+        ?? FileManager.default.temporaryDirectory.appendingPathComponent(
+          UUID().uuidString + ".json"),
       client: AIInferenceClient(session: URLSession(configuration: config)))
+  }
+
+  @Test func sharedConsentCannotReactivateAnOldRuntime() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let owner = try connector("complete", sharing: file)
+    try await owner.grantConsent()
+    let settings = try connector("complete", sharing: file)
+    InferencePort.capture.set(nil)
+    InferencePort.capture.resetCatalog()
+    let old = try await owner.acquireRuntime(modelID: nil)
+    let request = ModelRequest(
+      sessionID: "shared", messages: [.init(role: .user, content: "hello")], tools: [])
+
+    let original = try Data(contentsOf: file)
+    try await settings.grantConsent()
+    #expect(try Data(contentsOf: file) == original)
+    try await settings.revokeConsent()
+    #expect(await owner.consentStatus() == .denied)
+    #expect(try await owner.availability() != .available)
+    await #expect(throws: LinoProviderFailure.self) { _ = try await owner.models() }
+    await #expect(throws: LinoProviderFailure.self) { _ = try await old.runtime.generate(request) }
+    #expect(InferencePort.capture.catalogRequests == 1)
+    #expect(InferencePort.capture.body == nil)
+
+    try await settings.grantConsent()
+    #expect(await owner.consentStatus() == .allowed)
+    #expect(try await owner.availability() == .available)
+    await #expect(throws: LinoProviderFailure.self) { _ = try await old.runtime.generate(request) }
+    #expect(InferencePort.capture.body == nil)
+    try await old.release()
+    let fresh = try await owner.acquireRuntime(modelID: nil)
+    #expect(InferencePort.capture.catalogRequests == 2)
+    #expect(try await fresh.runtime.generate(request).content == "hello")
+    try await fresh.release()
+    try await settings.revokeConsent()
+    try await owner.grantConsent()
+    try await settings.revokeConsent()
+    #expect(await owner.consentStatus() == .denied)
+  }
+
+  @Test func missingOrUnreadableGrantRequiresExplicitConsent() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let owner = try connector("complete", sharing: file)
+    InferencePort.capture.resetCatalog()
+    try await owner.grantConsent()
+    let oldFormat = try JSONSerialization.data(withJSONObject: [
+      "origin": owner.configuration.recipient,
+      "fingerprint": owner.configuration.fingerprint, "allowed": true,
+    ])
+    for bytes in [nil, oldFormat, Data("not a grant".utf8)] {
+      if let bytes {
+        try bytes.write(to: file, options: .atomic)
+      } else {
+        try FileManager.default.removeItem(at: file)
+      }
+      #expect(await owner.consentStatus() == .notRequested)
+      await #expect(throws: LinoProviderFailure.self) { _ = try await owner.models() }
+      let settings = try connector("complete", sharing: file)
+      #expect(try await settings.availability() == .authenticationRequired)
+      #expect((try? Data(contentsOf: file)) == bytes)
+      try await settings.grantConsent()
+      #expect(await owner.consentStatus() == .allowed)
+    }
+    #expect(InferencePort.capture.catalogRequests == 0)
   }
 
   @Test func readyCheckDoesNotFetchAnUnusedRemoteCatalog() async throws {
@@ -51,19 +122,50 @@ struct LinoContractTests {
     #expect(InferencePort.capture.catalogRequests == 2)
   }
 
-  @Test func lateCatalogCannotReplaceANewConsentGeneration() async throws {
-    let c = try connector("late")
-    InferencePort.capture.resetCatalog()
-    try await c.grantConsent()
-    let first = Task { try await c.models() }
-    defer { first.cancel() }
+  private func heldRequest() async throws -> InferencePort {
     let timeout = ContinuousClock.now + .seconds(5)
     while InferencePort.capture.held == nil, ContinuousClock.now < timeout {
       try await Task.sleep(for: .milliseconds(5))
     }
-    let held = try #require(InferencePort.capture.held)
-    try await c.revokeConsent()
+    return try #require(InferencePort.capture.held)
+  }
+
+  @Test func lateAnswerIsRejectedAfterRevocationInAnotherWindow() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let owner = try connector("late-answer", sharing: file)
+    let settings = try connector("late-answer", sharing: file)
+    InferencePort.capture.resetCatalog()
+    try await owner.grantConsent()
+    let access = try await owner.acquireRuntime(modelID: nil)
+    let request = ModelRequest(
+      sessionID: "late", messages: [.init(role: .user, content: "hello")], tools: [])
+    let result = Task { try await access.runtime.generate(request) }
+    defer { result.cancel() }
+    let held = try await heldRequest()
+    try await settings.revokeConsent()
+    try await settings.grantConsent()
+    held.reply(
+      status: 200,
+      body:
+        #"{"id":"r1","model":"liquid/lfm-3-1.7b:free","choices":[{"finish_reason":"stop","message":{"content":"hello"}}]}"#
+    )
+    await #expect(throws: LinoProviderFailure.self) { _ = try await result.value }
+    try await access.release()
+  }
+
+  @Test func lateCatalogCannotReplaceANewConsentGeneration() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let c = try connector("late", sharing: file)
+    let settings = try connector("late", sharing: file)
+    InferencePort.capture.resetCatalog()
     try await c.grantConsent()
+    let first = Task { try await c.models() }
+    defer { first.cancel() }
+    let held = try await heldRequest()
+    try await settings.revokeConsent()
+    try await settings.grantConsent()
     let latest = try await c.models()
     #expect(latest.count == 1)
     held.reply(status: 200, body: #"{"data":[]}"#)
@@ -220,6 +322,7 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
     var catalogRequests: Int { lock.withLock { modelRequests } }
     private weak var delayed: InferencePort?
     var held: InferencePort? { lock.withLock { delayed } }
+    func hold(_ request: InferencePort) { lock.withLock { delayed = request } }
     func resetCatalog() {
       lock.withLock {
         modelRequests = 0
@@ -241,6 +344,10 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func startLoading() {
     let scenario = request.url!.lastPathComponent
+    if scenario == "late-answer" {
+      Self.capture.hold(self)
+      return
+    }
     let body: String
     let status: Int
     if scenario.hasPrefix("models") {
