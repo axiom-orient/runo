@@ -224,18 +224,20 @@ public struct ModelGenerationLimits: Codable, Hashable, Sendable {
   /// reproduces the input exactly.
   public func boundedDeltas(for text: String) throws -> [String] {
     guard !text.isEmpty else { return [] }
+    let limit = min(maxDeltaBytes, maxFrameBytes)
+    if text.utf8.count <= limit { return [text] }
     var result: [String] = []
     var current: [UInt8] = []
-    current.reserveCapacity(maxDeltaBytes)
+    current.reserveCapacity(limit)
     for scalar in text.unicodeScalars {
-      let encoded = Array(String(scalar).utf8)
-      guard encoded.count <= maxDeltaBytes else {
+      let encoded = scalar.utf8
+      guard encoded.count <= limit else {
         throw ModelGenerationFailure(
           .limitExceeded,
           "A Unicode scalar exceeds the model delta byte limit."
         )
       }
-      if current.count + encoded.count > maxDeltaBytes {
+      if current.count + encoded.count > limit {
         result.append(String(decoding: current, as: UTF8.self))
         current.removeAll(keepingCapacity: true)
       }
@@ -265,6 +267,13 @@ extension ModelUsage {
 extension ModelTurn {
   public func validateGenerationContract(for request: ModelRequest) throws {
     try usage?.validate()
+    // A committed turn becomes one history message, even when it contains no text.
+    guard !contentParts.isEmpty else {
+      throw ModelGenerationFailure(.malformedEvent, "Model output has no content parts.")
+    }
+    guard contentParts.count <= ModelMessageContract.maximumContentPartsPerMessage else {
+      throw ModelGenerationFailure(.limitExceeded, "Model output has too many content parts.")
+    }
     guard content.utf8.count <= request.maxOutputBytes else {
       throw ModelGenerationFailure(.limitExceeded, "Model output exceeds the byte limit.")
     }

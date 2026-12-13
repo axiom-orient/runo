@@ -1,5 +1,9 @@
 # Runo — ARCHITECTURE
 
+## 설계 원칙
+
+코어에는 요청과 결과를 표현하고 검증하는 데 필요한 계약만 둔다. 새 연결은 기존 계약으로 추가하고 제거할 수 있어야 한다. 연결 하나를 빼도 다른 연결의 권한, 대화 기록, 실행 상태가 바뀌지 않아야 한다.
+
 ## 모델과 앱의 경계
 
 일반 대화와 캐릭터 대화는 실행 경로를 공유한다. 캐릭터 프로필은 표현을 정하고 장기 기억의 소유자는 앱이 별도로 정한다. [선택표](API.md#대화-방식과-장기-기억)대로 앱이 도구를 제공하면 [ManagedKnowledge](../Agent/RunoPackage/Sources/RunoManager/ManagedKnowledge.swift)가 한 범위의 승인된 읽기만 허용한다. Manager는 RunoMemory나 Folio를 가져오지 않는다.
@@ -11,6 +15,7 @@
 | 용도 | 의존 방향 | 경계 |
 | --- | --- | --- |
 | 간편 호출·이미지 인식 | 앱 → 독립 Lino | 앱이 허용한 결과만 Runo에 전달한다. 같은 대화를 두 곳에 기록하지 않는다. |
+| 앱이 인증하는 텍스트 요청 | 앱 → [Google Interactions 또는 Claude Messages](../Providers/RemoteText/README.md) → 모델 계약 | 앱이 허용한 전송 함수에 본문만 전달한다. 두 제공자는 서로 의존하지 않고, 실행 수명과 대화 기록은 기존 Runtime과 Session이 맡는다. |
 | 다운로드 모델 | 앱 → MLXProvider → 모델 계약·실행·파일 저장 | Agent·채팅 화면·서버 계정 없이 사용할 수 있다. |
 | 선택형 채팅 | 앱 → RunoChatUI → Manager·ModelHub·RunoUI | 앱이 실행할 모델과 직접 소유한 모델의 해제 동작을 전달한다. |
 | 기본 채팅 구성 | 앱 → RunoUIIntegration → RunoChatUI + 구체 제공자 | Apple·MLX·LiteRT·LEAP·서버·계정 연결과 모델별 설정을 조립한다. |
@@ -69,6 +74,10 @@ Agent kernel은 concrete provider·ASK·façade를 import하지 않는다. Provi
 [컨트롤러](../UI/Chat/Sources/RunoChatUI/AgentUIController.swift)는 대화 선택과 사용자 요청을 연결한다. [모델 목록](../UI/Chat/Sources/RunoChatUI/AgentUIModelCatalog.swift)은 준비 상태와 설치 목록을 조회한다. 다른 제공자의 오류가 정상 결과를 지우지 않는다. 현재 모델은 세션에 고정된 선택을 따른다. 아직 대화가 없으면 Agent 정의에서 읽는다.
 
 [설정 편집](../UI/Chat/Sources/RunoChatUI/AgentUISettings.swift)은 초안과 마지막으로 저장을 확인한 값만 보관한다. 파일 비교와 쓰기는 [작업 공간](../Agent/RunoPackage/Sources/RunoManager/AgentWorkspace.swift)이 같은 잠금 아래에서 수행한다. 설정을 바꿀 때 모델 목록과 계정을 다시 조회하지 않는다.
+
+## 저장한 대화의 전송 범위
+
+계정별로 대화를 구분하는 제공자는 로그인마다 임의의 UUID를 생성하고 실행기에 전달한다. Agent는 이를 로컬 대화 기록과 대조한다. 실행기를 매번 새로 만들어도 다른 로그인으로 대화가 넘어가지 않는다. 모델 요청에 이 값은 포함하지 않는다. [계정별 저장과 전송](../Agent/RunoPackage/docs/SPEC.md#계정별-저장과-전송)에서 전환과 복구 조건을 확인할 수 있다.
 
 ## Lino와 배포 graph
 

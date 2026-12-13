@@ -1,6 +1,6 @@
 # LanguageModelCore — ANALYSIS
 
-> Production refactor 현재 상태: [구현·리뷰](../../docs/production/IMPLEMENTATION_REVIEW.md), [검증](../../docs/production/QUALIFICATION.md). 기존 아래 baseline 수치/환경 관측과 최신 결과를 구분한다.
+> Production refactor 현재 상태: [구현·리뷰](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/production/IMPLEMENTATION_REVIEW.md), [검증](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/production/QUALIFICATION.md). 기존 아래 baseline 수치/환경 관측과 최신 결과를 구분한다.
 
 ## Verdict·책임 경계
 

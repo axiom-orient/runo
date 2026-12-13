@@ -183,6 +183,8 @@ struct AgentLoop: Sendable {
         let invocationRecordToComplete: EffectRecord?
         switch invocationDecision {
         case .invoke(let pending, let startedRecord):
+          // Recovery and local approval decisions do not authorize a new account to infer.
+          try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
           let reservation: ModelRunReservation
           do {
             try Task.checkCancellation()
@@ -378,6 +380,7 @@ struct AgentLoop: Sendable {
       throw CancellationError()
     } catch {
       if let agentError = error as? AgentError {
+        if agentError == ConversationScope.mismatch { throw agentError }
         switch agentError {
         case .persistenceFailure, .sessionBusy:
           throw agentError

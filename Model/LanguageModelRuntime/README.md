@@ -2,6 +2,10 @@
 
 `LanguageModelRuntime`은 **한 model invocation의 admission/cancel/drain과 shared local backend lifetime contract**를 제공하는 독립 package다. `LanguageModelCore`만 의존하며 FoundationModels/vendor/UI/Agent orchestration을 의존하지 않는다.
 
+## 계정을 사용하는 대화
+
+제공자가 실행기를 만들 때 `conversationScope`에 현재 로그인에만 유효한 UUID를 지정할 수 있다. 저장한 대화를 다시 열 때 같은 전송 범위인지 대조하는 용도다. 인증이나 전송 승인은 제공자와 앱이 확인한다. 비밀값·계정 ID·이메일을 사용하지 않는다. 계정 구분이 필요 없는 제공자는 기본값 `nil`을 유지한다. `ModelExecutorStore`는 같은 실행기 구성에 다른 대화 범위가 지정되면 재사용을 거절한다. 계정을 바꿀 때는 새 계정에 연결한 모델을 사용한다.
+
 ## 두 owner를 구분한다
 
 - `ModelRuntime`: invocation admission, reservation, cancellation, event validation, terminal/drain, runtime shutdown.
@@ -30,7 +34,7 @@ Shared connector는 `.borrowed(runtime)`을 반환한다. Legacy/operation-owned
 swift test -Xswiftc -warnings-as-errors
 ```
 
-이 테스트는 lifecycle contract를 검증하며 MLX/LEAP/LiteRT 실제 inference 증거가 아니다. Workspace 규범은 [`../../docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md)와 [`../../docs/SPEC.md`](../../docs/SPEC.md)를 따른다.
+이 테스트는 lifecycle contract를 검증하며 MLX/LEAP/LiteRT 실제 inference 증거가 아니다. Workspace 규범은 [구조](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/ARCHITECTURE.md)와 [계약](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/SPEC.md)를 따른다.
 
 ## Descriptor/executor 및 대화
 

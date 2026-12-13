@@ -30,6 +30,7 @@
 
 - 새 텍스트 대화는 `AgentManager.run(agentID:input:expectedProvider:sessionID:title:metadata:)`에 화면의 선택을 전달할 수 있다. 저장된 선택이 달라졌으면 모델을 불러오기 전에 중단한다.
 - 기존 대화는 `AgentManager.send(agentID:input:to:expectedRevision:metadata:)`에 표시한 세션의 revision을 전달한다. 모델을 준비하기 전과 세션에 쓰기 권한을 얻은 뒤에 확인한다. 기존 인자 형식도 유지한다.
+- [ChatGPT 실행기](../Providers/ChatGPT/TextProvider/README.md)는 대화를 현재 로그인과 연결한다. 다시 로그인한 경우 기존 대화를 자동으로 새 계정으로 보내지 않는다. 새 대화를 시작하거나, 사용자가 기존 대화의 전송 대상을 명시적으로 바꿔야 한다. [계정별 전송 조건](../Agent/RunoPackage/docs/SPEC.md#계정별-저장과-전송)을 따른다.
 - 제거한 도구의 결과를 확인할 때는 `inspectRecovery`에서 원래 호출을 읽고, 앱이 외부 결과를 확인한 경우에만 `resolveToolEffect(..., continueRunning: false)`로 기록한다. 실행 재개는 별도 선택이다. [승인과 복구 계약](../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과)을 따른다.
 
 ## 개인 지식
@@ -64,6 +65,10 @@ Root `RunoUIIntegration` product가 `RunoView(controller:)`의 범용 채팅, `A
 [통합 예시](../UI/Integration/README.md) · [검증용 host](../Qualification/RunoConsumer/README.md) · [실행 범위](production/QUALIFICATION.md).
 
 `AgentUIController.onDevice(...)`는 Apple·LEAP·MLX·LiteRT connector와 같은 인스턴스를 사용하는 HubModelInstaller를 조립한다. 기존 Manager를 연결할 때는 선택형 `localModels`, `modelInstaller`, `physicalMemoryBytes` 인자로 다운로드 목록·메모리 정책을 구성할 수 있다. `AgentUILocalModel.defaults(memoryBytes:)`는 고정 revision의 권장 목록이다. LEAP·MLX·LiteRT connector의 `modelID(_:)`를 사용해 설치된 revision/파일의 정확한 ID를 비교한다. `AgentUIStrings(locale:)`와 `@AgentUILocalized`는 RunoUI의 ko/en 리소스를 사용한다. 공통 View는 SwiftUI locale을 따르며 글자 확대 상한은 xxLarge다.
+
+## 앱에서 인증한 텍스트 서비스
+
+`GoogleInteractions.model(id:send:)` 또는 `ClaudeMessages.model(id:send:)`로 명시한 모델을 만들고 기존 `ModelRuntime`에 전달한다. 여러 번 대화할 때는 `ModelSession`을 사용한다. 앱이 전송 대상을 정하고 매 요청의 인증과 자료 전송 범위를 확인한다. [제품 선택과 전송 계약](../Providers/RemoteText/README.md)과 [네트워크 없는 예제](../Examples/RemoteTextExample/README.md)를 참고한다.
 
 ## 서버 AI·대화 전환 · 2026-12-04
 

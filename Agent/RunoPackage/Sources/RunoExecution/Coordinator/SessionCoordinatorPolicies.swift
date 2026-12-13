@@ -1,6 +1,21 @@
 import Foundation
 import RunoDomain
 
+/// Local to the durable session. Never use caller metadata to choose an account.
+enum ConversationScope {
+    static let key = "native-agent.conversationScope"
+    static let mismatch = AgentError.accessDenied(
+        "The account changed. Start a new session or explicitly change the provider.")
+
+    static func value(_ scope: UUID?) -> JSONValue? {
+        scope.map { .string($0.uuidString) }
+    }
+
+    static func validate(_ snapshot: SessionSnapshot, _ scope: UUID?) throws {
+        guard snapshot.metadata[key] == value(scope) else { throw mismatch }
+    }
+}
+
 struct SessionStartInput: Sendable {
     let sessionID: String
     let userMessage: AgentMessage

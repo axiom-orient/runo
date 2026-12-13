@@ -1,4 +1,5 @@
 import Foundation
+import LanguageModelRuntime
 import RunoDomain
 
 extension SessionCoordinator {
@@ -15,6 +16,7 @@ extension SessionCoordinator {
         return try await withSessionExecution(sessionID: sessionID) {
             let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
             try validate(identity, for: snapshot)
+            try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
             let message = AgentMessage(
                 id: idGenerator(),
                 role: .user,
@@ -55,6 +57,7 @@ extension SessionCoordinator {
         return try await withSessionExecution(sessionID: sessionID) {
             let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
             try validate(identity, for: snapshot)
+            try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
             guard snapshot.messages.contains(where: { $0.id == messageID && $0.role == .user }) else {
                 throw AgentError.invariantViolation("Edit target is not a user message.")
             }
@@ -109,6 +112,7 @@ extension SessionCoordinator {
         return try await withSessionExecution(sessionID: sessionID) {
             let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
             try validate(identity, for: snapshot)
+            try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
             let marked = try SessionSnapshotTransitions.replacingMetadata(
                 commandMetadata(identity, in: snapshot.metadata),
                 in: snapshot
@@ -156,6 +160,8 @@ extension SessionCoordinator {
                 throw AgentError.invalidConfiguration("Fork transcript point is outside the source transcript.")
             }
             let throughMessageIndexValue = JSONValue.integer(Int64(throughMessageIndex))
+            var metadata = metadata
+            metadata.removeValue(forKey: ConversationScope.key)
             let requestedIntent: JSONValue = .object([
                 "newSessionID": .string(newSessionID),
                 "throughMessageIndex": throughMessageIndexValue,
@@ -234,6 +240,7 @@ extension SessionCoordinator {
                 )
             }
             var forkMetadata = metadata
+            forkMetadata[ConversationScope.key] = source.metadata[ConversationScope.key]
             forkMetadata["native-agent.command.fork"] = .object([
                 "operationID": .string(identity.operationID),
                 "sourceSessionID": .string(sessionID),

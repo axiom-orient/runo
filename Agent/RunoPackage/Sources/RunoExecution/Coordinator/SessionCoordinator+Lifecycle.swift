@@ -118,10 +118,11 @@ extension SessionCoordinator {
         )
       }
       let timestamp = now()
-      let sessionMetadata = ResponseContinuationMetadata.applying(
+      var sessionMetadata = ResponseContinuationMetadata.applying(
         policy: responseContinuation,
         to: metadata
       )
+      sessionMetadata.removeValue(forKey: ConversationScope.key)
       let augmentedSystemPrompt = try await promptAugmentor.augmentSystemPrompt(
         PromptAugmentationRequest(
           sessionID: sessionID,
@@ -134,6 +135,8 @@ extension SessionCoordinator {
         )
       )
 
+      sessionMetadata[ConversationScope.key] = ConversationScope.value(
+        modelRuntime.conversationScope)
       let snapshot = SessionSnapshotTransitions.makeStartedSession(
         input: SessionStartInput(
           sessionID: sessionID,
@@ -230,6 +233,7 @@ extension SessionCoordinator {
       if let expectedRevision, loadedSnapshot.revision != expectedRevision {
         throw AgentError.invariantViolation("The conversation changed. Refresh before sending.")
       }
+      try ConversationScope.validate(loadedSnapshot, modelRuntime.conversationScope)
       loadedSnapshot = try await prepareRunnableSnapshot(loadedSnapshot)
       loadedSnapshot = try SessionSnapshotTransitions.replacingMetadata(
         ResponseContinuationMetadata.applying(

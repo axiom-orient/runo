@@ -1,12 +1,14 @@
 # Runo 구현 상태
 
-## 2026-12-12 · SwiftPM 0.2.0
+## 2026-12-13 · SwiftPM 0.2.1
 
-[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.0`이다. **전체 제품의 출시 판정은 BLOCKED다.** [대화 모드와 장기 기억](API.md#대화-방식과-장기-기억)의 호스트 검사와 인물 반응 검사 범위는 [출시 판단](production/QUALIFICATION.md)에 기록한다. 실제 모델의 답변 품질과 기기별 동작은 별도 확인이 필요하다.
+[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.1`이다. 이번 버전은 계정을 바꾼 뒤 이전 대화가 자동 전송되는 경로를 차단했다. Agent 패키지 검사에서 679개가 통과했고 실환경 대상 2개는 실행하지 않았다. [실행 기록](verification/current/runo-0.2.1/results.json)은 해당 소스와 검사 범위에만 적용한다. 실제 서비스와 기기별 검증이 남아 있어 [전체 출시 판단](production/QUALIFICATION.md)은 **BLOCKED**다.
 
 | 영역 | 현재 구현 | 확인할 소스 |
 | --- | --- | --- |
 | 실행 | 모델 계약, 실행 수명, 대화 기록, Agent 승인과 복구를 분리한다. | [구조](ARCHITECTURE.md) |
+| 외부 연결 | ChatGPT가 계정과 응답을 대조한다. Lino는 모델 목록을 받기 전에도 전송 동의를 확인한다. | [ChatGPT](../Providers/ChatGPT/Text/README.md) · [Lino](../Providers/Lino/README.md) |
+| 선택형 텍스트 | Google Interactions와 Claude Messages는 필요한 쪽만 추가한다. 앱이 인증과 전송을 맡는다. | [전송 계약](../Providers/RemoteText/README.md) · [개발 예제](../Examples/RemoteTextExample/README.md) |
 | Apple | OS와 SDK에 따라 텍스트, 입력 한도 확인, 사용량, 도구 제안을 구분한다. | [지원 버전](PACKAGING.md#지원-버전과-기능) |
 | 로컬 모델 | 설치·실행을 분리한다. 모델 전환과 메모리 회수는 앱이 해제 권한을 준 모델만 대상으로 한다. | [MLX](../Providers/MLX/README.md) |
 | 도구 | 기본 Skill 라우터는 승인한 실행기를 다시 확인한다. 관리형 세션은 저장된 도구 계약으로 미확정 결과를 조회한다. | [승인과 복구](../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과) |

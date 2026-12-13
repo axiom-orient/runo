@@ -526,7 +526,7 @@ public struct ModelTurn: Codable, Sendable, Equatable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     content = try container.decode(String.self, forKey: .content)
     contentParts = try container.decode([ModelContentPart].self, forKey: .contentParts)
-    guard contentParts.compactMap(\.text).joined() == content else {
+    guard contentParts.compactMap(\.text).joined().utf8.elementsEqual(content.utf8) else {
       throw DecodingError.dataCorruptedError(
         forKey: .contentParts,
         in: container,

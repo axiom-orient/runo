@@ -262,7 +262,8 @@ public struct AgentMessage: Codable, Sendable, Equatable, Hashable, Identifiable
         role = try container.decode(Role.self, forKey: .role)
         content = try container.decode(String.self, forKey: .content)
         contentParts = try container.decode([ModelContentPart].self, forKey: .contentParts)
-        guard contentParts.compactMap(\.text).joined() == content else {
+        let projection = contentParts.compactMap(\.text).joined()
+        guard projection.utf8.elementsEqual(content.utf8) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .contentParts,
                 in: container,

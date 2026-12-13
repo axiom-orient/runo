@@ -42,13 +42,27 @@ public actor ChatGPTAccountSession {
   private let profile: ChatGPTProtocolProfile
   private let now: @Sendable () -> Date
   private let store: any ChatGPTCredentialStoring
-  private let transport: any ChatGPTTransport
-  private let startAuthorization: @Sendable (ChatGPTProtocolProfile) async throws -> ChatGPTSignInSession
+  @_spi(Service) public nonisolated let transport: any ChatGPTTransport
+  // Older credentials gain a persistent scope only on their next successful refresh.
+  private var temporaryLogin: (account: String, id: UUID)?
+
+  private func scope(for token: ChatGPTTokenSet) -> UUID {
+    if let id = token.loginID { return id }
+    let account = token.account.accountID
+    if let temporaryLogin, temporaryLogin.account == account { return temporaryLogin.id }
+    let id = UUID()
+    temporaryLogin = (account, id)
+    return id
+  }
+  private let startAuthorization:
+    @Sendable (ChatGPTProtocolProfile) async throws -> ChatGPTSignInSession
   private var signInState: SignInState = .idle
   private var authorizationGeneration: UInt64 = 0
   private var refreshTask: ChatGPTSharedOperation<ChatGPTTokenSet>?
   private var refreshOperationID: UInt64 = 0
-  private var credentialGeneration: UInt64 = 0
+  private var credentialGeneration: UInt64 = 0 {
+    didSet { temporaryLogin = nil }
+  }
 
   public init(credentialNamespace: String) throws {
     profile = .codexSubscription
@@ -266,6 +280,7 @@ public actor ChatGPTAccountSession {
     try current.validate()
     if !forceRefresh, current.expiresAt.timeIntervalSince(now()) > Limits.tokenRefreshLeeway { return current }
     let staleRefresh = current.refreshToken
+    let loginID = scope(for: current)
     let generation = credentialGeneration
     let task = Task { [profile, transport] in
       let endpoint = try profile.issuer.appendingValidated(path: "oauth/token")
@@ -284,7 +299,9 @@ public actor ChatGPTAccountSession {
         }
         throw ChatGPTFailure(permanent ? .tokenRefreshFailed : .tokenRefreshUnavailable)
       }
-      let refreshed = try Self.parseTokenResponse(response.body, preserving: current, now: self.now())
+      let refreshed = try Self.parseTokenResponse(
+        response.body, preserving: current, loginID: loginID,
+        now: self.now())
       return try self.commitRefresh(
         refreshed, generation: generation, refreshToken: staleRefresh)
     }
@@ -509,20 +526,28 @@ public actor ChatGPTAccountSession {
     return ChatGPTRequestAuthorization(
       accessToken: token.accessToken,
       accountID: token.account.accountID,
-      credentialGeneration: credentialGeneration, profile: profile)
+      credentialGeneration: credentialGeneration, scope: scope(for: token),
+      profile: profile)
   }
 
   /// Account replacement/sign-out invalidates derived catalog state and authenticated retries.
   @_spi(Service) public func validateAuthorization(
     _ authorization: ChatGPTRequestAuthorization
   ) throws {
+    try validateIdentity(authorization.identity)
+  }
+
+  @_spi(Service) public func validateIdentity(_ identity: ChatGPTRequestAuthorization.Identity)
+    throws
+  {
     switch credentialState {
     case .ready: break
     case .blocked(let error): throw error
     case .replacing, .signingOut, .signedOut: throw ChatGPTFailure(.signInRequired)
     }
-    guard authorization.credentialGeneration == credentialGeneration,
-      try store.load()?.account.accountID == authorization.accountID
+    guard identity.credentialGeneration == credentialGeneration,
+      let token = try store.load(), token.account.accountID == identity.accountID,
+      scope(for: token) == identity.scope
     else { throw ChatGPTFailure(.signInRequired) }
   }
 
@@ -536,7 +561,7 @@ public actor ChatGPTAccountSession {
     guard generation == credentialGeneration else { throw ChatGPTFailure(.signInRequired) }
     let authorization = ChatGPTRequestAuthorization(
       accessToken: token.accessToken, accountID: token.account.accountID,
-      credentialGeneration: generation, profile: profile)
+      credentialGeneration: generation, scope: scope(for: token), profile: profile)
     let initialAuthorization = authorization
     for attempt in 0..<ChatGPTSubscriptionRetryPolicy.authenticationAttemptCount {
       try Task.checkCancellation()
@@ -568,8 +593,9 @@ public actor ChatGPTAccountSession {
     generation: UInt64,
     refreshToken: String
   ) throws -> ChatGPTTokenSet {
-    guard generation == credentialGeneration,
-      try store.load()?.refreshToken == refreshToken
+    guard generation == credentialGeneration, let current = try store.load(),
+      current.refreshToken == refreshToken, current.account.accountID == token.account.accountID,
+      scope(for: current) == token.loginID
     else { throw ChatGPTFailure(.signInRequired) }
     do { try store.save(token) }
     catch {
@@ -614,7 +640,7 @@ public actor ChatGPTAccountSession {
     guard response.statusCode == 200 else {
       throw Self.mappedStatus(response.statusCode, authorization: true)
     }
-    return try Self.parseTokenResponse(response.body, preserving: nil, now: now())
+    return try Self.parseTokenResponse(response.body, preserving: nil, loginID: UUID(), now: now())
   }
 
   private func sendJSON(
@@ -686,6 +712,7 @@ public actor ChatGPTAccountSession {
   private static func parseTokenResponse(
     _ data: Data,
     preserving previous: ChatGPTTokenSet?,
+    loginID: UUID,
     now: Date
   ) throws -> ChatGPTTokenSet {
     let root = try ChatGPTAccountPayload.object(data)
@@ -713,9 +740,11 @@ public actor ChatGPTAccountSession {
       refreshToken: refresh,
       idToken: id,
       expiresAt: expires,
-      account: account
+      account: account,
+      loginID: loginID
     )
     try token.validate()
+    if let previous { try ChatGPTClaims.validateRefresh(from: previous, to: token) }
     return token
   }
 
@@ -809,12 +838,23 @@ private func chatGPTJSONData(_ object: Any) throws -> Data {
   return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
 }
 
-
 /// An opaque credential-epoch lease. Construction remains Account-owned.
 @_spi(Service) public struct ChatGPTRequestAuthorization: Sendable {
+  /// A cached catalog needs the account epoch, never a reusable bearer.
+  public struct Identity: Sendable, Equatable {
+    fileprivate let accountID: String
+    fileprivate let credentialGeneration: UInt64
+    public let scope: UUID
+  }
+
+  public var identity: Identity {
+    Identity(accountID: accountID, credentialGeneration: credentialGeneration, scope: scope)
+  }
+
   fileprivate let accessToken: String
   fileprivate let accountID: String
   fileprivate let credentialGeneration: UInt64
+  fileprivate let scope: UUID
   fileprivate let profile: ChatGPTProtocolProfile
 
   public func apply(to request: inout URLRequest) throws {

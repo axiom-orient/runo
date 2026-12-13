@@ -22,7 +22,9 @@ public actor ModelExecutorStore {
 
   public init(policy: ModelRuntimePolicy = .default) { self.policy = policy }
 
-  public func runtime<Model: LanguageModel>(for model: Model) throws -> ModelRuntime {
+  public func runtime<Model: LanguageModel>(
+    for model: Model, conversationScope: UUID? = nil
+  ) throws -> ModelRuntime {
     try Task.checkCancellation()
     switch phase {
     case .open: break
@@ -35,15 +37,18 @@ public actor ModelExecutorStore {
       configuration: AnyHashable(model.executorConfiguration)
     )
     if let runtime = entries[key] {
-      guard runtime.modelDescriptor == model.descriptor else {
+      guard runtime.modelDescriptor == model.descriptor,
+        runtime.conversationScope == conversationScope
+      else {
         throw ModelRuntimeFailure(
           .invalidConfiguration,
-          "One executor configuration cannot advertise conflicting descriptors.")
+          "One executor configuration cannot change its descriptor or conversation scope.")
       }
       return runtime
     }
     let runtime = try ModelRuntime(
-      id: ModelRuntimeID(rawValue: UUID().uuidString), model: model, policy: policy)
+      id: ModelRuntimeID(rawValue: UUID().uuidString), model: model,
+      policy: policy, conversationScope: conversationScope)
     entries[key] = runtime
     return runtime
   }

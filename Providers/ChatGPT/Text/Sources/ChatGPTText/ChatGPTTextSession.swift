@@ -8,7 +8,7 @@ public actor ChatGPTTextSession {
   private struct Catalog {
     let generation: UInt64
     let models: [ChatGPTModelInfo]
-    let authorization: ChatGPTRequestAuthorization
+    let identity: ChatGPTRequestAuthorization.Identity
   }
   private var catalog: Catalog?
   private var catalogGeneration: UInt64 = 0
@@ -22,7 +22,7 @@ public actor ChatGPTTextSession {
       return try ChatGPTTextPayload.selectRecommendedModel(from: models)
     case .exact(let identifier):
       try chatGPTValidateModel(identifier)
-      guard let model = models.first(where: { $0.slug == identifier }) else {
+      guard let model = models.first(where: { $0.slug.utf8.elementsEqual(identifier.utf8) }) else {
         throw ChatGPTFailure(.modelUnavailable)
       }
       return model
@@ -37,7 +37,7 @@ public actor ChatGPTTextSession {
     try Task.checkCancellation()
     if !forceRefresh, let catalog {
       do {
-        try await account.validateAuthorization(catalog.authorization)
+        try await account.validateIdentity(catalog.identity)
         try Task.checkCancellation()
         return catalog.models
       } catch let failure as ChatGPTFailure where failure.code == .signInRequired {
@@ -61,7 +61,8 @@ public actor ChatGPTTextSession {
     try await account.validateAuthorization(response.authorization)
     try Task.checkCancellation()
     if generation == catalogGeneration {
-      catalog = Catalog(generation: generation, models: models, authorization: response.authorization)
+      catalog = Catalog(
+        generation: generation, models: models, identity: response.authorization.identity)
     }
     return models
   }

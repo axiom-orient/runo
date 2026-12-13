@@ -12,11 +12,33 @@ struct LanguageModelExecutionTests {
     let first = try await store.runtime(for: model)
     let second = try await store.runtime(for: model)
     #expect(first === second)
+    #expect(first.conversationScope == nil)
+    await #expect(throws: ModelRuntimeFailure.self) {
+      _ = try await store.runtime(for: model, conversationScope: UUID())
+    }
     let run = try await first.start(request())
     try await eventually { await probe.responses == 1 }
     await #expect(throws: ModelRuntimeFailure.self) { _ = try await second.start(request()) }
     await probe.release()
     #expect(try await collect(run).last == .completed(ModelTurn(content: "ok")))
+    try await store.shutdown()
+    #expect(await probe.shutdowns == 1)
+  }
+
+  @Test func oneConfigurationCannotChangeOrForgetItsConversationScope() async throws {
+    let probe = ExecutorProbe()
+    let model = FixtureModel(configuration: .init(probe: probe))
+    let store = ModelExecutorStore()
+    let scope = UUID()
+    let original = try await store.runtime(for: model, conversationScope: scope)
+    #expect(original.conversationScope == scope)
+    for replacement in [UUID(), nil] {
+      await #expect(throws: ModelRuntimeFailure.self) {
+        _ = try await store.runtime(for: model, conversationScope: replacement)
+      }
+    }
+    let same = try await store.runtime(for: model, conversationScope: scope)
+    #expect(original === same)
     try await store.shutdown()
     #expect(await probe.shutdowns == 1)
   }

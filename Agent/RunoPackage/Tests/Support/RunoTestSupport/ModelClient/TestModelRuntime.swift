@@ -6,7 +6,9 @@ import LanguageModelRuntime
 import RunoStore
 
 /// Test-only adapter from a `ModelClient` fixture to the production `ModelRuntime`.
-public func makeTestModelRuntime(_ client: any ModelClient) throws -> ModelRuntime {
+public func makeTestModelRuntime(
+    _ client: any ModelClient, conversationScope: UUID? = nil
+) throws -> ModelRuntime {
     let descriptor = client.modelDescriptor ?? ModelDescriptor(
         id: "test-model",
         providerID: client.providerID,
@@ -16,7 +18,8 @@ public func makeTestModelRuntime(_ client: any ModelClient) throws -> ModelRunti
     return try ModelRuntime(
         id: ModelRuntimeID(rawValue: "test.runtime"),
         client: client,
-        descriptor: descriptor
+        descriptor: descriptor,
+        conversationScope: conversationScope
     )
 }
 

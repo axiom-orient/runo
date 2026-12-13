@@ -90,6 +90,8 @@ def http_fixture():
                 self.close_connection = True
 
     class Server(ThreadingHTTPServer):
+        # The parallel URLSession suite can open more sockets than Python's default backlog of five.
+        request_queue_size = 16
         daemon_threads = False
         block_on_close = True
         def handle_error(self, request, client_address):

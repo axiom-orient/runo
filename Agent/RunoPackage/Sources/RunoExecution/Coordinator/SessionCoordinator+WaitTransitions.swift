@@ -1,4 +1,5 @@
 import Foundation
+import LanguageModelRuntime
 import RunoDomain
 
 extension SessionCoordinator {
@@ -36,6 +37,10 @@ extension SessionCoordinator {
         requestMetadata: [String: JSONValue],
         responseContinuation: ResponseContinuationPolicy?
     ) async throws -> SessionSnapshot {
+        let hasPrompt = userPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if hasPrompt {
+            try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
+        }
         let resolutionTimestamp: Date
         let journalEntries: [SessionJournal.Entry]
         if let signal {
@@ -56,7 +61,7 @@ extension SessionCoordinator {
             journalEntries: journalEntries
         )
 
-        guard let userPrompt, userPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
+        guard hasPrompt, let userPrompt else {
             return try await advanceLoadedSnapshot(resumedSnapshot)
         }
 

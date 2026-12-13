@@ -4,6 +4,7 @@
 @testable import ChatGPTTextProvider
 @testable import ChatGPTImageCapability
 import LanguageModelCore
+import LanguageModelRuntime
 import CryptoKit
 import Foundation
 import os
@@ -16,6 +17,68 @@ import Testing
 
 @Suite("ChatGPT ChatGPT subscription", .serialized)
 struct ChatGPTTests {
+  @Test func boundRuntimesNeverSendAnEarlierTranscriptToAnotherLogin() async throws {
+    let sse = """
+      data: {"type":"response.output_text.delta","delta":"accepted"}
+
+      data: {"type":"response.completed","response":{"id":"fixture","output":[]}}
+
+
+      """
+    let transport = FixtureTransport([
+      generationCatalogReply(), .sse(200, sse), generationCatalogReply(), .sse(200, sse),
+    ])
+    let expires = Date().addingTimeInterval(3600)
+    let store = MemoryCredentialStore(tokenResponse: tokenSet(expiration: expires))
+    let account = ChatGPTAccountSession(
+      profile: .codexSubscription, store: store, transport: transport)
+    let text = ChatGPTTextSession(account: account)
+    let initial = try await ChatGPTRuntime.makeRuntime(
+      text: text, model: .exact("gpt-subscription"))
+    let unused = try await ChatGPTRuntime.makeRuntime(text: text, model: .exact("gpt-subscription"))
+    #expect(initial.conversationScope != nil)
+    #expect(initial.conversationScope == unused.conversationScope)
+    let session = ModelSession(id: "first", runtime: .owned(initial))
+    let image = PNGTestFixture.png()
+    let message = AgentMessage(
+      role: .user,
+      contentParts: [.text("first-only"), .image(.init(mimeType: "image/png", data: image))])
+    _ = try await session.respond(to: [message])
+    let sent = await transport.requests
+    #expect(sent.count == 2)
+    let first = try #require(sent.last?.httpBody)
+    let root = try #require(JSONSerialization.jsonObject(with: first) as? [String: Any])
+    let input = try #require(root["input"] as? [[String: Any]])
+    let parts = try #require(input.first?["content"] as? [[String: Any]])
+    #expect(
+      parts.last?["image_url"] as? String == "data:image/png;base64," + image.base64EncodedString())
+
+    try store.save(
+      ChatGPTTokenSet(
+        accessToken: "other", refreshToken: "fixture", idToken: "fixture", expiresAt: expires,
+        account: .init(accountID: "other", plan: nil, email: nil), loginID: UUID()))
+    let waiting = ModelSession(id: "not-yet-used", runtime: .owned(unused))
+    for old in [session, waiting] {
+      do {
+        _ = try await old.respond(to: [.init(role: .user, content: "continue")])
+        Issue.record("A stale subscription runtime accepted a different login.")
+      } catch let failure as ModelGenerationFailure {
+        #expect(failure.code == .authenticationRequired)
+      }
+      try await old.close()
+    }
+    #expect(await transport.requests.count == 2)
+    let next = try await ChatGPTRuntime.makeRuntime(text: text, model: .exact("gpt-subscription"))
+    #expect(initial.conversationScope != next.conversationScope)
+    let replacement = ModelSession(id: "new", runtime: .owned(next))
+    _ = try await replacement.respond(to: [.init(role: .user, content: "start")])
+    try await replacement.close()
+    let requests = await transport.requests
+    #expect(requests.count == 4)
+    let body = try #require(requests.last?.httpBody)
+    #expect(!String(decoding: body, as: UTF8.self).contains("first-only"))
+  }
+
   // Requires the real Account/Text modules on a supported Apple SDK. Not part of
   // the portable wire slice; controlled transport proves ordering, not live auth.
   @Test func modelInvocationOwnsTextSSEAndTransportUntilCompletion() async throws {
@@ -1140,6 +1203,14 @@ struct ChatGPTTests {
     let unsupported = ModelRequest(sessionID: "media-test", messages: [media], tools: [])
     await #expect(throws: ModelGenerationFailure.self) {
       _ = try await mediaClient.generate(request: unsupported)
+    }
+    #expect(await mediaTransport.requests.isEmpty)
+    let gif = AgentMessage(
+      role: .user,
+      contentParts: [.image(.init(mimeType: "image/gif", data: Data("GIF89a".utf8)))])
+    await #expect(throws: ModelGenerationFailure.self) {
+      _ = try await mediaClient.generate(
+        request: ModelRequest(sessionID: "unsupported-gif", messages: [gif], tools: []))
     }
     #expect(await mediaTransport.requests.isEmpty)
   }

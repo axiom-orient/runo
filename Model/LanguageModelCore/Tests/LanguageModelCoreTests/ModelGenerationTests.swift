@@ -81,6 +81,8 @@ struct ModelGenerationTests {
 
   @Test func unicodeDeltasRespectByteBoundsAndRoundTrip() throws {
     let limits = try ModelGenerationLimits(maxDeltaBytes: 4)
+    #expect(try limits.boundedDeltas(for: "").isEmpty)
+    #expect(try limits.boundedDeltas(for: "🙂") == ["🙂"])
     let source = "A한🙂B"
     let deltas = try limits.boundedDeltas(for: source)
     #expect(deltas.joined() == source)
@@ -285,6 +287,63 @@ struct ModelGenerationTests {
     try auxiliary.receive(.reasoningDelta("1234"))
     #expect(throws: ModelGenerationFailure.self) {
       try auxiliary.receive(.reasoningDelta("56789"))
+    }
+  }
+
+  @Test func terminalPartsFitTheMessageContract() throws {
+    let request = textRequest()
+    let limit = ModelMessageContract.maximumContentPartsPerMessage
+    let parts = Array(repeating: ModelContentPart.text("x"), count: limit)
+    try ModelTurn(contentParts: parts).validateGenerationContract(for: request)
+    let call = ToolCall(id: "call", name: "lookup", arguments: .object([:]))
+    let toolRequest = ModelRequest(
+      sessionID: "tool", messages: request.messages,
+      tools: [.init(name: "lookup", description: "Find", inputSchema: .object([:]))])
+    try ModelTurn(content: "", toolCalls: [call], stopReason: .toolUse)
+      .validateGenerationContract(for: toolRequest)
+    for invalid in [[], parts + [.text("x")]] {
+      #expect(throws: ModelGenerationFailure.self) {
+        try ModelTurn(contentParts: invalid).validateGenerationContract(for: request)
+      }
+    }
+  }
+
+  @Test func streamPreservesTypedQuotaFailureEvenAfterProvisionalCompletion() async throws {
+    struct Quota: ModelClientFailure {
+      let modelFailureCode = "rateLimited"
+      let modelFailureOutcome = ModelRequestFailureOutcome.failed
+      let modelFailureDetails: [String: JSONValue] = ["status": .integer(429)]
+    }
+    let stream = AsyncThrowingStream<ModelEvent, any Error> { continuation in
+      continuation.yield(.started(descriptor: nil))
+      continuation.yield(.completed(ModelTurn(content: "provisional")))
+      continuation.finish(throwing: Quota())
+    }
+    do {
+      _ = try await ModelStreamContract.completedTurn(from: stream, request: textRequest())
+      Issue.record("A trailing provider failure must prevent success.")
+    } catch let failure as any ModelClientFailure {
+      #expect(failure.modelFailureCode == "rateLimited")
+      #expect(failure.modelFailureOutcome == .failed)
+      #expect(failure.modelFailureDetails["status"] == .integer(429))
+    }
+  }
+
+  @Test func streamDoesNotExposeRawTransportErrors() async throws {
+    struct PrivateFailure: Error {}
+    let failures: [any Error] = [
+      PrivateFailure(), ModelGenerationFailure(.transportFailure, "private diagnostic"),
+    ]
+    for failure in failures {
+      let stream = AsyncThrowingStream<ModelEvent, any Error> { continuation in
+        continuation.finish(throwing: failure)
+      }
+      do {
+        _ = try await ModelStreamContract.completedTurn(from: stream, request: textRequest())
+        Issue.record("A failed stream returned a result.")
+      } catch let error as ModelGenerationFailure {
+        #expect(error == ModelGenerationFailure(.transportFailure, "Model transport failed."))
+      }
     }
   }
 

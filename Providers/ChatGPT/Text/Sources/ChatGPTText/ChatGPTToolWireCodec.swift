@@ -19,15 +19,60 @@ enum ChatGPTToolWireCodec {
     return ToolCall(id: call.id, name: tool.name, arguments: call.arguments, metadata: call.metadata)
   }
 
-  static func inputItems(for messages: [AgentMessage]) throws -> [[String: Any]] {
-    var items: [[String: Any]] = []
+  static func validateImages(in messages: [AgentMessage]) throws {
     var imageCount = 0
     var imageBytes = 0
+    for message in messages {
+      for part in message.contentParts {
+        guard case .image(let image) = part else { continue }
+        guard message.role == .user, imageCount < 16,
+          image.data.count <= 8 * 1024 * 1024,
+          image.data.count <= 64 * 1024 * 1024 - imageBytes,
+          matchesFormat(image)
+        else {
+          throw ModelGenerationFailure(
+            .invalidRequest, "Expected bounded user images matching their PNG, JPEG or WebP type.")
+        }
+        imageCount += 1
+        imageBytes += image.data.count
+      }
+    }
+  }
+
+  // Validate framing only. Pixel decoding is not part of the subscription transport.
+  private static func matchesFormat(_ image: ModelBinaryContent) -> Bool {
+    let bytes = image.data
+    switch image.mimeType {
+    case "image/png":
+      return bytes.count > 57
+        && bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+        && bytes.dropFirst(16).prefix(4).contains(where: { $0 != 0 })
+        && bytes.dropFirst(20).prefix(4).contains(where: { $0 != 0 })
+        && bytes.suffix(12).elementsEqual([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])
+    case "image/jpeg":
+      return bytes.count > 5 && bytes.starts(with: [255, 216, 255])
+        && bytes.suffix(2).elementsEqual([255, 217])
+    case "image/webp":
+      guard bytes.count > 20, bytes.starts(with: "RIFF".utf8),
+        bytes.dropFirst(8).starts(with: "WEBP".utf8)
+      else { return false }
+      let length = bytes.dropFirst(4).prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
+      let chunk = bytes.dropFirst(12).prefix(4)
+      return length == bytes.count - 8
+        && ["VP8 ", "VP8L", "VP8X"].contains { chunk.elementsEqual($0.utf8) }
+    default: return false
+    }
+  }
+
+  static func inputItems(for messages: [AgentMessage]) throws -> [[String: Any]] {
+    try validateImages(in: messages)
+    var items: [[String: Any]] = []
     for message in messages {
       switch message.role {
       case .system, .user:
         guard message.toolCalls.isEmpty, message.toolCallID == nil else {
-          throw ModelGenerationFailure(.invalidRequest, "Tool state is invalid for a non-tool message.")
+          throw ModelGenerationFailure(
+            .invalidRequest, "Tool state is invalid for a non-tool message.")
         }
         if message.contentParts.allSatisfy({ if case .text = $0 { true } else { false } }) {
           items.append(["role": role(message.role), "content": message.content])
@@ -39,13 +84,6 @@ enum ChatGPTToolWireCodec {
             switch part {
             case .text(let text): return ["type": "input_text", "text": text]
             case .image(let image):
-              imageCount += 1
-              imageBytes += image.data.count
-              guard imageCount <= 16, imageBytes <= 64 * 1024 * 1024,
-                !image.data.isEmpty, image.data.count <= 8 * 1024 * 1024,
-                ["image/png", "image/jpeg", "image/webp"].contains(image.mimeType) else {
-                throw ModelGenerationFailure(.invalidRequest, "Image inputs must use bounded PNG, JPEG or WebP bytes.")
-              }
               return ["type": "input_image", "image_url": "data:\(image.mimeType);base64,\(image.data.base64EncodedString())", "detail": "auto"]
             default: throw ModelGenerationFailure(.invalidRequest, "Unsupported message media.")
             }

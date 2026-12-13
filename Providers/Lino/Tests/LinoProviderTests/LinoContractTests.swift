@@ -12,8 +12,10 @@ struct LinoContractTests {
     config.protocolClasses = [InferencePort.self]
     let endpoint = URL(string: "https://fixture.example/\(scenario)")!
     let route = try LinoProviderConfiguration(routeID: "fixture", revision: 7, endpoint: endpoint,
-      catalogURL: URL(string: "https://fixture.example/\(["no-token-limit", "malformed-price"].contains(scenario) ? "models-" + scenario : "models")")!, allowedOrigins: ["https://fixture.example"])
-    return try LinoProviderConnector(configuration: route,
+      catalogURL: URL(string: "https://fixture.example/models-\(scenario)")!,
+      allowedOrigins: ["https://fixture.example"])
+    return try LinoProviderConnector(
+      configuration: route,
       consentStoreURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json"),
       client: AIInferenceClient(session: URLSession(configuration: config)))
   }
@@ -24,6 +26,51 @@ struct LinoContractTests {
     try await c.grantConsent()
     #expect(try await c.availability() == .available)
     #expect(InferencePort.capture.catalogRequests == 0)
+  }
+
+  @Test func catalogRequiresCurrentConsentEvenWhenCached() async throws {
+    let c = try connector("consent")
+    InferencePort.capture.resetCatalog()
+    await #expect(throws: LinoProviderFailure.self) { try await c.models() }
+    #expect(InferencePort.capture.catalogRequests == 0)
+    try await c.grantConsent()
+    #expect(try await c.models().count == 1)
+    try await c.grantConsent()
+    #expect(try await c.models().count == 1)
+    #expect(InferencePort.capture.catalogRequests == 1)
+    let cancelled = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try await c.models()
+    }
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+    try await c.revokeConsent()
+    await #expect(throws: LinoProviderFailure.self) { try await c.models() }
+    #expect(InferencePort.capture.catalogRequests == 1)
+    try await c.grantConsent()
+    #expect(try await c.models().count == 1)
+    #expect(InferencePort.capture.catalogRequests == 2)
+  }
+
+  @Test func lateCatalogCannotReplaceANewConsentGeneration() async throws {
+    let c = try connector("late")
+    InferencePort.capture.resetCatalog()
+    try await c.grantConsent()
+    let first = Task { try await c.models() }
+    defer { first.cancel() }
+    let timeout = ContinuousClock.now + .seconds(5)
+    while InferencePort.capture.held == nil, ContinuousClock.now < timeout {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    let held = try #require(InferencePort.capture.held)
+    try await c.revokeConsent()
+    try await c.grantConsent()
+    let latest = try await c.models()
+    #expect(latest.count == 1)
+    held.reply(status: 200, body: #"{"data":[]}"#)
+    await #expect(throws: LinoProviderFailure.self) { try await first.value }
+    #expect(try await c.models().map(\.id) == latest.map(\.id))
+    #expect(try await c.availability() == .available)
+    #expect(InferencePort.capture.catalogRequests == 2)
   }
 
   @Test func fullRequestAndToolResultKeepTheirRolesAndLimits() async throws {
@@ -64,10 +111,36 @@ struct LinoContractTests {
       Issue.record("429 must not complete")
     } catch let error as any ModelClientFailure {
       #expect(error.modelFailureCode == "rateLimited")
+      #expect(error.modelFailureDetails["code"] == .string("rate_limit_exceeded"))
+      #expect(error.modelFailureDetails["parameter"] == .string("model"))
+      #expect(error.modelFailureDetails["status"] == .integer(429))
       #expect(error.modelFailureDetails["requestID"] == .string("fixture-request"))
       #expect(error.modelFailureDetails["retryAt"] != nil)
     }
     #expect(await access.runtime.status().phase == .idle)
+    try await access.release()
+  }
+
+  @Test(arguments: ["raw-error", "bad-fields", "bad-refusal"])
+  func remoteErrorContentCannotEnterFailureDetails(_ scenario: String) async throws {
+    let c = try connector(scenario)
+    try await c.grantConsent()
+    let access = try await c.acquireRuntime(modelID: nil)
+    let input = ModelRequest(
+      sessionID: "private", messages: [.init(role: .user, content: "ok")], tools: [])
+    do {
+      _ = try await access.runtime.generate(input)
+      Issue.record("An error document must never become a successful completion.")
+    } catch let failure as LinoProviderFailure {
+      let details = failure.modelFailureDetails
+      #expect(details["status"] == .integer(scenario == "bad-refusal" ? 200 : 429))
+      #expect(details["retryAt"] != nil)
+      #expect(details["requestID"] == nil)
+      #expect(details["responseID"] == nil)
+      #expect(details["parameter"] == nil)
+      #expect(details["code"] == (scenario == "bad-refusal" ? .string("content_filter") : nil))
+      #expect(!String(reflecting: failure).contains("private"))
+    }
     try await access.release()
   }
 
@@ -145,8 +218,22 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
     private var modelRequests = 0
     var body: Data? { lock.withLock { value } }
     var catalogRequests: Int { lock.withLock { modelRequests } }
-    func resetCatalog() { lock.withLock { modelRequests = 0 } }
-    func catalog() { lock.withLock { modelRequests += 1 } }
+    private weak var delayed: InferencePort?
+    var held: InferencePort? { lock.withLock { delayed } }
+    func resetCatalog() {
+      lock.withLock {
+        modelRequests = 0
+        delayed = nil
+      }
+    }
+    func catalog(_ request: InferencePort, delayFirst: Bool) -> Bool {
+      lock.withLock {
+        modelRequests += 1
+        guard delayFirst, modelRequests == 1 else { return false }
+        delayed = request
+        return true
+      }
+    }
     func set(_ value: Data?) { lock.withLock { self.value = value } }
   }
   static let capture = Capture()
@@ -157,7 +244,7 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
     let body: String
     let status: Int
     if scenario.hasPrefix("models") {
-      Self.capture.catalog()
+      if Self.capture.catalog(self, delayFirst: scenario == "models-late") { return }
       status = 200
       body = #"{"data":[{"id":"liquid/lfm-3-1.7b:free","name":"LFM3","context_length":32768,"pricing":{"prompt":"0","completion":"0"},"supported_parameters":["tools","response_format","structured_outputs"TOKEN_PARAMETER]}]}"#
         .replacingOccurrences(of: "TOKEN_PARAMETER", with: scenario == "models-no-token-limit" ? "" : ",\"max_tokens\"")
@@ -170,12 +257,33 @@ private final class InferencePort: URLProtocol, @unchecked Sendable {
       }
       Self.capture.set(data)
       if scenario == "rate-limit" { status = 429; body = #"{"error":{"code":"rate_limit_exceeded","param":"model"}}"# }
+      else if scenario == "raw-error" {
+        status = 429
+        body = #"{"error":"private-message"}"#
+      } else if scenario == "bad-fields" {
+        status = 429
+        body = #"{"error":{"code":"private payload","param":"private\nline","message":"private"}} "#
+      } else if scenario == "bad-refusal" {
+        status = 200
+        body =
+          #"{"id":"private text","model":"liquid/lfm-3-1.7b:free","choices":[{"finish_reason":"content_filter","message":{"refusal":"private"}}]}"#
+      }
       else if scenario == "tools" { status = 200; body = #"{"id":"r1","model":"liquid/lfm-3-1.7b:free","choices":[{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[{"id":"new-call","type":"function","function":{"name":"probe","arguments":"{}"}}]}}]}"# }
       else if scenario == "complete" || scenario == "no-token-limit" { status = 200; body = #"{"id":"r1","model":"liquid/lfm-3-1.7b:free","choices":[{"finish_reason":"stop","message":{"content":"hello"}}]}"# }
       else { status = 200; body = "{\"model\":\"liquid/lfm-3-1.7b:free\",\"choices\":[{\"finish_reason\":\"\(scenario == "length" ? "length" : "content_filter")\",\"message\":{\"content\":null}}]}" }
     }
-    let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
-      headerFields: ["Content-Type":"application/json", "Retry-After":"20", "x-request-id":"fixture-request"])!
+    reply(status: status, body: body)
+  }
+
+  func reply(status: Int, body: String) {
+    let invalidID = ["raw-error", "bad-fields", "bad-refusal"].contains(
+      request.url!.lastPathComponent)
+    let requestID = invalidID ? String(repeating: "private", count: 32) : "fixture-request"
+    let response = HTTPURLResponse(
+      url: request.url!, statusCode: status, httpVersion: nil,
+      headerFields: [
+        "Content-Type": "application/json", "Retry-After": "20", "x-request-id": requestID,
+      ])!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(body.utf8)); client?.urlProtocolDidFinishLoading(self)
   }

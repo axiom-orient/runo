@@ -1,5 +1,5 @@
-import ChatGPTAccount
-import ChatGPTText
+@_spi(Service) import ChatGPTAccount
+@_spi(Service) import ChatGPTText
 import LanguageModelCore
 import LanguageModelRuntime
 
@@ -35,22 +35,26 @@ public enum ChatGPTRuntime {
     let account = text.account
     try admitRuntimeCreation(for: try await account.status())
 
-    // `models()` owns credential refresh and the one unauthorized catalog retry.
+    // Bind the catalog lookup and every subsequent turn to this login.
+    let identity = try await account.requestAuthorization().identity
     let resolved = try await resolveModel(text: text, selection: selection)
     let descriptor = try descriptor(for: resolved)
 
     let client = try ChatGPTModelClient(
       text: text,
       model: .exact(resolved.slug),
+      transport: account.transport,
       providerID: providerID,
       modelDescriptor: descriptor
     )
+    try await client.bind(to: identity)
 
     return try ModelRuntime(
       id: runtimeID ?? ModelRuntimeID(rawValue: "chatgpt.subscription.\(resolved.slug)"),
       client: client,
       descriptor: descriptor,
-      policy: policy
+      policy: policy,
+      conversationScope: identity.scope
     )
   }
 

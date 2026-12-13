@@ -44,6 +44,16 @@ distribution_edges = {
 }
 provider_modules = {name for name, target in distribution_targets.items()
                     if target.get("path", "").startswith("Providers/")}
+remote_providers = {"GoogleInteractionsProvider", "ClaudeMessagesProvider"}
+remote_modules = remote_providers | {"RemoteTextSupport"}
+products = {product["name"]: product["targets"] for product in distribution["products"]}
+check("remote text providers are individually selectable",
+      all(products.get(name) == [name] for name in remote_providers)
+      and "RemoteTextSupport" not in products, "root evaluated manifest")
+check("existing products require no remote text modules",
+      all(not edges.intersection(remote_modules)
+          for name, edges in distribution_edges.items() if name not in remote_modules),
+      "root evaluated manifest")
 folio_adapter = "Knowledge/FolioAgentTools"
 check("Folio is absent from root dependency resolution",
       not any(dep.get("identity", "").lower() in {"folio", "folioagenttools"}
@@ -60,6 +70,8 @@ for name, expected in {
     "RunoExecution": {"RunoDomain", "LanguageModelRuntime"},
     "RunoLinoTransport": set(),
     "LinoProvider": {"RunoLinoTransport", "LanguageModelCore", "LanguageModelRuntime"},
+    "RemoteTextSupport": {"LanguageModelCore"},
+    **{name: {"RemoteTextSupport", "LanguageModelCore"} for name in remote_providers},
     "RunoChatUI": {"ModelHub", "RunoUI", "RunoManager", "Runo", "RunoDomain", "RunoSkills",
                    "LanguageModelCore", "LanguageModelRuntime"},
 }.items():
@@ -112,7 +124,9 @@ for manifest in manifests:
     else:
         check("Folio stays optional: " + relative_package,
               "folio" not in external_aliases and ROOT / folio_adapter not in edges, "declared SwiftPM edges")
-    if relative_package in MODEL_IMPORTS or relative_package in {"UI/Chat", "Agent/RunoPersona"}:
+    if relative_package in MODEL_IMPORTS or relative_package in {
+        "UI/Chat", "Agent/RunoPersona", "Providers/RemoteText", "Examples/RemoteTextExample"
+    }:
         check("no external package dependency: " + relative_package,
               not external_aliases, "standalone package manifest")
     # Renaming a directory changes SwiftPM's default identity, even when product name is stable.
@@ -159,6 +173,18 @@ check("Lino selects only Core and Runtime", set(graph[ROOT / "Providers/Lino"]) 
     ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"}, "Lino manifest")
 transport = "\n".join(p.read_text() for p in (ROOT / "Providers/Lino/Sources/RunoLinoTransport").glob("*.swift"))
 check("private Lino transport imports only Foundation", imports(transport) == {"Foundation"}, "stateless wire boundary")
+remote = ROOT / "Providers/RemoteText"
+check("remote text leaf only uses Core and the Runtime test dependency",
+      set(graph.get(remote, [])) == {ROOT / "Model/LanguageModelCore", ROOT / "Model/LanguageModelRuntime"},
+      "RemoteText manifest")
+for name in sorted(remote_modules):
+    folder = remote / "Sources" / name
+    modules = imports("\n".join(p.read_text() for p in sorted(folder.rglob("*.swift"))))
+    allowed = {"Foundation", "LanguageModelCore"}
+    if name in remote_providers:
+        allowed.add("RemoteTextSupport")
+    check("remote text imports stay isolated: " + name,
+          "LanguageModelCore" in modules and modules <= allowed, str(folder.relative_to(ROOT)))
 check("ASK root does not select its optional Agent adapter", ROOT / "Knowledge/ASK/Packages/ASKAgentTools" not in graph[ROOT / "Knowledge/ASK"], "ASK manifest")
 
 for manifest in manifests:
@@ -260,7 +286,8 @@ syntax = []
 if not args.skip_syntax:
     files = sorted(p for p in ROOT.rglob("*.swift") if p.name != "Package.swift" and not IGNORED.intersection(p.parts))
     def parse(path):
-        completed = subprocess.run(["swiftc", "-frontend", "-parse", str(path)], capture_output=True, text=True, timeout=30)
+        completed = subprocess.run(["swiftc", "-frontend", "-parse", "-swift-version", "6", str(path)],
+                                   capture_output=True, text=True, timeout=30)
         return {"source": str(path.relative_to(ROOT)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "status": "PASS" if completed.returncode == 0 else "FAIL", "exitCode": completed.returncode,
                 "diagnostic": completed.stderr, "scope": "syntax ONLY, not imports/typecheck/link/inference"}

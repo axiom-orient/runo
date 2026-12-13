@@ -18,6 +18,7 @@ TIMEOUT_SECONDS = 600 if uses_xcode_ios_runner() else 240
 CASES = [
     ('model-core', 'test', 'Model/LanguageModelCore', None, 'Core value contracts; no provider I/O'),
     ('model-runtime', 'test', 'Model/LanguageModelRuntime', None, 'Runtime/session/executor contracts with controlled provider fixtures'),
+    ('remote-text', 'test', 'Providers/RemoteText', None, 'Google Interactions and Claude Messages contracts with local fixtures; no authentication or network'),
     ('native-language-models', 'test', 'Model/NativeLanguageModels', None, 'Facade projection, not live inference'),
     ('model-hub', 'test', 'Model/ModelHub', None, 'Hub contract tests, not a live download'),
     ('apple-system-contract', 'test', 'Providers/AppleSystemModel', None, 'Common adapter tests; Apple-only tests are conditional and not qualified on Linux'),
@@ -38,6 +39,13 @@ def hashes(package):
             and not set(p.parts) & {'.build', '.swiftpm', '.git'}
             and (p.name == 'Package.swift' or 'Sources' in p.parts or 'Tests' in p.parts)}
 
+def swift_testing_count(text):
+    """Count each Swift Testing process once. Ignore nested suites and XCTest summaries."""
+    starts = text.count('Test run started.')
+    totals = re.findall(r'\bTest run with (\d+) tests? (?:in \d+ suites? )?passed\b', text)
+    return sum(map(int, totals)) if starts and len(totals) == starts else None
+
+
 def run(scratch, host=False):
     if scratch == ROOT or scratch.is_relative_to(ROOT):
         raise SystemExit('Scratch must be outside the source workspace.')
@@ -54,11 +62,12 @@ def run(scratch, host=False):
         with (OUT / (name + '.log')).open('w') as log:
             code = run_package_command(command, package, log, timeout=TIMEOUT_SECONDS)
         text = (OUT / (name + '.log')).read_text()
-        tests = re.findall(r'Test run with (\d+) tests? .*passed', text)
-        passed = code == 0 and (verb == 'build' or bool(tests and int(tests[-1]) > 0))
+        tests = swift_testing_count(text)
+        skipped = len(re.findall(r'(?m)^➜ Test [^\n]+ skipped\b', text))
+        passed = code == 0 and (verb == 'build' or (tests is not None and tests > skipped))
         entry = {'name': name, 'status': 'PASS' if passed else 'FAIL', 'exitCode': code,
-                 'command': command, 'cwd': str(package), 'scope': scope, 'swiftTestingCount': int(tests[-1]) if tests else None,
-                 'sourceHashes': source_hashes}
+                 'command': command, 'cwd': str(package), 'scope': scope, 'swiftTestingCount': tests,
+                 'swiftTestingSkipped': skipped, 'sourceHashes': source_hashes}
         results.append(entry)
         print(name, entry['status'], entry['swiftTestingCount'], flush=True)
     result = {'status': 'PASS' if all(r['status'] == 'PASS' for r in results) else 'FAIL',

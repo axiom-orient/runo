@@ -406,7 +406,7 @@ extension URLSessionRemoteSkillFetcher {
 
 
     private struct SkillRepositoryManifest: Decodable {
-        static let fileName = "native-agent-skill-repository.json"
+        static let fileName = "runo-skill-repository.json"
         static let currentSchemaVersion = "native-agent.skill.repository/1"
 
         var schemaVersion: String

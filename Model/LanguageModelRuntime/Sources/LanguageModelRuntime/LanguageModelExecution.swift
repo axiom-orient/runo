@@ -1,3 +1,4 @@
+import Foundation
 import LanguageModelCore
 
 extension ModelRuntime {
@@ -7,6 +8,7 @@ extension ModelRuntime {
     id: ModelRuntimeID,
     model: Model,
     policy: ModelRuntimePolicy = .default,
+    conversationScope: UUID? = nil,
     cleanup: @escaping @Sendable () async throws -> Void = {}
   ) throws {
     guard Self.validIdentifier(id.rawValue) else {
@@ -20,6 +22,7 @@ extension ModelRuntime {
         model: model, executor: executor, maximumPendingEvents: policy.maximumEventCount),
       descriptor: model.descriptor,
       policy: policy,
+      conversationScope: conversationScope,
       cleanup: {
         try await executor.shutdown()
         try await cleanup()

@@ -14,12 +14,42 @@ struct ProviderTransitionTests {
       modelDescriptor: ModelDescriptor(id: "model", providerID: id, capabilities: .allKnown, contextWindowTokens: 100_000),
       scriptedTurns: turns)
   }
-  private func connector(_ c: any ModelClient) throws -> ClosureModelProviderConnector {
+  private func connector(_ c: any ModelClient, scope: UUID? = nil) throws
+    -> ClosureModelProviderConnector
+  {
     let model = try #require(c.modelDescriptor)
     return ClosureModelProviderConnector(descriptor: try ModelProviderDescriptor(id: c.providerID, displayName: c.providerID, kind: .onDevice),
-      availability: { .available }, models: { [model] }, acquireRuntime: { _ in .owned(try makeTestModelRuntime(c)) })
+      availability: { .available }, models: { [model] },
+      acquireRuntime: { _ in .owned(try makeTestModelRuntime(c, conversationScope: scope)) })
   }
   private func root() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("runo-provider-transition-" + UUID().uuidString) }
+
+  @Test func reopeningTheSameModelRequiresTheOriginalConversationScope() async throws {
+    let directory = root()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let scope = UUID()
+    let a = client("same", [.init(content: "private answer"), .init(content: "resumed")])
+    let b = client("same", [.init(content: "unexpected")])
+    func open(_ client: ScriptedModelClient, _ account: UUID) throws -> AgentManager {
+      let registry = try ModelProviderRegistry([connector(client, scope: account)])
+      return AgentManager(dataStore: .directory(directory), providers: registry)
+    }
+    let first = try open(a, scope)
+    _ = try await first.createAgent(
+      id: "agent", name: "Agent", provider: .init(providerID: "same", modelID: "model"))
+    let run = try await first.run(agentID: "agent", input: "private", sessionID: "history")
+    let other = try open(b, UUID())
+    await #expect(throws: AgentError.self) {
+      try await other.send(agentID: "agent", input: "blocked", to: "history")
+    }
+    let saved = try await other.session(agentID: "agent", id: "history")
+    #expect(saved.revision == run.snapshot.revision)
+    #expect(saved.messages == run.snapshot.messages)
+    #expect(await b.recordedRequests().isEmpty)
+    let restored = try open(a, scope)
+    _ = try await restored.send(agentID: "agent", input: "continue", to: "history")
+    #expect(await a.callCount() == 2)
+  }
 
   @Test func completeHistoryAndPinnedSoulMoveWithoutReexecutingToolEffects() async throws {
     let directory = root(); defer { try? FileManager.default.removeItem(at: directory) }

@@ -19,7 +19,11 @@ let status = try await account.status()
 
 host가 같은 namespace/account scope에 하나의 actor를 생성하고 Text·Image에 전달해야 합니다. package가 프로세스 전역 registry나 여러 프로세스의 Keychain writer lock을 대신 만들지 않습니다. 기존 namespace를 임의 변경하면 다른 credential slot을 읽게 됩니다. 앱/browser 열기·UI·서명·OS 조건은 host 책임입니다.
 
-로그인 public API와 credential serialization은 보존합니다. catalog/`resolvedModel`/`rateLimits`는 [ChatGPTTextSession](../Text/README.md)으로 이동했습니다. 인증과 서비스 API 이동을 구분한 [현재 계정·텍스트·이미지 경계](../../../docs/adr/0003-split-chatgpt-text-image.md)을 따릅니다.
+로그인 API는 그대로 사용합니다. 새 로그인마다 임의 UUID를 기존 자격 증명과 함께 저장합니다. 토큰을 갱신해도 이 값은 유지합니다. 갱신된 정보가 다른 계정이나 이전에 확인한 사용자와 다르면 저장하지 않습니다. UUID는 대화를 이어 갈 수 있는지 확인하는 데만 쓰며 서비스에 보내지 않습니다.
+
+UUID가 없는 기존 로그인은 별도 쓰기 없이 현재 계정 세션에서 값을 부여합니다. 다음 정상 토큰 갱신 때 같은 값을 저장합니다. 그 전에 앱을 다시 시작한 경우 기존 대화의 전송 범위가 확인되지 않아 새 대화가 필요할 수 있습니다.
+
+catalog/`resolvedModel`/`rateLimits`는 [ChatGPTTextSession](../Text/README.md)으로 이동했습니다. 인증과 서비스 API 이동을 구분한 [현재 계정·텍스트·이미지 경계](../../../docs/adr/0003-split-chatgpt-text-image.md)을 따릅니다.
 
 ## 서비스 경계
 

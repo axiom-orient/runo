@@ -139,10 +139,7 @@ public struct AIInferenceClient: Sendable {
     var request = URLRequest(url: url)
     request.httpShouldHandleCookies = false
     request.timeoutInterval = 20
-    let (data, response) = try await session.data(for: request)
-    try Task.checkCancellation()
-    try ProviderHTTP.check(response, data: data)
-    guard data.count <= 4 * 1_024 * 1_024 else { throw MobileAIError.inferenceEventTooLarge }
+    let (data, _) = try await ProviderHTTP.receive(request, using: session)
     struct Catalog: Decodable { let data: [AIInferenceModel] }
     return try JSONDecoder().decode(Catalog.self, from: data).data
   }
@@ -193,7 +190,7 @@ public struct AIInferenceClient: Sendable {
       maxTokens: input.maxOutputTokens))
     guard (request.httpBody?.count ?? 0) <= 1_048_576 else { throw MobileAIError.invalidConfiguration }
     return try await withThrowingTaskGroup(of: AIInferenceReply.self) { group in
-      group.addTask { [request] in try await perform(request, maximumOutputBytes: input.maxOutputBytes) }
+      group.addTask { [request] in try await perform(request, input: input) }
       group.addTask {
         try await Task.sleep(for: input.deadline)
         throw URLError(.timedOut)
@@ -203,11 +200,10 @@ public struct AIInferenceClient: Sendable {
     }
   }
 
-  private func perform(_ request: URLRequest, maximumOutputBytes: Int) async throws -> AIInferenceReply {
-    let (data, response) = try await session.data(for: request)
-    try Task.checkCancellation()
-    try ProviderHTTP.check(response, data: data)
-    guard data.count <= 4 * 1_024 * 1_024 else { throw MobileAIError.inferenceEventTooLarge }
+  private func perform(_ request: URLRequest, input: AIInferenceRequest) async throws
+    -> AIInferenceReply
+  {
+    let (data, response) = try await ProviderHTTP.receive(request, using: session)
     struct Reply: Decodable {
       let id: String?
       let model: String
@@ -223,21 +219,37 @@ public struct AIInferenceClient: Sendable {
           let content: String?
           let refusal: String?
           let tool_calls: [AIFunctionCall]?
+
+          enum CodingKeys: CodingKey { case role, content, refusal, tool_calls }
+
+          init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            if fields.contains(.role),
+              (try? fields.decode(String.self, forKey: .role)) != "assistant"
+            {
+              throw MobileAIError.malformedResponse
+            }
+            content = try fields.decodeIfPresent(String.self, forKey: .content)
+            refusal = try fields.decodeIfPresent(String.self, forKey: .refusal)
+            tool_calls = try fields.decodeIfPresent([AIFunctionCall].self, forKey: .tool_calls)
+          }
         }
       }
     }
     let result = try JSONDecoder().decode(Reply.self, from: data)
-    guard result.choices.count == 1, let choice = result.choices.first, !result.model.isEmpty else {
+    guard result.choices.count == 1, let choice = result.choices.first,
+      result.model.utf8.elementsEqual(input.model.utf8)
+    else {
       throw MobileAIError.malformedResponse
     }
     if choice.message.refusal != nil || choice.finish_reason == "content_filter" {
-      throw AIServiceError(response: response as? HTTPURLResponse,
+      throw AIServiceError(response: response,
         error: .init(code: "content_filter"), reason: .accessDenied, responseID: result.id)
     }
     let calls = choice.message.tool_calls ?? []
     guard (choice.finish_reason == "stop" && calls.isEmpty)
       || (choice.finish_reason == "tool_calls" && !calls.isEmpty) else {
-      throw AIServiceError(response: response as? HTTPURLResponse,
+      throw AIServiceError(response: response,
         error: .init(code: choice.finish_reason ?? "missing_finish_reason", param: "max_tokens"),
         reason: .incompleteResponse, responseID: result.id)
     }
@@ -253,7 +265,7 @@ public struct AIInferenceClient: Sendable {
       }
       _ = try JSONDecoder().decode(AIJSON.self, from: Data(call.function.arguments.utf8))
     }
-    guard outputBytes <= maximumOutputBytes else { throw MobileAIError.inferenceEventTooLarge }
+    guard outputBytes <= input.maxOutputBytes else { throw MobileAIError.inferenceEventTooLarge }
     return AIInferenceReply(model: result.model, responseID: result.id, text: text, toolCalls: calls,
       inputTokens: result.usage?.prompt_tokens, outputTokens: result.usage?.completion_tokens,
       totalTokens: result.usage?.total_tokens, cost: result.usage?.cost)

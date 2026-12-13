@@ -233,6 +233,8 @@ public enum ModelStreamContract {
               throw failure.code == .transportFailure
                 ? ModelGenerationFailure(.transportFailure, "Model transport failed.")
                 : failure
+            } catch let failure as any ModelClientFailure {
+              throw failure
             } catch {
               throw ModelGenerationFailure(.transportFailure, "Model transport failed.")
             }
@@ -261,7 +263,7 @@ public enum ModelStreamContract {
       }
     } catch is CancellationError {
       throw ModelGenerationFailure(.cancelled, "Model generation was cancelled.")
-    } catch let failure as ModelGenerationFailure {
+    } catch let failure as any ModelClientFailure {
       throw failure
     } catch let failure as ModelStreamContractError {
       switch failure {

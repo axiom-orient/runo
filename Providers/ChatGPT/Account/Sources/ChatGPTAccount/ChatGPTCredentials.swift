@@ -17,6 +17,7 @@ struct ChatGPTTokenSet: Codable, Hashable, Sendable {
   let idToken: String
   let expiresAt: Date
   let account: ChatGPTAccount
+  var loginID: UUID?
 
   func validate() throws {
     for token in [accessToken, refreshToken, idToken] {
@@ -39,8 +40,8 @@ protocol ChatGPTCredentialStoring: Sendable {
 }
 
 enum ChatGPTClaims {
-  static func account(idToken: String) throws -> ChatGPTAccount {
-    let parts = idToken.split(separator: ".", omittingEmptySubsequences: false)
+  private static func payload(_ token: String) throws -> [String: Any] {
+    let parts = token.split(separator: ".", omittingEmptySubsequences: false)
     guard parts.count == 3, !parts[1].isEmpty else {
       throw ChatGPTFailure(.malformedResponse)
     }
@@ -49,8 +50,29 @@ enum ChatGPTClaims {
     encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
     guard let data = Data(base64Encoded: encoded),
       data.count <= ChatGPTCredentialLimits.maximumJWTPayloadBytes,
-      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let auth = root["https://api.openai.com/auth"] as? [String: Any],
+      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { throw ChatGPTFailure(.malformedResponse) }
+    return root
+  }
+
+  static func validateRefresh(from previous: ChatGPTTokenSet, to next: ChatGPTTokenSet) throws {
+    guard previous.account.accountID == next.account.accountID else {
+      throw ChatGPTFailure(.tokenRefreshFailed)
+    }
+    if next.idToken != previous.idToken {
+      let before = try payload(previous.idToken)
+      let after = try payload(next.idToken)
+      if before["sub"] != nil {
+        guard let subject = before["sub"] as? String, !subject.isEmpty,
+          let actual = after["sub"] as? String, subject.utf8.elementsEqual(actual.utf8)
+        else { throw ChatGPTFailure(.tokenRefreshFailed) }
+      }
+    }
+  }
+
+  static func account(idToken: String) throws -> ChatGPTAccount {
+    let root = try payload(idToken)
+    guard let auth = root["https://api.openai.com/auth"] as? [String: Any],
       let accountID = auth["chatgpt_account_id"] as? String,
       validAccountID(accountID)
     else { throw ChatGPTFailure(.malformedResponse) }

@@ -86,9 +86,9 @@ SPEC=규범, IMPLEMENTATION_STATUS=현재 사실, PLAN=남은 작업,
 
 ## 문서·스펙 기준
 
-작업 전 [프로젝트 공통 기준](../../repoMobileModule/MoToolbox/docs/PROJECT_STANDARD.md)을 읽는다.
-다른 host에서는 `~/.config/mot/env.zsh`의 `MOT_ROOT`에서 같은 정본을 찾는다. 제품 코드의 의존성이 아니다.
+작업 전 프로젝트 공통 기준 `../../repoMobileModule/MoToolbox/docs/PROJECT_STANDARD.md`를 읽는다.
+다른 개발 환경에서는 `~/.config/mot/env.zsh`의 `MOT_ROOT` 아래에서 같은 문서를 찾는다. 개발 환경의 문서이며 이 저장소와 배포 패키지에는 포함되지 않는다.
 문서 owner: [규범 계약](docs/SPEC.md) · [아키텍처](docs/ARCHITECTURE.md) · [현재 요구](docs/production/REQUIREMENTS.md).
 ## 작업 자원 정리
 
-내 작업에서 열어 완료한 브라우저 탭은 닫고, 내 작업이 만든 더 이상 필요하지 않은 임시 파일·재생성 가능한 빌드 출력·테스트 전용 상태만 정리한다. 다른 사용자·작업·활성 변경, 원본 데이터·자격 증명·미완료 pending/recovery 및 필요한 증거는 보존한다. 세부 기준은 [공통 작업 자원 정리](../../repoMobileModule/MoToolbox/docs/PROJECT_STANDARD.md#작업-자원-정리)를 따른다.
+내 작업에서 열어 완료한 브라우저 탭은 닫고, 내 작업이 만든 더 이상 필요하지 않은 임시 파일·재생성 가능한 빌드 출력·테스트 전용 상태만 정리한다. 다른 사용자·작업·활성 변경, 원본 데이터·자격 증명·미완료 pending/recovery 및 필요한 증거는 보존한다. 세부 기준은 위 프로젝트 공통 기준의 ‘작업 자원 정리’를 따른다.

@@ -20,6 +20,20 @@ struct ModelSessionTests {
     try await runtime.shutdown()
   }
 
+  @Test func invalidTerminalPartsCannotPoisonTheNextRequest() async throws {
+    let limit = ModelMessageContract.maximumContentPartsPerMessage
+    let probe = SessionProbe(firstPartCount: limit + 1)
+    let runtime = try makeSessionRuntime(probe)
+    let session = ModelSession(id: "conversation", runtime: .owned(runtime))
+    await #expect(throws: ModelGenerationFailure.self) {
+      _ = try await session.respond(to: [user("one")])
+    }
+    #expect(await session.transcript.isEmpty)
+    #expect(try await session.respond(to: [user("two")]).content == "ok")
+    #expect(await probe.requests.map(\.messages.count) == [1, 1])
+    try await session.close()
+  }
+
   @Test func failedResponseDoesNotCommitPendingInput() async throws {
     let runtime = try makeSessionRuntime(SessionProbe(fail: true))
     let session = ModelSession(id: "conversation", runtime: .owned(runtime))
@@ -209,14 +223,19 @@ private actor SessionProbe {
   private var released = false
   let wait: Bool
   let fail: Bool
-  init(wait: Bool = false, fail: Bool = false) {
+  let firstPartCount: Int?
+  init(wait: Bool = false, fail: Bool = false, firstPartCount: Int? = nil) {
     self.wait = wait
     self.fail = fail
+    self.firstPartCount = firstPartCount
   }
   func respond(_ request: ModelRequest) async throws -> ModelTurn {
     requests.append(request)
     if wait && !released { await withCheckedContinuation { waiters.append($0) } }
     if fail { throw ModelGenerationFailure(.transportFailure, "fixture failure") }
+    if let firstPartCount, requests.count == 1 {
+      return ModelTurn(contentParts: Array(repeating: .text("x"), count: firstPartCount))
+    }
     return ModelTurn(content: "ok", metadata: ["source": .string("fixture")])
   }
   func release() {

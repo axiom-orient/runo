@@ -10,6 +10,9 @@ import LanguageModelCore
 public actor ModelRuntime {
   public nonisolated let id: ModelRuntimeID
   public nonisolated let modelDescriptor: ModelDescriptor
+  /// Optional local identity shared by runtimes of the same sign-in generation.
+  /// Keep this out of model requests and never derive it from credentials.
+  public nonisolated let conversationScope: UUID?
 
   public nonisolated var providerID: String { modelDescriptor.providerID }
   public nonisolated var capabilities: ModelCapabilities { modelDescriptor.capabilities }
@@ -48,6 +51,7 @@ public actor ModelRuntime {
     client: any ModelClient,
     descriptor: ModelDescriptor? = nil,
     policy: ModelRuntimePolicy = .default,
+    conversationScope: UUID? = nil,
     cleanup: @escaping @Sendable () async throws -> Void = {}
   ) throws {
     guard client.invocationSemantics == .exactRequest else {
@@ -97,6 +101,7 @@ public actor ModelRuntime {
     self.id = id
     self.client = client
     self.modelDescriptor = resolvedDescriptor
+    self.conversationScope = conversationScope
     self.policy = policy
     self.cleanup = cleanup
   }

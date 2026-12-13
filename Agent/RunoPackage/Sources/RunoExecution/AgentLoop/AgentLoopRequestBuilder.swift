@@ -18,6 +18,7 @@ struct AgentLoopRequestBuilder: Sendable {
             metadata.merge(user.metadata) { _, new in new }
         }
         metadata.removeValue(forKey: PromptAugmentationRequest.localContextKey)
+        metadata.removeValue(forKey: ConversationScope.key)
         return metadata
     }
 
@@ -135,9 +136,13 @@ struct AgentLoopRequestBuilder: Sendable {
 extension AgentMessage {
     /// Keep the projection identical for live requests and durable request hydration.
     var providerMessage: AgentMessage {
-        guard role == .user, metadata[PromptAugmentationRequest.localContextKey] != nil else { return self }
+        guard role == .user,
+            metadata[PromptAugmentationRequest.localContextKey] != nil
+                || metadata[ConversationScope.key] != nil
+        else { return self }
         var fields = metadata
         fields.removeValue(forKey: PromptAugmentationRequest.localContextKey)
+        fields.removeValue(forKey: ConversationScope.key)
         return AgentMessage(id: id, role: role, contentParts: contentParts, createdAt: createdAt,
                             toolCallID: toolCallID, toolName: toolName, toolCalls: toolCalls, metadata: fields)
     }

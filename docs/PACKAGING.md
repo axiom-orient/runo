@@ -31,6 +31,7 @@ by each consumer target. Products include `Runo`, `RunoDomain`,
 `RunoManager`, `RunoMemory`, `RunoPersona`, `LanguageModelCore`, `LanguageModelRuntime`,
 `ModelArtifactStore`, `ModelHub`, `LinoProvider`, `EmbeddingCore`, `LiteRTProvider`, `LiteRTEmbeddingProvider`, `MLXProvider`, `MLXModelRegistry`, `LEAPProvider`, `ChatGPTAccount`, `ChatGPTText`,
 `ChatGPTTextProvider`, `ChatGPTImage`, `ChatGPTImageCapability`,
+`GoogleInteractionsProvider`, `ClaudeMessagesProvider`,
 `AppleSystemModelProvider`, `ASK`, `RunoUI`, `RunoPresentation`, `RunoChatUI`, and
 `RunoUIIntegration`.
 App source imports the same concrete module names. There is no app-specific
@@ -43,7 +44,7 @@ products with source copies of the same leaf packages.
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.0")
+.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.1")
 
 // Target dependencies for a rule-based conversation
 .product(name: "RunoPersona", package: "runo")
@@ -61,14 +62,26 @@ selection does not prove device/model availability or inference success.
 
 [RunoPersona](../Agent/RunoPersona/README.md) is a standalone value-only product. Select it from the repository root or use `Agent/RunoPersona` locally. It requires no Agent, provider or model packages. For generated dialogue, configure [RunoManager](../Agent/RunoPackage/docs/AGENT_MANAGEMENT.md#캐릭터의-현재-장면) in the host.
 
+For Google Interactions or Claude Messages, select `LanguageModelCore` for request and message
+types, `LanguageModelRuntime` for execution, and the matching provider product. The two adapters
+share validation code and have no dependency on each other, the Agent, UI or a network SDK.
+The [separate example](../Examples/RemoteTextExample/README.md) uses fixed local replies.
+[Download the example source](https://github.com/axiom-orient/runo/releases/download/v0.2.1/Runo-0.2.1-RemoteText.zip)
+to try both adapters without resolving the root package's external dependencies.
+The archive contains the example, `Providers/RemoteText`, `LanguageModelCore` and `LanguageModelRuntime`.
+No library product links the example.
+
 Use `MLXProvider` with `LanguageModelRuntime` and `ModelArtifactStore` for direct inference.
 Add `ModelHub` when the host directly uses its installer. [RunoChatUI](../UI/Chat/README.md)
 connects the Agent UI to the supplied registry. `RunoUIIntegration` adds the built-in engines and
 account connectors. The Apple system connector is registered only on OS 26 or later.
 
-A product selection narrows compiled targets. The Git root still declares shared external version
-requirements. For independent local resolution, use `Providers/MLX` and, if needed, `UI/Chat`
-with the source package closure below. Neither leaf requires the LEAP or LiteRT binary packages.
+Selecting a product narrows compilation. During dependency resolution SwiftPM can still download
+the Git root's shared dependencies, including the LiteRT and LEAP artifacts. The consuming app
+owns its lockfile. For text-only builds without those downloads, extract the example archive
+and add `Providers/RemoteText` as a local package. Keep the relative paths to `Model` intact.
+Select one provider product and omit the example executable. For independent local MLX builds,
+use `Providers/MLX` and, if needed, `UI/Chat` with the source package closure below.
 
 ## Source package closures
 
@@ -82,6 +95,11 @@ tests, licenses, notices, and relative paths.
 python3 tools/package-closure.py \
   --entry Model/NativeLanguageModels \
   --output ../NativeLanguageModels.zip
+
+# The self-contained text example with both adapters and the model runtime.
+python3 tools/package-closure.py \
+  --entry Examples/RemoteTextExample \
+  --output ../Runo-0.2.1-RemoteText.zip
 
 # Runo with the Apple system model.
 python3 tools/package-closure.py \
@@ -119,8 +137,10 @@ ChatGPT Account package and one host-owned account session.
 
 ## Version and release boundary
 
-The SwiftPM source tag `v0.2.0` exposes the [persona decisions](../Agent/RunoPersona/README.md)
-and the [managed conversation APIs](API.md) as separate products. Managed execution
+The SwiftPM source tag `v0.2.1` adds two [optional text adapters](../Providers/RemoteText/README.md)
+and tightens validation of streamed output, account changes and server consent.
+The adapters use a transport supplied by the host. They do not sign in to consumer accounts.
+[Persona decisions](../Agent/RunoPersona/README.md) and [managed conversations](API.md) remain separate products. Managed execution
 requires the original session snapshot and a matching response policy. An outdated
 policy requires a new session. Reading an outstanding receipt does not load a provider.
 See the [qualification scope](production/QUALIFICATION.md) for evidence and limits.

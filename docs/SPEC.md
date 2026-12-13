@@ -34,6 +34,12 @@ ASKAgentTools의 mutation은 host-bound plan/actionID, dryRun, Agent의 requireA
 
 ChatGPT image는 text provider의 자동 기능이 아니라 별도 image client/capability/skills 등록이다. 외부 요청 성공과 artifact publication, Agent DB reference commit은 구분한다. MCP/OS 도구는 caller 정책·권한과 외부 effect 불확실성을 보존한다.
 
+### 앱이 직접 인증하는 텍스트 모델
+
+[Google Interactions와 Claude Messages](../Providers/RemoteText/README.md)는 각각 독립적인 선택 제품이다. 사용하려는 모델과 이 모델에 권한이 있는 전송 함수를 한 번에 지정한다. 같은 이름의 모델이라도 전송 함수를 따로 등록하면 기존 실행기를 공유하지 않는다. 기기 내 전용 자료와 도구 실행 권한을 제공하지 않는다.
+
+일반 텍스트만 허용한다. 맨 앞의 선택적 시스템 지침, 이전 질문과 답변의 순서, 마지막 사용자 질문을 유지한다. 지원하지 않는 입력은 전송 전에 거절한다. 요청당 전송 함수 호출은 최대 한 번이다. 답변을 확정하기 전에 취소, 모델 일치, 응답 크기, 완료 상태, 내용 형식을 확인한다. 인증과 통신의 실제 종료는 호스트가 보장해야 한다. 전송 함수가 종료를 확인하지 못한 경우 `ModelExecutorDrainFailure`를 유지한다.
+
 ## SDK·배포·비목표
 
 NativeLanguageModels는 공통 Runtime의 편의 façade이며 Apple generic API의 drop-in replacement가 아니다. FoundationModelsBridge의 text-only 계약에 structured/macros/audio parity를 포함하지 않는다. Apple SDK availability와 compile-time symbol 존재는 각각 확인한다.
@@ -82,6 +88,7 @@ Requirement → implementation → reachable wiring → observable result → ve
 
 ## ChatGPT owned invocation
 
+- 선택한 모델 ID와 요청에 명시한 모델 ID가 다르면 추론하지 않는다. 한 스트림의 응답 ID와 모델 ID가 서로 모순되면 실패한다. 거절·불완전 응답을 도구 제안으로 변환하지 않는다. 스트림이 끝나고 전송 종료를 확인한 뒤에도 처음 계정이 유효해야 `completed`를 알린다.
 - Text `invocation`은 validation 이후 `onStarted`를 최대 한 번 호출하며, task 완료를 기다리는 cancellation-insensitive join을 반환한다. 정상/실패/취소의 하위 SSE/HTTP 정리가 join보다 먼저 끝나야 한다.
 - Transport는 task 완료와 session 무효화 receipt를 둘 다 수집한다. 각각만으로 자원 해제나 drain 성공을 결정하지 않는다. callback 중복·도착 순서 반전은 완료를 되돌리거나 앞당기지 않는다.
 - 일반 요청 실패는 events의 결과다. 완료 불명은 wait port의 실패다. Text는 기존 ModelExecutorDrainFailure로 Runtime에 전달한다.

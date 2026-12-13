@@ -73,6 +73,7 @@ class DistributionManifestTests(unittest.TestCase):
         cls.root = dump(ROOT)
         cls.binary_leaf = dump(ROOT / 'Providers/LEAP/Packages/NativeAILeapSDK')
         cls.leap_owner = dump(ROOT / "Providers/LEAP/Packages/NativeAILeapSDK")
+        cls.remote_text = dump(ROOT / 'Providers/RemoteText')
         cls.leaves = {
             'MarkdownSyntax': dump(ROOT / 'Knowledge/ASK/Packages/DocumentCore'),
             'LEAPProvider': dump(ROOT / 'Providers/LEAP'),
@@ -87,7 +88,30 @@ class DistributionManifestTests(unittest.TestCase):
             'ChatGPTImageCapability': dump(ROOT / 'Agent/RunoPackage/Packages/ChatGPTImageCapability'),
             'LinoProvider': dump(ROOT / 'Providers/Lino'),
             'RunoLinoTransport': dump(ROOT / 'Providers/Lino'),
+            'RemoteTextSupport': cls.remote_text,
+            'ClaudeMessagesProvider': cls.remote_text,
+            'GoogleInteractionsProvider': cls.remote_text,
         }
+
+    def test_remote_text_products_are_independent_optional_leaves(self):
+        providers = {'GoogleInteractionsProvider', 'ClaudeMessagesProvider'}
+        modules = providers | {'RemoteTextSupport'}
+        for manifest in (self.root, self.remote_text):
+            graph = {t['name']: dependency_names(t) for t in manifest['targets'] if t['type'] != 'test'}
+            products = {p['name']: p['targets'] for p in manifest['products']}
+            self.assertNotIn('RemoteTextSupport', products)
+            self.assertEqual(graph['RemoteTextSupport'], {'LanguageModelCore'})
+            for name in providers:
+                self.assertEqual(products[name], [name])
+                self.assertEqual(graph[name], {'LanguageModelCore', 'RemoteTextSupport'})
+            for name in graph.keys() - modules:
+                self.assertFalse(graph[name] & modules, name)
+        self.assertEqual(concrete_product_errors(self.remote_text), [])
+        self.assertEqual({p['name'] for p in self.remote_text['products']}, providers)
+        for name in modules:
+            node = next(t for t in self.root['targets'] if t['name'] == name)
+            self.assertEqual(node['path'], 'Providers/RemoteText/Sources/' + name)
+
     def test_binary_distribution_preserves_leaf_url_and_checksum(self):
         self.assertEqual(binary_identity_errors(self.root, self.binary_leaf), [])
 

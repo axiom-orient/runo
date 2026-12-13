@@ -13,14 +13,27 @@ public struct AIServiceError: Error, Sendable, Equatable {
     response: HTTPURLResponse?, error: ProviderErrorBody? = nil,
     reason: MobileAIError? = nil, responseID: String? = nil, now: Date = Date()
   ) {
-    let detail = error
-    self.reason = reason ?? Self.classify(status: response?.statusCode, code: detail?.code)
+    let safeCode = Self.identifier(error?.code)
+    self.reason = reason ?? Self.classify(status: response?.statusCode, code: safeCode)
     statusCode = response?.statusCode
-    code = detail?.code
-    parameter = detail?.param
-    requestID = response?.value(forHTTPHeaderField: "x-request-id")
-    self.responseID = responseID
+    code = safeCode
+    parameter = Self.identifier(error?.param)
+    requestID = Self.identifier(response?.value(forHTTPHeaderField: "x-request-id"))
+    self.responseID = Self.identifier(responseID)
     retryAt = HTTPRetryAfter.date(response?.value(forHTTPHeaderField: "Retry-After"), now: now)
+  }
+
+  // Failure metadata can reach the host's durable ledger. Never include diagnostic prose.
+  private static func identifier(_ value: String?) -> String? {
+    guard let value, (1...128).contains(value.utf8.count),
+      value.utf8.allSatisfy({ byte in
+        switch byte {
+        case 45, 46, 48...57, 65...90, 95, 97...122: true
+        default: false
+        }
+      })
+    else { return nil }
+    return value
   }
 
   private static func classify(status: Int?, code: String?) -> MobileAIError {
@@ -61,7 +74,6 @@ struct ProviderErrorEnvelope {
       let body = value as? [String: Any]
       let code =
         (body?["code"] as? String) ?? (body?["code"] as? Int).map(String.init)
-        ?? (value as? String)
       return ProviderErrorBody(
         code: code,
         param: body?["param"] as? String)
@@ -75,7 +87,7 @@ enum ProviderHTTP {
     config.httpShouldSetCookies = false
     config.timeoutIntervalForRequest = 60
     config.timeoutIntervalForResource = 120
-    return URLSession(configuration: config, delegate: RejectRedirects(), delegateQueue: nil)
+    return URLSession(configuration: config)
   }()
 
   static func request(_ url: URL, token: String) throws -> URLRequest {
@@ -106,12 +118,109 @@ enum ProviderHTTP {
     }
   }
 
-  private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-      _ session: URLSession, task: URLSessionTask,
-      willPerformHTTPRedirection response: HTTPURLResponse,
-      newRequest request: URLRequest
-    ) async -> URLRequest? { nil }
+  static func receive(_ request: URLRequest, using session: URLSession) async throws -> (
+    Data, HTTPURLResponse
+  ) {
+    try Task.checkCancellation()
+    // Background sessions do not support task-specific delegates.
+    guard session.configuration.identifier == nil else { throw MobileAIError.invalidConfiguration }
+    var uncached = request
+    uncached.cachePolicy = .reloadIgnoringLocalCacheData
+    let task = session.dataTask(with: uncached)
+    let receiver = LimitedResponse()
+    task.delegate = receiver
+    let data = try await withTaskCancellationHandler {
+      try await receiver.read(task)
+    } onCancel: {
+      receiver.cancel(task)
+    }
+    try Task.checkCancellation()
+    guard let response = task.response as? HTTPURLResponse, response.url == request.url else {
+      throw MobileAIError.malformedResponse
+    }
+    try check(response, data: data)
+    guard response.statusCode == 200, response.mimeType?.lowercased() == "application/json" else {
+      throw MobileAIError.malformedResponse
+    }
+    return (data, response)
+  }
+}
+
+/// The task retains its delegate. Only its native completion callback releases the caller.
+private final class LimitedResponse: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let limit = 4 * 1024 * 1024
+  private let lock = NSLock()
+  private var waiter: CheckedContinuation<Data, any Error>?
+  private var body = Data()
+  private var rejection: (any Error)?
+
+  func read(_ task: URLSessionDataTask) async throws -> Data {
+    do {
+      return try await withCheckedThrowingContinuation { continuation in
+        lock.withLock { waiter = continuation }
+        // Covers cancellation before the waiter was registered.
+        if Task.isCancelled { task.cancel() } else { task.resume() }
+      }
+    } catch {
+      try Task.checkCancellation()
+      throw error
+    }
+  }
+
+  func cancel(_ task: URLSessionTask) {
+    if lock.withLock({ waiter != nil }) { task.cancel() }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest
+  ) async -> URLRequest? {
+    lock.withLock { rejection = AIServiceError(response: response) }
+    task.cancel()
+    return nil
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask,
+    willCacheResponse proposedResponse: CachedURLResponse
+  ) async -> CachedURLResponse? { nil }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse
+  ) async -> URLSession.ResponseDisposition {
+    guard response.expectedContentLength <= limit else {
+      lock.withLock { rejection = MobileAIError.inferenceEventTooLarge }
+      return .cancel
+    }
+    return .allow
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    let stop = lock.withLock {
+      guard rejection == nil else { return false }
+      guard data.count <= limit - body.count else {
+        rejection = MobileAIError.inferenceEventTooLarge
+        return true
+      }
+      body.append(data)
+      return false
+    }
+    if stop { dataTask.cancel() }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?
+  ) {
+    let (completion, bytes, failure) = lock.withLock {
+      defer { waiter = nil }
+      return (waiter, body, rejection ?? error)
+    }
+    if let failure {
+      completion?.resume(throwing: failure)
+    } else {
+      completion?.resume(returning: bytes)
+    }
   }
 }
 

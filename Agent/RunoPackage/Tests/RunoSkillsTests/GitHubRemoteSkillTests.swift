@@ -17,8 +17,8 @@ func fetchGitHubSkillPluginRepositoryUsesRepositoryIndexManifest() async throws 
         "https://api.github.com/repos/AxiomOrient/skillsPlugin/contents/runo-skill-repository.json"] = (
             200,
             githubContentFileJSON(
-                name: "native-agent-skill-repository.json",
-                path: "native-agent-skill-repository.json",
+                name: "runo-skill-repository.json",
+                path: "runo-skill-repository.json",
                 downloadURL: "https://raw.example.test/runo-skill-repository.json"
             )
         )

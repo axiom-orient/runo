@@ -21,7 +21,22 @@ public struct LinoModelClient: ModelClientWithOwnedInvocation {
   }
 
   public func generate(request: ModelRequest) async throws -> ModelTurn {
-    try await ModelStreamContract.completedTurn(from: stream(request: request), request: request)
+    try Task.checkCancellation()
+    let operation = invocation(request: request, onStarted: {})
+    return try await withTaskCancellationHandler {
+      do {
+        let turn = try await ModelStreamContract.completedTurn(
+          from: operation.events, request: request)
+        try await operation.waitForCompletion()
+        try Task.checkCancellation()
+        return turn
+      } catch {
+        try await operation.cancelAndDrain()
+        throw error
+      }
+    } onCancel: {
+      operation.cancel()
+    }
   }
   public func stream(request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
     invocation(request: request, onStarted: {}).events
@@ -34,7 +49,10 @@ public struct LinoModelClient: ModelClientWithOwnedInvocation {
         let input = try makeRequest(request)
         try await authorize()
         try Task.checkCancellation()
-        onStarted(); continuation.yield(.started(descriptor: modelDescriptor))
+        onStarted()
+        if case .terminated = continuation.yield(.started(descriptor: modelDescriptor)) {
+          throw CancellationError()
+        }
         let reply = try await client.complete(input, endpoint: configuration.endpoint)
         try await authorize()
         try Task.checkCancellation()
@@ -67,7 +85,7 @@ public struct LinoModelClient: ModelClientWithOwnedInvocation {
   private func makeRequest(_ request: ModelRequest) throws -> AIInferenceRequest {
     try request.validateGenerationContract()
     guard let descriptor = modelDescriptor,
-      request.modelID == nil || request.modelID == descriptor.id,
+      request.modelID.map({ $0.utf8.elementsEqual(descriptor.id.utf8) }) ?? true,
       descriptor.capabilities.isSuperset(of: request.effectiveRequiredCapabilities),
       request.messages.allSatisfy({ $0.contentParts.allSatisfy { $0.modality == .text } }) else {
       throw ModelGenerationFailure(.invalidRequest, "This server model does not support the request.")

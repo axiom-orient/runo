@@ -46,6 +46,8 @@ extension SessionCoordinator {
                 "previousModelID": snapshot.modelID.map(JSONValue.string) ?? .null,
             ])
             var metadata = commandMetadata(identity, in: snapshot.metadata)
+            metadata[ConversationScope.key] = ConversationScope.value(
+                modelRuntime.conversationScope)
             metadata[key] = .object(transitions)
             let reduction = try SessionReducer.reduce(.transitionProvider(providerID: providerID,
                 modelID: modelID, metadata: metadata, updatedAt: now()), state: snapshot)

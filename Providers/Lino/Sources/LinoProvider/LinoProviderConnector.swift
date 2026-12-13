@@ -47,6 +47,8 @@ public actor LinoProviderConnector: ModelProviderConnector {
       fingerprint: configuration.fingerprint, allowed: allowed))
     try data.write(to: consentURL, options: .atomic)
     consent = next; consentEpoch += 1
+    catalog = []
+    catalogExpiresAt = .distantPast
   }
 
   public func availability() async throws -> ModelProviderAvailability {
@@ -62,20 +64,26 @@ public actor LinoProviderConnector: ModelProviderConnector {
   }
 
   public func models() async throws -> [ModelDescriptor] {
+    let epoch = consentEpoch
+    try authorize(epoch: epoch)
     if catalogExpiresAt <= Date() {
-      do {
-        let values = try await client.models(at: configuration.catalogURL)
-        try Task.checkCancellation()
-        catalog = values.filter {
-          $0.id.hasSuffix(":free") && !$0.id.hasPrefix("nvidia/") && $0.pricing?.isFree == true
-            && !$0.id.isEmpty && $0.id.utf8.count <= 256
-        }.sorted { left, right in
-          let li = configuration.preferredModels.firstIndex(of: left.id) ?? Int.max
-          let ri = configuration.preferredModels.firstIndex(of: right.id) ?? Int.max
-          return li == ri ? left.id < right.id : li < ri
-        }
-        catalogExpiresAt = Date().addingTimeInterval(300)
-      } catch { throw LinoProviderFailure.wrapping(error, configuration: configuration) }
+      let values: [AIInferenceModel]
+      do { values = try await client.models(at: configuration.catalogURL) } catch {
+        try authorize(epoch: epoch)
+        throw LinoProviderFailure.wrapping(error, configuration: configuration)
+      }
+      try authorize(epoch: epoch)
+      let eligible = values.filter {
+        $0.id.hasSuffix(":free") && !$0.id.hasPrefix("nvidia/") && $0.pricing?.isFree == true
+          && !$0.id.isEmpty && $0.id.utf8.count <= 256
+      }.sorted { left, right in
+        let li = configuration.preferredModels.firstIndex(of: left.id) ?? Int.max
+        let ri = configuration.preferredModels.firstIndex(of: right.id) ?? Int.max
+        return li == ri ? left.id < right.id : li < ri
+      }
+      try Task.checkCancellation()
+      catalog = eligible
+      catalogExpiresAt = Date().addingTimeInterval(300)
     }
     return catalog.map { model in
       let parameters = Set(model.supportedParameters ?? [])
@@ -95,9 +103,13 @@ public actor LinoProviderConnector: ModelProviderConnector {
     try authorize(epoch: epoch)
     let descriptors = try await models()
     try authorize(epoch: epoch)
-    guard let selected = selectedID.flatMap({ id in descriptors.first { $0.id == id } })
-      ?? (selectedID == nil ? descriptors.first : nil),
-      let model = catalog.first(where: { modelID($0.id) == selected.id }) else {
+    guard
+      let selected = selectedID.flatMap({ id in
+        descriptors.first { $0.id.utf8.elementsEqual(id.utf8) }
+      })
+        ?? (selectedID == nil ? descriptors.first : nil),
+      let model = catalog.first(where: { modelID($0.id).utf8.elementsEqual(selected.id.utf8) })
+    else {
       throw LinoProviderFailure("sourceUnavailable", "The pinned free AI model is unavailable.")
     }
     let encoder = JSONEncoder()
@@ -114,6 +126,7 @@ public actor LinoProviderConnector: ModelProviderConnector {
 
   private func modelID(_ wireID: String) -> String { wireID + "@" + configuration.fingerprint }
   private func authorize(epoch: UInt64) throws {
+    try Task.checkCancellation()
     guard consent == .allowed, epoch == consentEpoch else {
       throw LinoProviderFailure("authenticationRequired", "Allow server AI before sending this request.")
     }
