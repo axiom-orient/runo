@@ -19,8 +19,8 @@
     "SOURCE_MANIFEST.json"
   ],
   "note": "Self-excluding Git-index inventory of the published Runo SwiftPM source. Entries reflect staged source bytes, not unstaged local edits. Build outputs, SwiftPM state, editor state, ignored files and this manifest are excluded. This inventory does not qualify native or live behavior.",
-  "fileCount": 1736,
-  "uncompressedBytes": 11738414,
+  "fileCount": 1737,
+  "uncompressedBytes": 11754605,
   "files": [
     {
       "path": ".gitignore",
@@ -3309,13 +3309,13 @@
     },
     {
       "path": "Agent/RunoPersona/README.md",
-      "bytes": 4761,
-      "sha256": "bff0801dd2fba7e8b44a1018d872d65191259f51069075da37421d46e3d49b33"
+      "bytes": 6739,
+      "sha256": "86dccb812a2005392b89cd053fdbfb652a02c45150537f5cbf5c1445708304e9"
     },
     {
       "path": "Agent/RunoPersona/Sources/RunoPersona/Persona.swift",
-      "bytes": 4224,
-      "sha256": "ad9c12d10ee0033eb63c2effa28e35cf9aaf80f92960be62ff7c8b8163146661"
+      "bytes": 5874,
+      "sha256": "60945c1fb515f60612765d20c50765bd0a7866a2ec6f4ed03de19730b45fb58a"
     },
     {
       "path": "Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift",
@@ -3324,8 +3324,8 @@
     },
     {
       "path": "Agent/RunoPersona/Tests/RunoPersonaTests/PersonaTests.swift",
-      "bytes": 4412,
-      "sha256": "bc35fc71b384da2bef05345ed332411d47f596a38df1eee78ed0a7227592634d"
+      "bytes": 8402,
+      "sha256": "641d433f9fa6be04d6dd5ccc086479d0021f609b1fa013c964838f043134b0c7"
     },
     {
       "path": "Examples/RemoteTextExample/Package.swift",
@@ -3344,8 +3344,8 @@
     },
     {
       "path": "HANDOFF.md",
-      "bytes": 1978,
-      "sha256": "39e6d0775e7143eccda3648332212338d62452eb76b2b53b7d09b00543f03682"
+      "bytes": 1981,
+      "sha256": "211f73639bbad4facbe933e23091e5756068805133e9a59a987efc19cb96a418"
     },
     {
       "path": "Knowledge/ASK/.gitignore",
@@ -6690,7 +6690,7 @@
     {
       "path": "Model/LanguageModelCore/ANALYSIS.md",
       "bytes": 6453,
-      "sha256": "cfce490d79b26be6ba440100b19efd2e501948a602846a5431f70aac2dc632b2"
+      "sha256": "6370c75d3e160e470d7196188d0c8c8e90e012a08aa8c5fb1f03ef3bc134cf24"
     },
     {
       "path": "Model/LanguageModelCore/Package.swift",
@@ -6700,7 +6700,7 @@
     {
       "path": "Model/LanguageModelCore/README.md",
       "bytes": 1473,
-      "sha256": "f091c5e57899a44e00b19b5b6dd4e7de544055b818d9ff38823f4831b69050bb"
+      "sha256": "f3b9511a48dc8e9866a6175842f0b4c5c56a22fe5a83c187121beebffcde82c6"
     },
     {
       "path": "Model/LanguageModelCore/Sources/LanguageModelCore/Contracts/LanguageModel.swift",
@@ -6880,7 +6880,7 @@
     {
       "path": "Model/LanguageModelRuntime/ANALYSIS.md",
       "bytes": 7864,
-      "sha256": "b9738673d3882f1755776dc3d60abfa08e49416afcc2f7e166d6509dc22cd193"
+      "sha256": "2162fbd33548299694d31b96a1e4449912df11ba6ee399ac3b26834d13bdaa12"
     },
     {
       "path": "Model/LanguageModelRuntime/Package.swift",
@@ -6890,7 +6890,7 @@
     {
       "path": "Model/LanguageModelRuntime/README.md",
       "bytes": 3424,
-      "sha256": "e99ee90f71d9b4cd608559b5db377ca18074a8200b8c6b3a4da3edf121a8f32a"
+      "sha256": "9b6d4616ad4bc8db4812e45813dfa49ea502d2a25107903e62f3172bcaab0902"
     },
     {
       "path": "Model/LanguageModelRuntime/Sources/LanguageModelRuntime/ClientLanguageModel.swift",
@@ -8434,8 +8434,8 @@
     },
     {
       "path": "docs/API.md",
-      "bytes": 11857,
-      "sha256": "b3c13888bac8440b518fc9dfcf0c3651c9b74f23ed61a2e21ff141a0c61fa57b"
+      "bytes": 12035,
+      "sha256": "8af9264c32551def7aef0c7d9b662bdd67e388ed3ef2ba8058eecce5b2bf328e"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -8444,8 +8444,8 @@
     },
     {
       "path": "docs/CHARACTER_AGENTS.md",
-      "bytes": 8158,
-      "sha256": "c4e3425cb30bce69462b790f9221377c2c039df4e3d2fbe62146254748ab07e6"
+      "bytes": 9049,
+      "sha256": "e917285dd301cb6dbd14c45e39ef2afcf8a5db393c7c27334097f89cfe1fe6e1"
     },
     {
       "path": "docs/IDENTITY_AND_EVOLUTION.md",
@@ -8454,13 +8454,13 @@
     },
     {
       "path": "docs/IMPLEMENTATION_STATUS.md",
-      "bytes": 4966,
-      "sha256": "708fe248d20da7abc50f781d33ebc0a459852c1a1690e9e38537a90ab7308dc0"
+      "bytes": 5345,
+      "sha256": "a4463dfb6042dddec4a0f3b6484ec071df4ff52878ea974f5b4e68eb533d72c5"
     },
     {
       "path": "docs/PACKAGING.md",
-      "bytes": 13670,
-      "sha256": "19b4e3822a9b9d4a0b8ca41490486a51a5bd9ffe3d7031fadf8e0d7373d08ec5"
+      "bytes": 13851,
+      "sha256": "279cfc59681285a18d8b25a30b09d304b22b728d8a2c0809971240375a1bde95"
     },
     {
       "path": "docs/PLAN.md",
@@ -8479,8 +8479,8 @@
     },
     {
       "path": "docs/SPEC.md",
-      "bytes": 17342,
-      "sha256": "bb4c990c4d0eb391bf4cb0927c59b639b634d6e506031dfed50506783eda770c"
+      "bytes": 17576,
+      "sha256": "328d5941fba91c81284e7ed16c8ec61218bcc4f6170ff902d942e427fa49e1e7"
     },
     {
       "path": "docs/adr/0001-local-backend-ownership.md",
@@ -8579,13 +8579,13 @@
     },
     {
       "path": "docs/production/IMPLEMENTATION_REVIEW.md",
-      "bytes": 9202,
-      "sha256": "868a7b5c23040cd4e6735f499e8b7f3922778ffd5b878b8f51eb098f0a1420e0"
+      "bytes": 9600,
+      "sha256": "0edac7fdecb2ff97efd6be776e313ddf836983638bf169f05cef9a4480238555"
     },
     {
       "path": "docs/production/QUALIFICATION.md",
-      "bytes": 5776,
-      "sha256": "c1d54dc7d2a14f320c66c03b29f4b17bf30f63f065448e7822643ab5d81fd8fc"
+      "bytes": 6098,
+      "sha256": "428a73a23cc13625fafa6c46215489fa15e7bd96090bfcb6cc5333a94de521b8"
     },
     {
       "path": "docs/production/REQUIREMENTS.md",
@@ -8646,6 +8646,11 @@
       "path": "docs/verification/current/runo-0.2.1/results.json",
       "bytes": 39143,
       "sha256": "d66e2ffaff1570523d935bd2c3ca0deff1ad5d4366c901e58b7afea26be50c3f"
+    },
+    {
+      "path": "docs/verification/current/shared-history-20261214/results.json",
+      "bytes": 5987,
+      "sha256": "ec29fa9e2856c4f4e894c96821efb7504249447e4853cf2becd46089c0110951"
     },
     {
       "path": "docs/verification/current/turn-origin-20261214/results.json",

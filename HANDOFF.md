@@ -10,4 +10,4 @@
 - [FolioAgentTools](Knowledge/FolioAgentTools/README.md)는 앱이 추가하는 읽기 전용 패키지다. FolioCore 0.8.0을 사용할 때는 iOS 17 또는 macOS 27 이상과 도구 호출이 가능한 기기 내 모델이 필요하다.
 - [Google Interactions와 Claude Messages](Providers/RemoteText/README.md)는 각각 선택할 수 있다. 앱에서 허용한 전송 함수가 필요하다. [로컬 예제](Examples/RemoteTextExample/README.md)는 제품에 포함되지 않는다.
 
-[SwiftPM 소스 버전](docs/PACKAGING.md#version-and-release-boundary)은 `0.2.2`이다. [이번 버전의 실행 기록](docs/verification/current/turn-origin-20261214/results.json)과 [전체 출시 판단](docs/production/QUALIFICATION.md)을 함께 확인한다. 전체 제품은 BLOCKED다. 기존 사용자 대화·계정·승인·미확정 작업과 공유 작업 트리의 변경은 보존한다.
+[SwiftPM 소스 버전](docs/PACKAGING.md#version-and-release-boundary)은 `0.2.3`이다. [이번 버전의 실행 기록](docs/verification/current/shared-history-20261214/results.json)과 [전체 출시 판단](docs/production/QUALIFICATION.md)을 함께 확인한다. 전체 제품은 BLOCKED다. 기존 사용자 대화·계정·승인·미확정 작업과 공유 작업 트리의 변경은 보존한다.

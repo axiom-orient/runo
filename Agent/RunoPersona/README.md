@@ -28,13 +28,32 @@ let turn = guide.turn(with: "traveler", relationship: .companion,
 // turn.reaction(to: .waiting) == .listen
 ```
 
+## 관계와 회상
+
+`relationship`은 이번 대화에서 맡은 역할이다. `history`는 두 사람이 함께한 이력의 요약이고 `memory`는 지금 언급할 사건 한 건이다. 예를 들어 자주 오던 손님이 새 주제를 골랐다면 손님을 알아보면서도 지난 활동을 굳이 꺼내지 않을 수 있다.
+
+```swift
+let next = guide.turn(with: "traveler", relationship: .companion,
+                      in: past.world, through: 7, at: Date(timeIntervalSince1970: 120),
+                      available: ["studio", "stage"], episodes: [past], recall: .sameTopic)
+// next.history?.episodeCount == 1
+// next.history?.topics == ["studio"]
+// next.move == .invite("stage")
+// next.memory == nil
+// next.reaction() == .exploreTogether
+```
+
+- `episodeCount`는 중복을 뺀 사건 수, `topics`는 두 사람이 함께한 주제의 집합이다. 종류 수는 `topics.count`로 읽는다. 같은 시각이라도 순번이 다르면 별개 사건이다. `firstAt`과 `lastAt`은 관찰한 양 끝 시각이다. 그 차이로 실제로 함께 보낸 시간을 계산할 수 없다.
+- `history`는 전달된 기록과 허용 주제 범위에서만 유효하다. 주제별 최신 사건만 주면 횟수와 시각도 그 자료에 한정된다. 여러 날에 걸친 만남을 구분하려면 앱이 보존한 날짜별 기록을 사용한다. `nil`은 근거가 없거나 기록이 충돌한 경우다. 초면이라고 단정하지 않는다. 제안할 관심사가 없어도 허용된 공동 이력은 읽을 수 있다.
+- 정정·삭제 뒤에는 원장에서 유효한 사건을 다시 읽어 계산한다. 이전 요약에 새 값을 더하지 않는다. 앱은 반복 방문에 맞춰 안내를 줄이거나 인사를 바꿀 수 있다. 자주 만났다는 이유로 역할을 바꾸거나 개인 정보 접근을 허용하지 않는다.
+
 ## 판단 순서
 
-1. 같은 세계에서 기준 시각과 순번을 넘지 않는 사건만 고른다. 같은 순번의 내용이 충돌하면 회상과 제안을 모두 보류한다.
+1. 같은 세계에서 기준 시각과 순번을 넘지 않는 사건만 고른다. 같은 순번의 같은 사건은 한 번만 센다. 내용이 충돌하면 이력과 회상을 비우고 제안을 보류한다.
 2. 현재 허용한 주제 중 두 사람 모두 참여한 사건만 주제별로 남긴다. 허용하지 않은 주제는 다른 제안에 곁들이는 회상에서도 제외한다. 시각이 같으면 더 큰 순번을 사용한다.
 3. 현재 장소에서 함께한 일을 확인할 수 있으면 `.acknowledge`로 응답한다. 이동은 제안하지 않는다.
 4. 그 외에는 인물의 관심사와 허용 목록의 교집합을 사용한다. `.explore`는 처음이거나 가장 오래된 활동, `.familiar`는 최근 함께한 활동, `.routine`은 지정된 순서를 우선한다. 동점은 관심사 순서로 정한다. 후보가 없으면 `.listen`이다.
-5. 제안한 주제의 근거를 먼저 사용한다. 없으면 가장 최근의 다른 공동 경험을 한 건만 반환한다. 발화는 그 사건의 실제 주제와 제안을 구별해야 한다.
+5. 제안한 주제의 근거를 먼저 사용한다. 없으면 기본값인 `.anySharedTopic`은 최근의 다른 공동 경험을 한 건 반환하고 `.sameTopic`은 회상을 생략한다. 발화는 그 사건의 실제 주제와 제안을 구별해야 한다.
 
 ## 행동과 반응
 

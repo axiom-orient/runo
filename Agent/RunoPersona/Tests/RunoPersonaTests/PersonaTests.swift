@@ -91,3 +91,89 @@ private func turn(_ style: Persona<String, String>.Initiative, _ history: [Episo
   let known = episode("music", 2)
   #expect(turn(.explore, [known, hidden]).memory == known)
 }
+
+@Test func sharedHistoryUsesOnlyDistinctAdmittedEpisodes() throws {
+  let first = episode("books", 3, delay: -86_400)
+  let latest = episode("books", 2)
+  let other = episode("music", 1)
+  let entries = [latest, first, other, first, latest,
+                 episode("private", 4, delay: -900_000), episode("music", 5, actors: ["guest"]),
+                 episode("music", 6, world: "two"), episode("music", 7, delay: 1),
+                 episode("music", 8, delay: .nan), episode("music", 10)]
+  let visit = turn(.familiar, entries, relationship: .professional)
+  #expect(visit == turn(.familiar, entries.reversed(), relationship: .professional))
+  let history = try #require(visit.history)
+  #expect(history.episodeCount == 3)
+  #expect(history.topics == ["books", "music"])
+  #expect(history.firstAt == first.at)
+  #expect(history.lastAt == latest.at)
+  #expect(visit.memory == latest)
+  #expect(visit.reaction() == .welcomeBack)
+  let limited = turn(.routine, entries, available: ["music"])
+  #expect(limited.history?.episodeCount == 1)
+  #expect(limited.history?.topics == ["music"])
+  #expect(turn(.explore, entries, available: []).history == nil)
+}
+
+@Test func correctionsAndConflictsCannotLeaveStaleFamiliarity() {
+  let one = episode("books", 1)
+  let two = episode("music", 2)
+  let repeated = turn(.routine, [one, two])
+  let single = turn(.routine, [one])
+  #expect(repeated.memory == single.memory)
+  #expect(repeated.history?.episodeCount == 2)
+  #expect(single.history?.episodeCount == 1)
+  #expect(turn(.routine, []).history == nil)
+  let conflict = turn(.routine, [one, two, episode("music", 1)], at: "books")
+  #expect(conflict.move == .listen)
+  #expect(conflict.memory == nil)
+  #expect(conflict.history == nil)
+}
+
+@Test func aFamiliarPartnerCanStartANewTopicWithoutAnAnecdote() {
+  let book = episode("books", 1)
+  let guide = Persona(actor: "host", interests: ["books", "music"], initiative: .explore)
+  let next = guide.turn(with: "guest", relationship: .companion, in: "one", through: 1, at: now,
+                        available: ["books", "music"], episodes: [book], recall: .sameTopic)
+  let original = turn(.explore, [book], relationship: .companion)
+  #expect(original.memory == book)
+  #expect(next.history == original.history)
+  #expect(next.move == .invite("music"))
+  #expect(next.memory == nil)
+  #expect(next.reaction() == .exploreTogether)
+  let related = guide.turn(with: "guest", in: "one", through: 1, at: now,
+                           available: ["books"], episodes: [book], recall: .sameTopic)
+  #expect(related.move == .invite("books"))
+  #expect(related.memory == book)
+  let here = guide.turn(with: "guest", in: "one", through: 1, at: now,
+                        available: ["books", "music"], reunionAt: "books", episodes: [book], recall: .sameTopic)
+  #expect(here.move == .acknowledge("books"))
+  #expect(here.memory == book)
+}
+
+@Test func listeningDoesNotRequireAnInvitationOrDisclosure() {
+  let listener = Persona<String, String>(actor: "host", interests: [], initiative: .routine)
+  let book = episode("books", 1)
+  func listen(to partner: String) -> Persona<String, String>.Turn<String> {
+    listener.turn(with: partner, in: "one", through: 1, at: now,
+                  available: ["books"], episodes: [book])
+  }
+  let visit = listen(to: "guest")
+  #expect(visit.move == .listen)
+  #expect(visit.history?.episodeCount == 1)
+  #expect(visit.memory == nil)
+  #expect(visit.reaction() == .listen)
+  #expect(listen(to: "host").history == nil)
+  #expect(listen(to: "stranger").history == nil)
+}
+
+@Test func reunionDoesNotReplaceMoreRecentEvidence() throws {
+  let earlier = episode("books", 1, delay: -100)
+  let recent = episode("music", 2)
+  let visit = turn(.familiar, [recent, earlier], at: "books")
+  let history = try #require(visit.history)
+  #expect(visit.memory == earlier)
+  #expect(history.lastAt == recent.at)
+  #expect(history.topics == ["books", "music"])
+  #expect(history == turn(.routine, [earlier, recent]).history)
+}

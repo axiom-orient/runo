@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-14",
+  "base": "195bf0777110cd94613b3bde8da5d76703f40089",
+  "dirty": true,
+  "compiler": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.2.0",
+  "scope": "Runo 0.2.3 SwiftPM source. Host tests, standalone public API example and static checks. No app, model inference, live service or device qualification.",
+  "sha256": {
+    "Agent/RunoPersona/Package.swift": "cb82e3e71adef53ae5dcab88e19118500e137953cecde4dcf019c4152d220993",
+    "Agent/RunoPersona/README.md": "86dccb812a2005392b89cd053fdbfb652a02c45150537f5cbf5c1445708304e9",
+    "Agent/RunoPersona/Sources/RunoPersona/Persona.swift": "60945c1fb515f60612765d20c50765bd0a7866a2ec6f4ed03de19730b45fb58a",
+    "Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift": "81d7fff200fb6e5b7cc82edcf6a4b97985cb5a5f27ff4b2098674214ad1b02f6",
+    "Agent/RunoPersona/Tests/RunoPersonaTests/PersonaTests.swift": "641d433f9fa6be04d6dd5ccc086479d0021f609b1fa013c964838f043134b0c7",
+    "HANDOFF.md": "211f73639bbad4facbe933e23091e5756068805133e9a59a987efc19cb96a418",
+    "Model/LanguageModelCore/ANALYSIS.md": "6370c75d3e160e470d7196188d0c8c8e90e012a08aa8c5fb1f03ef3bc134cf24",
+    "Model/LanguageModelCore/README.md": "f3b9511a48dc8e9866a6175842f0b4c5c56a22fe5a83c187121beebffcde82c6",
+    "Model/LanguageModelRuntime/ANALYSIS.md": "2162fbd33548299694d31b96a1e4449912df11ba6ee399ac3b26834d13bdaa12",
+    "Model/LanguageModelRuntime/README.md": "9b6d4616ad4bc8db4812e45813dfa49ea502d2a25107903e62f3172bcaab0902",
+    "Package.resolved": "00cb7bc7207d0f51d3765fd974d91ea0a8c8d52d332996d6288c77ca18c74ff8",
+    "Package.swift": "a0dccb0b2ebfe26238c59c4e1c7de2c8f913b7e4f65d067a88cc5c3717fd3f6e",
+    "docs/API.md": "8af9264c32551def7aef0c7d9b662bdd67e388ed3ef2ba8058eecce5b2bf328e",
+    "docs/CHARACTER_AGENTS.md": "e917285dd301cb6dbd14c45e39ef2afcf8a5db393c7c27334097f89cfe1fe6e1",
+    "docs/IMPLEMENTATION_STATUS.md": "a4463dfb6042dddec4a0f3b6484ec071df4ff52878ea974f5b4e68eb533d72c5",
+    "docs/PACKAGING.md": "279cfc59681285a18d8b25a30b09d304b22b728d8a2c0809971240375a1bde95",
+    "docs/SPEC.md": "328d5941fba91c81284e7ed16c8ec61218bcc4f6170ff902d942e427fa49e1e7",
+    "docs/production/IMPLEMENTATION_REVIEW.md": "0edac7fdecb2ff97efd6be776e313ddf836983638bf169f05cef9a4480238555",
+    "docs/production/QUALIFICATION.md": "428a73a23cc13625fafa6c46215489fa15e7bd96090bfcb6cc5333a94de521b8",
+    "tools/check-boundaries.py": "17f550aa8bb1ddaee56af2cc38eb50ba53ea6f7016f479456933c9134cc72226",
+    "tools/check-documents.py": "ac325a577de72a67e4275e77f2a4a83f44a997c743e0bb2c5d2aa58b159c9089",
+    "tools/package-closure.py": "5efb17dd2b7174a92b78b716fbde12e328e0f0aa495d14262fb783060b02f8ca",
+    "tools/test-distribution-manifest.py": "503539527bbe3e58ce3ffcaad431aebfd2a3ba875f8523e3b6fe2dd96855660a",
+    "tools/test-package-closure.py": "8369fbfe088ea89cbca5464cf1d86f081b34eb4b4b1774603ed5c81e5357d2c7"
+  },
+  "environment": {
+    "W": "isolated temporary directory",
+    "TMPDIR": "$W/tmp/",
+    "NATIVEAI_VERIFICATION_OUTPUT": "$W/guards",
+    "markdown-it-py": "4.3.0"
+  },
+  "checks": [
+    {
+      "command": "swift test --package-path Agent/RunoPersona --scratch-path \"$W/persona\" --disable-automatic-resolution",
+      "exitCode": 0,
+      "result": "✔ Test run with 11 tests in 0 suites passed after 0.001 seconds.",
+      "tests": [
+        "aFamiliarPartnerCanStartANewTopicWithoutAnAnecdote",
+        "anUnavailableTopicCannotSurfaceAsAnUnrelatedMemory",
+        "correctionsAndConflictsCannotLeaveStaleFamiliarity",
+        "initiativeAndRelationshipAreIndependentOfSharedHistory",
+        "listeningDoesNotRequireAnInvitationOrDisclosure",
+        "locationPrecedesRecencyAndReplayIsStable",
+        "presentationCanChangeWithoutCreatingAVisitOrAcceptingAnOffer",
+        "relationshipScopeAndTimePrecedeRecall",
+        "reunionDoesNotReplaceMoreRecentEvidence",
+        "sameSceneDifferentMotives",
+        "sharedHistoryUsesOnlyDistinctAdmittedEpisodes"
+      ]
+    },
+    {
+      "command": "python3 tools/check-boundaries.py --skip-syntax",
+      "exitCode": 0,
+      "result": {
+        "status": "PASS",
+        "manifestCount": 61,
+        "staticAssertions": 751,
+        "syntaxStatus": "NOT_RUN"
+      }
+    },
+    {
+      "command": "\"$W/doc-env/bin/python\" tools/check-documents.py",
+      "exitCode": 0,
+      "result": {
+        "status": "PASS",
+        "documents": 163,
+        "activeAnalysesChecked": 15,
+        "relativeLinksChecked": 653,
+        "externalLinksNotFetched": 168,
+        "errors": []
+      }
+    },
+    {
+      "command": "python3 tools/test-distribution-manifest.py",
+      "exitCode": 0,
+      "result": "Ran 10 tests in 8.651s OK"
+    },
+    {
+      "command": "python3 tools/test-package-closure.py",
+      "exitCode": 0,
+      "result": "Ran 9 tests in 0.022s OK"
+    },
+    {
+      "command": "swift run --package-path \"$W/client\" --scratch-path \"$W/visitor\" --disable-automatic-resolution Visitor",
+      "exitCode": 0,
+      "result": "RunoPersona consumer passed"
+    },
+    {
+      "command": "python3 tools/package-closure.py --entry Examples/RemoteTextExample --output \"$W/Runo-0.2.3-RemoteText.zip\"",
+      "exitCode": 0,
+      "result": {
+        "sha256": "5ba4f189659af4f0b115d66aee317564c0c20bc0e1fd58451f03027f311aa11d",
+        "packageCount": 4,
+        "fileCount": 75,
+        "entries": [
+          "Examples/RemoteTextExample"
+        ]
+      }
+    },
+    {
+      "command": "cd \"$W/export\" && swift run --package-path Examples/RemoteTextExample --scratch-path \"$W/demo\" --disable-automatic-resolution RemoteTextExample",
+      "exitCode": 0,
+      "result": [
+        "[Local fixture] gemini-4-hydrogen → 42",
+        "[Local fixture] claude-sonnet-4-6 → 42"
+      ]
+    }
+  ],
+  "consumer": "Temporary Swift 6.2 executable depending on the local Agent/RunoPersona package. Both README snippets checked for selected episode, topics, count, invitation and reaction."
+}

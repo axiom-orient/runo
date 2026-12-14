@@ -44,7 +44,7 @@ products with source copies of the same leaf packages.
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.2")
+.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.3")
 
 // Target dependencies for a rule-based conversation
 .product(name: "RunoPersona", package: "runo")
@@ -66,7 +66,7 @@ For Google Interactions or Claude Messages, select `LanguageModelCore` for reque
 types, `LanguageModelRuntime` for execution, and the matching provider product. The two adapters
 share validation code and have no dependency on each other, the Agent, UI or a network SDK.
 The [separate example](../Examples/RemoteTextExample/README.md) uses fixed local replies.
-[Download the example source](https://github.com/axiom-orient/runo/releases/download/v0.2.2/Runo-0.2.2-RemoteText.zip)
+[Download the example source](https://github.com/axiom-orient/runo/releases/download/v0.2.3/Runo-0.2.3-RemoteText.zip)
 to try both adapters without resolving the root package's external dependencies.
 The archive contains the example, `Providers/RemoteText`, `LanguageModelCore` and `LanguageModelRuntime`.
 No library product links the example.
@@ -99,7 +99,7 @@ python3 tools/package-closure.py \
 # The self-contained text example with both adapters and the model runtime.
 python3 tools/package-closure.py \
   --entry Examples/RemoteTextExample \
-  --output ../Runo-0.2.2-RemoteText.zip
+  --output ../Runo-0.2.3-RemoteText.zip
 
 # Runo with the Apple system model.
 python3 tools/package-closure.py \
@@ -137,8 +137,10 @@ ChatGPT Account package and one host-owned account session.
 
 ## Version and release boundary
 
+Runo `v0.2.3` separates shared history from the episode selected for a response.
+Choose `recall: .sameTopic` to avoid recalling an unrelated episode. Existing calls retain their behavior.
 Runo `v0.2.2` protects original user messages in branches and rejects turn options without new input.
-The previous release introduced two [optional text adapters](../Providers/RemoteText/README.md)
+Runo `v0.2.1` introduced two [optional text adapters](../Providers/RemoteText/README.md)
 and tightened validation of streamed output, account changes and server consent.
 The adapters use a transport supplied by the host. They do not sign in to consumer accounts.
 [Persona decisions](../Agent/RunoPersona/README.md) and [managed conversations](API.md) remain separate products. Managed execution
