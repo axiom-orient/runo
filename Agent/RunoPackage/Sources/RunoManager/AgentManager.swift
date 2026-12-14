@@ -440,7 +440,11 @@ public actor AgentManager {
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentCommandReceipt {
-    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: nil)
+    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: nil, hasUserInput: false)
+    // Managed sessions start with one pinned system message.
+    guard throughMessageIndex > 0 else {
+      throw AgentError.invalidConfiguration("A managed branch must retain its system instructions.")
+    }
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID)
     return try await withAssembly(assembly) { assembly in
       var metadata = metadata
@@ -525,7 +529,8 @@ public actor AgentManager {
     userPrompt: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
-    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID)
+    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID,
+      hasUserInput: userPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID, turn: metadata)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.resumeSignalWait(
@@ -565,7 +570,8 @@ public actor AgentManager {
     userPrompt: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
-    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID)
+    let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID,
+      hasUserInput: userPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
     let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID, turn: metadata)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.resumeTimeWait(

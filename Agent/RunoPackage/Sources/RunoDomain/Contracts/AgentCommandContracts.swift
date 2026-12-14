@@ -13,6 +13,22 @@ public struct AgentCommandIdentity: Codable, Sendable, Equatable {
     }
 }
 
+/// Durable turn provenance belongs to execution, never to host-supplied fields.
+package enum TurnOrigin {
+    package static let forkKey = "native-agent.command.fork"
+    package static let forkIntentsKey = "native-agent.command.forkIntents"
+    package static let inheritedCountKey = "native-agent.command.inheritedMessageCount"
+    package static let syntheticRequestKey = "syntheticAutoContinuation"
+
+    /// Only execution may classify an input as an automatic continuation.
+    package static func validateUserMetadata(_ metadata: [String: JSONValue]) throws {
+        guard metadata[syntheticRequestKey] == nil, metadata[forkKey] == nil,
+              metadata[forkIntentsKey] == nil, metadata[inheritedCountKey] == nil else {
+            throw AgentError.invalidConfiguration("Turn origin metadata is reserved.")
+        }
+    }
+}
+
 /// Receipt for a command recorded by the durable session store.
 ///
 /// The receipt is a result value, not mutable runtime state. Its revision is

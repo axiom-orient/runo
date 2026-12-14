@@ -34,7 +34,7 @@ Shared connector는 `.borrowed(runtime)`을 반환한다. Legacy/operation-owned
 swift test -Xswiftc -warnings-as-errors
 ```
 
-이 테스트는 lifecycle contract를 검증하며 MLX/LEAP/LiteRT 실제 inference 증거가 아니다. Workspace 규범은 [구조](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/ARCHITECTURE.md)와 [계약](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/SPEC.md)를 따른다.
+이 테스트는 lifecycle contract를 검증하며 MLX/LEAP/LiteRT 실제 inference 증거가 아니다. Workspace 규범은 [구조](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/ARCHITECTURE.md)와 [계약](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/SPEC.md)를 따른다.
 
 ## Descriptor/executor 및 대화
 

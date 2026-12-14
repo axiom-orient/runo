@@ -32,9 +32,18 @@ public struct MemoryToolPack: ToolPack {
         guard metadata[AgentMemoryBinding.ownerKey] != nil,
               snapshot.metadata[key] == metadata[key], snapshot.sessionID == sessionID,
               snapshot.revision == expectedRevision, snapshot.status == .completed,
-              let message = snapshot.messages.first(where: { $0.id == messageID }),
-              message.role == .user, message.contentParts.allSatisfy({ $0.text != nil }),
-              message.metadata["syntheticAutoContinuation"] != .bool(true) else {
+              let index = snapshot.messages.firstIndex(where: { $0.id == messageID }) else {
+            throw AgentError.accessDenied("Select a message from this completed conversation revision.")
+        }
+        if snapshot.metadata[TurnOrigin.forkKey] != nil {
+            guard let count = snapshot.metadata[TurnOrigin.inheritedCountKey]?.intValue,
+                  count >= 0, index >= count else {
+                throw AgentError.accessDenied("Select the original message in its source conversation.")
+            }
+        }
+        let message = snapshot.messages[index]
+        guard message.role == .user, message.contentParts.allSatisfy({ $0.text != nil }),
+              message.metadata[TurnOrigin.syntheticRequestKey] == nil else {
             throw AgentError.accessDenied("Select an original user message from this completed conversation revision.")
         }
         let sessionFlags = MemoryCaptureAdmission.flags(for: snapshot.metadata)

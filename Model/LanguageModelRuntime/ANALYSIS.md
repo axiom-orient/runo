@@ -1,6 +1,6 @@
 # LanguageModelRuntime·대화 façade — ANALYSIS
 
-> Production refactor 현재 상태: [구현·리뷰](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/production/IMPLEMENTATION_REVIEW.md), [검증](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/production/QUALIFICATION.md). 기존 아래 baseline 수치/환경 관측과 최신 결과를 구분한다.
+> Production refactor 현재 상태: [구현·리뷰](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/production/IMPLEMENTATION_REVIEW.md), [검증](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/production/QUALIFICATION.md). 기존 아래 baseline 수치/환경 관측과 최신 결과를 구분한다.
 
 ## Verdict·책임 경계
 
@@ -38,9 +38,9 @@
 |---|---|---|---|---|
 | admission·event·terminal·drain 상태 머신 | REACHABLE | SATISFIED | PASS — Runtime 98 controlled contract tests | [model-runtime.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-runtime.log) |
 | conversation commit/rollback/stale 차단 | REACHABLE | SATISFIED | PASS — Runtime tests; native provider에는 별도 gate | [ModelSession.swift](Sources/LanguageModelRuntime/ModelSession.swift) |
-| façade 위임 | PUBLIC_LIBRARY | SATISFIED | PASS — façade 3 tests; 독립 state/I/O 없음 | [LanguageModelSession.swift](https://github.com/axiom-orient/runo/blob/v0.2.1/Model/NativeLanguageModels/Sources/NativeLanguageModels/LanguageModelSession.swift) |
+| façade 위임 | PUBLIC_LIBRARY | SATISFIED | PASS — façade 3 tests; 독립 state/I/O 없음 | [LanguageModelSession.swift](https://github.com/axiom-orient/runo/blob/v0.2.2/Model/NativeLanguageModels/Sources/NativeLanguageModels/LanguageModelSession.swift) |
 | 취소된 registry 획득 | REACHABLE | SATISFIED | PASS — 신규 7 회귀 tests | [ProviderAcquisitionCancellationTests.swift](Tests/LanguageModelRuntimeTests/ProviderAcquisitionCancellationTests.swift) |
-| 모든 provider의 producer/native join | REACHABLE | PARTIAL | NOT_RUN — 실제 native; ChatGPT completion 연결 구현, full Apple qualification 남음 | [ANALYSIS.md](https://github.com/axiom-orient/runo/blob/v0.2.1/Providers/ChatGPT/ANALYSIS.md) |
+| 모든 provider의 producer/native join | REACHABLE | PARTIAL | NOT_RUN — 실제 native; ChatGPT completion 연결 구현, full Apple qualification 남음 | [ANALYSIS.md](https://github.com/axiom-orient/runo/blob/v0.2.2/Providers/ChatGPT/ANALYSIS.md) |
 
 ## 실패·취소·복구 / findings
 

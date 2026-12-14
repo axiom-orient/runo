@@ -146,6 +146,38 @@ struct ConversationMemoryTests {
     #expect(try await data.storage.session(id: "first").messages.contains(user))
   }
 
+  @Test func aForkKeepsInstructionsAndOnlyItsOwnUserInputCanBeRemembered() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let controller = MemoryController(configuration: .init(dataDirectory: root.appendingPathComponent("memory")))
+    let pack = try await controller.tools(for: .init(agentID: "guide", mode: .general, userID: "one", namespace: "private"))
+    let (providers, client) = try registry([.init(content: "first"), .init(content: "branch"), .init(content: "new")])
+    let data = AgentDataStore.directory(root.appendingPathComponent("agent"))
+    let manager = AgentManager(dataStore: data, providers: providers, toolPacks: [pack])
+    _ = try await manager.createAgent(id: "guide", name: "Guide", provider: .init(providerID: "local"),
+      soul: "Keep my instructions.", knowledgeOwnership: .externalKnowledgeBase)
+    let source = try await manager.run(agentID: "guide", input: "Private note", metadata: ["sensitiveData": .bool(true)])
+    let fork = try await manager.fork(agentID: "guide", sessionID: source.sessionID,
+      throughMessageIndex: source.messages.count, newSessionID: "branch",
+      identity: .init(operationID: "split", expectedRevision: source.snapshot.revision))
+    _ = try await manager.resume(agentID: "guide", sessionID: fork.sessionID)
+    let branch = try await manager.send(agentID: "guide", input: "I like waffles.", to: fork.sessionID)
+    let users = branch.messages.filter { $0.role == .user }
+    try #require(users.count == 2)
+    await #expect(throws: AgentError.self) {
+      try await pack.rememberUserMessage(from: data.storage, sessionID: fork.sessionID,
+                                         expectedRevision: branch.snapshot.revision, messageID: users[0].id)
+    }
+    let saved = try await pack.rememberUserMessage(from: data.storage, sessionID: fork.sessionID,
+      expectedRevision: branch.snapshot.revision, messageID: users[1].id)
+    #expect(saved.insertedMessages == 1)
+    let request = try #require(await client.recordedRequests().last)
+    #expect(request.messages.first?.content.contains("Keep my instructions.") == true)
+    #expect(request.messages.first { $0.role == .user }?.metadata.isEmpty == true)
+    #expect(request.metadata[TurnOrigin.forkKey] == nil)
+    #expect(request.metadata[TurnOrigin.inheritedCountKey] == nil)
+  }
+
   @Test func sensitiveConversationCannotBeIndexedBySelectingAnOrdinaryLookingMessage() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

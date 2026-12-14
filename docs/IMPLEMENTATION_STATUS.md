@@ -1,8 +1,8 @@
 # Runo 구현 상태
 
-## 2026-12-13 · SwiftPM 0.2.1
+## 2026-12-14 · SwiftPM 0.2.2
 
-[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.1`이다. 이번 버전은 계정을 바꾼 뒤 이전 대화가 자동 전송되는 경로를 차단했다. Agent 패키지 검사에서 679개가 통과했고 실환경 대상 2개는 실행하지 않았다. [실행 기록](verification/current/runo-0.2.1/results.json)은 해당 소스와 검사 범위에만 적용한다. 실제 서비스와 기기별 검증이 남아 있어 [전체 출시 판단](production/QUALIFICATION.md)은 **BLOCKED**다.
+[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.2`이다. 분기에서 복사한 과거 발화의 기억 저장을 막고, 자동 이어쓰기와 대기 해제 시 새 장면을 적용하는 조건을 명확히 했다. [검사 기록](verification/current/turn-origin-20261214/results.json)은 해당 소스와 검사 범위에만 적용한다. [전체 출시 판단](production/QUALIFICATION.md)은 **BLOCKED**다.
 
 | 영역 | 현재 구현 | 확인할 소스 |
 | --- | --- | --- |

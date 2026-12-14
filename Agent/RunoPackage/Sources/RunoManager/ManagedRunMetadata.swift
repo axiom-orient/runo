@@ -32,8 +32,12 @@ struct ManagedRunMetadata: Sendable {
   }
 
   /// Reject a misaddressed scene before storing user input or acquiring a provider.
-  static func validateTurn(_ metadata: [String: JSONValue], agentID: String, sessionID: String?) throws -> [String: JSONValue] {
+  static func validateTurn(_ metadata: [String: JSONValue], agentID: String, sessionID: String?,
+                           hasUserInput: Bool = true) throws -> [String: JSONValue] {
     let validated = try validateCaller(metadata)
+    if !hasUserInput, validated[AgentResponseOptions.metadataKey] != nil {
+      throw AgentResponseError.invalidRequest
+    }
     if let scene = try AgentResponseOptions.read(validated).scene {
       guard scene.agentID == agentID, scene.sessionID == sessionID else { throw AgentResponseError.invalidRequest }
     }
@@ -42,6 +46,7 @@ struct ManagedRunMetadata: Sendable {
 
   /// One validation owner for run/send/queue/edit/fork/wait-resume metadata.
   static func validateCaller(_ metadata: [String: JSONValue]) throws -> [String: JSONValue] {
+    try TurnOrigin.validateUserMetadata(metadata)
     guard metadata[ToolDefinition.privateKnowledgeScopeKey] == nil,
       metadata[AgentManager.agentMetadataKey] == nil,
       metadata[AgentManager.soulSnapshotMetadataKey] == nil,

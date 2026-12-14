@@ -32,6 +32,14 @@
 | [Generative Agents](https://arxiv.org/abs/2304.03442) · [DREAM](https://arxiv.org/abs/2608.05170) | 관찰·기억·다음 행동을 구별한다. 사용자가 고른 목적지를 실제 방문이나 활동 완료로 기록하지 않는다. |
 | [Orchestrated Reality](https://arxiv.org/abs/2606.16014) · [DolphinBench](https://arxiv.org/abs/2609.24971) | 응답 문구와 외부 효과를 분리하고 실제 행동 결과로 검토한다. 모델은 게임 원장이나 사용자 동의를 직접 수정할 수 없다. |
 
+## 어느 시점까지 유효한가
+
+| 판단 | 적용한 기준 |
+| --- | --- |
+| 장면과 발화 | [한국어 공감 연구](https://aclanthology.org/2025.sicon-1.6/)는 모호한 관계 단서와 과도한 공감을, [PERC](https://aclanthology.org/2026.findings-eacl.172/)는 화자별 문맥 구분을 다룬다. 사용자의 표현을 인물 본인의 감정이나 관계의 증거로 저장하지 않는다. |
+| 분기와 장기 기억 | [대화 분기 사례](https://openai.github.io/openai-agents-python/beta/sessions/advanced_sqlite_session/)와 [장기 기억의 범위](https://github.com/langchain-ai/docs/blob/main/src/oss/concepts/memory.mdx)를 참고했다. Runo는 복사한 과거 메시지의 저장 여부를 원래 대화에서 판단한다. 분기 이후 직접 쓴 말은 분기한 대화에서 선택한다. |
+| 과거 사건과 현재 선택 | [LongMemEval](https://github.com/xiaowu0162/LongMemEval)은 지식 갱신과 답변 보류를 구분한다. [Graphiti](https://github.com/getzep/graphiti)는 사실의 유효 기간을 관리한다. Runo에서는 호스트가 시각과 순번을 확인한 사건만 제공하고 실제 행동 직전에 선택이 유효한지 다시 확인한다. |
+
 ## 적용 순서
 
 1. 앱에서 현재 계정·세계·시점의 유효한 사건만 선택한다. 정정·취소·삭제는 원장을 소유한 앱이 처리한다.

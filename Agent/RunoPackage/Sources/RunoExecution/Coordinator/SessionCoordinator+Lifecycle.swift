@@ -107,6 +107,7 @@ extension SessionCoordinator {
     guard sessionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
       throw AgentError.invalidConfiguration("Session identifier must not be empty.")
     }
+    try TurnOrigin.validateUserMetadata(metadata)
     let selectedModelID = modelRuntime.modelDescriptor.id
     try resourceValidator.validateUserMessage(userMessage)
     try await store.prepare()

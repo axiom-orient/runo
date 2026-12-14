@@ -76,6 +76,7 @@ struct RuntimeResourceValidator: Sendable {
     }
 
     func validateUserMessage(_ message: AgentMessage) throws {
+        try TurnOrigin.validateUserMetadata(message.metadata)
         guard message.role == .user else {
             throw AgentError.invalidConfiguration("Only a user message can start or continue a session.")
         }

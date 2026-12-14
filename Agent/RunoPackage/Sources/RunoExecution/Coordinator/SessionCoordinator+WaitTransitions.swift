@@ -38,6 +38,7 @@ extension SessionCoordinator {
         responseContinuation: ResponseContinuationPolicy?
     ) async throws -> SessionSnapshot {
         let hasPrompt = userPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        try TurnOrigin.validateUserMetadata(requestMetadata)
         if hasPrompt {
             try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
         }
@@ -65,7 +66,6 @@ extension SessionCoordinator {
             return try await advanceLoadedSnapshot(resumedSnapshot)
         }
 
-        try resourceValidator.validateUserPrompt(userPrompt)
         let promptReduction = try SessionSnapshotTransitions.appendingUserPrompt(
             userPrompt,
             requestMetadata: requestMetadata,

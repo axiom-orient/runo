@@ -1,5 +1,9 @@
 # Runo 출시 판단
 
+## 2026-12-14 · SwiftPM 0.2.2
+
+[로컬 검사 기록](../verification/current/turn-origin-20261214/results.json)은 분기 후 기억 저장, 자동 이어쓰기 표시, 대기 해제와 장면 적용을 다룬다. 커널과 관리형 실행 검사는 일부 겹친다. 실제 모델의 답변 품질과 외부 서비스는 확인하지 않았다. 선별 검사 114개와 독립 커널 검사 23개가 통과했다. 전체 출시 상태는 **BLOCKED**다.
+
 ## 2026-12-13 · SwiftPM 0.2.1
 
 **전체 출시 상태는 BLOCKED다.** [SwiftPM 0.2.1](../PACKAGING.md#version-and-release-boundary)은 소스 배포 범위다. [이번 검사 기록](../verification/current/runo-0.2.1/results.json)에 대상 소스, 명령과 결과를 함께 남겼다.

@@ -10,6 +10,7 @@ extension SessionCoordinator {
         metadata: [String: JSONValue]
     ) async throws -> AgentCommandReceipt {
         try validateCommand(identity)
+        try TurnOrigin.validateUserMetadata(metadata)
         guard input.isEmpty == false else {
             throw AgentError.invalidConfiguration("Queued input must not be empty.")
         }
@@ -51,6 +52,7 @@ extension SessionCoordinator {
         metadata: [String: JSONValue]
     ) async throws -> AgentCommandReceipt {
         try validateCommand(identity)
+        try TurnOrigin.validateUserMetadata(metadata)
         guard messageID.isEmpty == false, input.isEmpty == false else {
             throw AgentError.invalidConfiguration("Edit identifiers and input must not be empty.")
         }
@@ -150,6 +152,7 @@ extension SessionCoordinator {
         metadata: [String: JSONValue]
     ) async throws -> AgentCommandReceipt {
         try validateCommand(identity)
+        try TurnOrigin.validateUserMetadata(metadata)
         guard newSessionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
             throw AgentError.invalidConfiguration("Fork session identifier must not be empty.")
         }
@@ -168,7 +171,7 @@ extension SessionCoordinator {
                 "title": title.map(JSONValue.string) ?? .null,
                 "metadata": .object(metadata),
             ])
-            let recordedIntent = source.metadata["native-agent.command.forkIntents"]?
+            let recordedIntent = source.metadata[TurnOrigin.forkIntentsKey]?
                 .objectValue?[identity.operationID]
 
             if let recordedIntent {
@@ -206,7 +209,7 @@ extension SessionCoordinator {
                     "throughMessageIndex": throughMessageIndexValue,
                     "intent": recordedIntent,
                 ])
-                guard existing.metadata["native-agent.command.fork"] == expectedProvenance else {
+                guard existing.metadata[TurnOrigin.forkKey] == expectedProvenance else {
                     throw AgentError.invariantViolation(
                         "Fork target exists without matching operation identity."
                     )
@@ -239,9 +242,12 @@ extension SessionCoordinator {
                     metadata: [:]
                 )
             }
+            // Tool turns are omitted. Only this actual prefix length separates
+            // inherited history from later inputs in the new conversation.
             var forkMetadata = metadata
+            forkMetadata[TurnOrigin.inheritedCountKey] = .integer(Int64(transcript.count))
             forkMetadata[ConversationScope.key] = source.metadata[ConversationScope.key]
-            forkMetadata["native-agent.command.fork"] = .object([
+            forkMetadata[TurnOrigin.forkKey] = .object([
                 "operationID": .string(identity.operationID),
                 "sourceSessionID": .string(sessionID),
                 "throughMessageIndex": throughMessageIndexValue,
@@ -260,9 +266,9 @@ extension SessionCoordinator {
             )
 
             var sourceMetadata = commandMetadata(identity, in: source.metadata)
-            var intents = sourceMetadata["native-agent.command.forkIntents"]?.objectValue ?? [:]
+            var intents = sourceMetadata[TurnOrigin.forkIntentsKey]?.objectValue ?? [:]
             intents[identity.operationID] = intent
-            sourceMetadata["native-agent.command.forkIntents"] = .object(intents)
+            sourceMetadata[TurnOrigin.forkIntentsKey] = .object(intents)
             let sourceReduction = try SessionReducer.reduce(
                 .recordCommand(sourceMetadata, updatedAt: timestamp),
                 state: source

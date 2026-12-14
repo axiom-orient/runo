@@ -1,5 +1,9 @@
 # Runo 구현 검토
 
+## SwiftPM 0.2.2
+
+[발화 출처와 분기](../../Agent/RunoPackage/docs/SPEC.md#발화-출처와-분기)를 실행 계층에서 검증한다. 분기 전에 입력한 발화는 원래 대화에서만 기억으로 선택할 수 있다.
+
 ## SwiftPM 0.2.1
 
 새 모델을 추가해도 기존 앱의 인증이나 기본 경로가 바뀌지 않도록 했다. 두 [텍스트 제공자](../../Providers/RemoteText/README.md)는 요청과 응답만 변환한다. 실행과 대화 기록은 기존 Runtime과 Session이 맡는다. 한쪽만 선택하거나 둘 다 제외할 수 있다. [예제](../../Examples/RemoteTextExample/README.md)는 별도 실행 패키지로 분리했다.

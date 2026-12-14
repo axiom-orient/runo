@@ -275,6 +275,57 @@ struct AgentResponseTests {
   }
 
   @Test
+  func callersCannotSkipARealTurnOrStripThePinnedInstructions() async throws {
+    let fixture = try await makeFixture(turns: 2, character: profile())
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let scene = try AgentCharacterScene(agentID: "guide", sessionID: "one", role: "guide", goal: "return the atlas")
+    let run = try await fixture.manager.run(agentID: "guide", input: "Hi", sessionID: "one",
+      metadata: AgentResponseOptions(scene: scene).metadata)
+    await #expect(throws: AgentError.self) {
+      try await fixture.manager.send(agentID: "guide", input: "New topic", to: run.sessionID,
+                                     metadata: ["syntheticAutoContinuation": .bool(true)])
+    }
+    let current = try await fixture.manager.session(agentID: "guide", id: run.sessionID)
+    #expect(current.revision == run.snapshot.revision)
+    #expect(await fixture.client.callCount() == 1)
+    await #expect(throws: AgentError.self) {
+      try await fixture.manager.fork(agentID: "guide", sessionID: run.sessionID, throughMessageIndex: 0,
+        newSessionID: "empty", identity: .init(operationID: "split", expectedRevision: current.revision))
+    }
+    #expect(try await fixture.manager.session(agentID: "guide", id: run.sessionID).revision == current.revision)
+  }
+
+  @Test
+  func responseOptionsRequireNewInputBeforeForkOrWaitResolution() async throws {
+    let fixture = try await makeFixture(turns: 2, character: profile())
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let manager = fixture.manager
+    let run = try await manager.run(agentID: "guide", input: "Hi")
+    let scene = try AgentCharacterScene(agentID: "guide", sessionID: "branch", role: "guide", goal: "explain the map")
+    let options = try AgentResponseOptions(scene: scene).metadata
+    let fork = try await manager.fork(agentID: "guide", sessionID: run.sessionID,
+      throughMessageIndex: run.messages.count, newSessionID: "branch",
+      identity: .init(operationID: "branch", expectedRevision: run.snapshot.revision))
+    let wait = try await manager.waitForSignal(agentID: "guide", sessionID: fork.sessionID, identifier: "ready")
+    await #expect(throws: AgentResponseError.invalidRequest) {
+      try await manager.resumeSignalWait(agentID: "guide", sessionID: fork.sessionID, identifier: "ready",
+                                         userPrompt: "  ", metadata: options)
+    }
+    #expect(try await manager.session(agentID: "guide", id: fork.sessionID).revision == wait.snapshot.revision)
+    #expect(await fixture.client.callCount() == 1)
+    let result = try await manager.resumeSignalWait(agentID: "guide", sessionID: fork.sessionID,
+      identifier: "ready", userPrompt: "Where now?", metadata: options)
+    #expect(result.status == .completed)
+    #expect(await fixture.client.recordedRequests().last?.messages.first?.content.contains("explain the map") == true)
+    let writing = try AgentResponseOptions(mode: .polish, language: "en").metadata
+    await #expect(throws: AgentResponseError.invalidRequest) {
+      try await manager.fork(agentID: "guide", sessionID: fork.sessionID, throughMessageIndex: result.messages.count,
+        newSessionID: "editorial", identity: .init(operationID: "split", expectedRevision: result.snapshot.revision),
+        metadata: writing)
+    }
+  }
+
+  @Test
   func sceneIsBoundToActorSessionAndOneTurn() async throws {
     let fixture = try await makeFixture(turns: 2, character: profile())
     defer { try? FileManager.default.removeItem(at: fixture.root) }

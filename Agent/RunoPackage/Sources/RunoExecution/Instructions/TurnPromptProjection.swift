@@ -17,7 +17,7 @@ struct TurnPromptProjection {
   ) async throws -> Self? {
     guard let augmentor else { return nil }
     let users = snapshot.messages.filter {
-      $0.role == .user && $0.metadata[ResponseContinuationMetadata.syntheticRequestKey] != .bool(true)
+      $0.role == .user && !ResponseContinuationMetadata.isSyntheticContinuation($0)
     }
     guard let user = users.last else { return nil }
     let prefix = Array(snapshot.messages.prefix(while: { $0.role == .system }))

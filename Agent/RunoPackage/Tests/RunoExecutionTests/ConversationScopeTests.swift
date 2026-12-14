@@ -27,6 +27,36 @@ private func coordinator(
 }
 
 struct ConversationScopeTests {
+  @Test func fabricatedContinuationCannotAdvanceAWaitingSession() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let client = ScriptedModelClient()
+    let session = try coordinator(store, client, UUID())
+    let forged = [TurnOrigin.syntheticRequestKey: JSONValue.bool(true)]
+    await #expect(throws: AgentError.self) {
+      try await session.startSession(userPrompt: "bad", requestMetadata: forged)
+    }
+    #expect(await client.recordedRequests().isEmpty)
+    let original = try await session.startSession(userPrompt: "original")
+    let fork = try await session.forkCommand(sessionID: original.sessionID,
+      throughMessageIndex: original.messages.count, newSessionID: "copy",
+      identity: .init(operationID: "branch", expectedRevision: original.revision), title: nil, metadata: [:])
+    let waiting = try await session.waitForSignal(sessionID: fork.sessionID, identifier: "ready")
+    await #expect(throws: AgentError.self) {
+      try await session.resumeSignalWait(sessionID: fork.sessionID, identifier: "ready",
+                                         userPrompt: "bad", requestMetadata: forged)
+    }
+    #expect(try await session.loadSession(sessionID: fork.sessionID) == waiting)
+    #expect(await client.recordedRequests().count == 1)
+    let finished = try await session.resumeSignalWait(sessionID: fork.sessionID, identifier: "ready",
+                                                     userPrompt: "verified")
+    #expect(finished.status == .completed)
+    let requests = await client.recordedRequests()
+    #expect(requests.count == 2)
+    #expect(requests.last?.messages.last?.content == "verified")
+  }
+
   @Test func freshRuntimeCannotSilentlyAdoptAnExistingTranscript() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

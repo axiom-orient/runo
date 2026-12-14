@@ -17,6 +17,6 @@ SDK/계정/실제 inference는 이 package 밖에 둔다.
 swift test -Xswiftc -warnings-as-errors
 ```
 
-[전체 계약](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/SPEC.md) · [출시 판단](https://github.com/axiom-orient/runo/blob/v0.2.1/docs/production/QUALIFICATION.md)
+[전체 계약](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/SPEC.md) · [출시 판단](https://github.com/axiom-orient/runo/blob/v0.2.2/docs/production/QUALIFICATION.md)
 
 ModelClient는 generate와 stream을 모두 명시적으로 구현해야 한다. generate-only 기본 stream 구현은 제공하지 않는다.

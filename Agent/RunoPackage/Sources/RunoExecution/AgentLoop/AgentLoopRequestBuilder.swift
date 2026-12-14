@@ -19,6 +19,9 @@ struct AgentLoopRequestBuilder: Sendable {
         }
         metadata.removeValue(forKey: PromptAugmentationRequest.localContextKey)
         metadata.removeValue(forKey: ConversationScope.key)
+        metadata.removeValue(forKey: TurnOrigin.forkKey)
+        metadata.removeValue(forKey: TurnOrigin.forkIntentsKey)
+        metadata.removeValue(forKey: TurnOrigin.inheritedCountKey)
         return metadata
     }
 

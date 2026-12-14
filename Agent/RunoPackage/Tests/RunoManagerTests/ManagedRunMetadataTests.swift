@@ -10,6 +10,8 @@ import Testing
       AgentManager.agentMetadataKey, AgentManager.soulSnapshotMetadataKey,
       AgentManager.skillSnapshotMetadataKey, AgentManager.responseSnapshotMetadataKey,
       AgentManager.executionSnapshotMetadataKey,
+      TurnOrigin.syntheticRequestKey, TurnOrigin.forkKey,
+      TurnOrigin.forkIntentsKey, TurnOrigin.inheritedCountKey,
     ] {
       let metadata: [String: JSONValue] = [key: .string("caller-owned")]
       #expect(throws: AgentError.self) { try ManagedRunMetadata.validateCaller(metadata) }

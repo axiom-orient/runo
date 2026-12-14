@@ -67,8 +67,8 @@ public struct ResponseContinuationPolicy: Codable, Sendable, Equatable {
 }
 
 enum ResponseContinuationMetadata {
+  static let syntheticRequestKey = TurnOrigin.syntheticRequestKey
   static let policyKey = "responseContinuationPolicy"
-  static let syntheticRequestKey = "syntheticAutoContinuation"
   static let syntheticPrompt =
     "Continue from the previous response. Do not repeat completed content. Finish the response."
 
