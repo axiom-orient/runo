@@ -1,0 +1,14 @@
+Copyright © Axient Inc.
+
+Source-adapted from https://github.com/axiom-orient/lino
+Verified upstream revision: c42848cf50b1ab84ec386bc0338117492d652d9b
+Only stateless inference, HTTP validation/error values and redirect rejection are included.
+Inference.swift is an additive local Lino change, not claimed to exist at the upstream revision.
+No conversation, automatic router, Apple model, Account or credential store is copied.
+
+Runo-local adaptation (2026-12-05): strict complete zero-price parsing; removed unused
+account/subscription error cases, raw error-body storage and duplicate error parsing.
+The upstream revision identifies provenance, not byte identity of the adapted source.
+
+Runo 0.2.1 local changes include consent-bound catalog access, bounded response
+delivery, explicit cancellation completion, response validation and error metadata filtering.
