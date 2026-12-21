@@ -59,6 +59,10 @@ struct SkillPathPolicy: Sendable {
     }
 
     func sanitizeRelativeSkillPath(_ rawValue: String, kind: String) throws -> String {
+        try Self.canonicalRelativeSkillPath(rawValue, kind: kind)
+    }
+
+    static func canonicalRelativeSkillPath(_ rawValue: String, kind: String) throws -> String {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw AgentError.invalidToolCall("\(kind.capitalized) path must not be empty")

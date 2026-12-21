@@ -98,6 +98,10 @@ public struct SkillScriptResponse: Codable, Hashable, Sendable {
 }
 
 public protocol SkillScriptRunner: Sendable {
+    /// Explicit opt-in for a ready local-pure adapter. Returning true promises
+    /// no external effects, network access, or secret use for this skill.
+    func supportsManagedScriptExecution(for skill: ManagedSkill) async -> Bool
+
     func run(
         skill: ManagedSkill,
         scriptURL: URL,
@@ -106,6 +110,11 @@ public protocol SkillScriptRunner: Sendable {
         secret: String?,
         context: ToolExecutionContext
     ) async throws -> SkillScriptResponse
+}
+
+public extension SkillScriptRunner {
+    // Existing or unsupported custom implementations are not implicitly enabled.
+    func supportsManagedScriptExecution(for skill: ManagedSkill) async -> Bool { false }
 }
 
 public protocol SkillIntentService: Sendable {

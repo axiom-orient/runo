@@ -113,8 +113,44 @@ package struct ASKRuntimeQueryService: Sendable {
         return SearchResult(query: query, hits: Array(hits.prefix(limit)))
     }
 
+    /// The audited runtime path preserves the existing event and failure semantics.
     package func query(_ question: String, requestedAt: String, fileBackSlug: String?) throws -> QueryResult {
+        let result = try queryResult(question, requestedAt: requestedAt, fileBackSlug: fileBackSlug)
+        try ASKRuntimeEventService(root: root).recordEvent(
+            OperationLogEntry(
+                logID: stableID(prefix: "log", parts: ["query", requestedAt, question]),
+                occurredAt: requestedAt,
+                opKind: "query",
+                summary: "query executed: " + String(question.prefix(96))
+            )
+        )
+        return result
+    }
+
+    package func readQuery(_ question: String, requestedAt: String, fileBackSlug: String?) throws -> QueryResult {
+        // Audited queries validate the timestamp while recording the event
+        // (`requireTimestamp` stages). Mirror the same stages for this field
+        // without creating an event or a vault.
+        guard !requestedAt.isEmpty else {
+            throw ASKError.validation("field `requested_at` must not be empty")
+        }
+        guard requestedAt.count >= 20 else {
+            throw ASKError.validation("field `requested_at` must look like RFC3339")
+        }
+        guard ASKTimestamp.isValidRFC3339(requestedAt) else {
+            throw ASKError.validation("field `requested_at` must be valid RFC3339")
+        }
+        return try queryResult(question, requestedAt: requestedAt, fileBackSlug: fileBackSlug)
+    }
+
+    private func queryResult(_ question: String, requestedAt: String, fileBackSlug: String?) throws -> QueryResult {
         let hits = try search(question, limit: 12).hits
+        return try Self.buildQueryResult(question, requestedAt: requestedAt, fileBackSlug: fileBackSlug, hits: hits)
+    }
+
+    private static func buildQueryResult(
+        _ question: String, requestedAt: String, fileBackSlug: String?, hits: [SearchHitSummary]
+    ) throws -> QueryResult {
         let selectedHits = chooseQueryAnswerHits(question: question, hits: hits).selected
         let support = buildQuerySupportMaterial(question: question, selectedHits: selectedHits)
 
@@ -129,15 +165,6 @@ package struct ASKRuntimeQueryService: Sendable {
         } else {
             fileBackPatch = nil
         }
-
-        try ASKRuntimeEventService(root: root).recordEvent(
-            OperationLogEntry(
-                logID: stableID(prefix: "log", parts: ["query", requestedAt, question]),
-                occurredAt: requestedAt,
-                opKind: "query",
-                summary: "query executed: " + String(question.prefix(96))
-            )
-        )
 
         return QueryResult(
             question: question,

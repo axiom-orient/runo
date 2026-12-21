@@ -162,11 +162,12 @@ func importRemoteSkillInstallsCompletePackageAndMarksScriptsUnavailableOnIOS() a
     #expect(
         FileManager.default.fileExists(
             atPath: skillDirectory.appendingPathComponent("scripts/index.js").path))
-    #expect(prompt.contains("execution unavailable on iOS"))
+    #expect(prompt.contains("Imported scripts are available as reference files only."))
+    #expect(!prompt.contains("unavailable on iOS"))
     #expect(runResult.toolName == "run_js")
     #expect(runResult.isError)
     #expect(
-        runResult.renderedContent.contains("script or external-tool execution is unavailable on iOS"))
+        runResult.renderedContent.contains("Imported scripts are available as reference files only."))
     #expect(runResult.metadata["executionSupport"]?.stringValue == "unavailableOnMobile")
     #expect(runResult.metadata["errorCode"]?.stringValue == ToolFailureCode.unsupported.rawValue)
     #expect((await runner.recordedInvocations()).isEmpty)

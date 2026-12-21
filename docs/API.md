@@ -26,12 +26,34 @@
 
 [RunoPersona](../Agent/RunoPersona/README.md)의 `Persona.turn`에 이번 관계와 호스트가 허용한 행동, 실제 참가 기록을 전달한다. `move`는 행동, `history`는 허용된 공동 이력의 횟수·주제 집합·첫 시각과 최근 시각, `memory`는 언급할 사건 한 건이다. 새 주제에 다른 경험을 곁들이지 않으려면 `recall: .sameTopic`을 지정한다. 같은 결과의 `reaction(to:)`로 첫마디와 설명, 기다릴 때의 반응을 구한다. 생성형 대화가 필요하면 호스트가 [AgentCharacterScene](../Agent/RunoPackage/docs/AGENT_MANAGEMENT.md#캐릭터의-현재-장면)에 이번 목표와 회상 근거를 담는다. 두 기능을 독립적으로 사용할 수 있다.
 
+## 스킬 실행과 도구 연결
+
+루트 SwiftPM의 `RunoSkills`는 스킬 계약, `RunoSkillsWeb`은 로컬 WebKit 실행기다. 파일·OS 작업은 `RunoTools`, 브라우저와 HTML은 `RunoBrowser`와 `RunoHTML`, 웹 도구는 `RunoWeb`을 선택한다. 제품을 추가해도 실행 권한이 생기지 않는다.
+
+`read_skill_file`에는 `skill_name`과 `load_skill`이 반환한 `path`를 전달한다. `character_offset`의 기본값은 0이다. `max_characters`의 기본값은 16,384이며 1부터 32,768까지 허용한다. 다음 요청에는 같은 파일과 `output.nextCharacterOffset`을 사용한다. 이 값이 null이면 종료한다. 전체 파일의 `contentSHA256`이 달라지면 두 결과를 이어 붙이지 않는다. [읽기 계약](SPEC.md#스킬-파일-읽기)
+
+`run_js`는 비어 있지 않은 `skill_name`과 `script_name`을 요구한다. 기본 진입점을 쓰려면 `index.html`을 명시한다. `data` 생략과 빈 문자열은 `{}`로 처리한다. 잘못된 JSON은 실행 전에 거부한다. `ToolExecutionDurationEvent.succeeded`는 도구가 오류를 반환하거나 예외를 던지면 false다. 외부 변경의 확정 여부는 효과 기록에서 확인한다.
+
+로컬 실행기는 선택한 스킬의 실행 가능 여부, 대상 플랫폼, 비밀값과 요청 권한을 검사한다. HTML 문서(.html, .htm)는 허용된 경로에서 연다. 독립 .js는 최대 8 MiB의 UTF-8 소스를 읽고 빈 문서에서 정책 설치를 확인한 뒤 실행한다. 두 형식 모두 `window.runoRun(inputJSON, "")`을 정의하고 `SkillScriptResponse`로 해석할 수 있는 JSON 문자열이나 객체를 반환해야 한다. 참조 전용 스크립트는 실행할 수 없다.
+
+앱은 `AgentUIController`의 저장소 기반 생성자 또는 `onDevice`에 필요한 실행기만 전달한다. `skillScriptRunner`에 `DefaultSkillScriptRunner.make()`를 전달하면 지원하는 로컬 스크립트만 노출한다. `skillIntentRouter`에는 승인 대상과 실행 범위가 고정된 `SkillIntentRouterService`를 전달한다. 직접 조립하는 `AgentManager`에서는 같은 라우터를 `skillIntentService`로 전달한다. 기본 설정은 실행기를 등록하지 않는다. 스킬 문서 열람과 동작 실행은 별개다.
+
+Agent가 호출한 실행기는 `ToolExecutionContext.sessionID`와 `callID`를 함께 받는다. 호스트가 직접 만든 문맥의 `callID`는 nil이다. 외부 변경은 수신처의 계정·작업공간 범위에서 두 값과 요청 내용을 함께 기록한다. 같은 키에 다른 입력이 오면 거부한다. 응답이 유실되면 `inspectRecovery`에서 받은 기록과 수신처의 실제 처리 결과를 대조하고 `resolveToolEffect`로 확정한다. 새 호출 ID나 서로 다른 저장소의 같은 ID까지 자동으로 중복 제거하지 않는다.
+
 ## 요청과 복구
+
+[공개 API 예제](../Examples/AgentExample/README.md)는 `AgentDataStore.directory(url).storage`와 앱이 소유한 `ModelRuntime`을 사용한다. `Agent(modelRuntime:storage:tools:approval:)`에서 `.deferToHost`를 선택하면 앱이 저장된 요청을 확인한 후 `resolveApproval`로 결정한다. 같은 요청 ID를 다시 제출해도 종료된 세션에서 작업이 반복되지 않는다.
 
 - 새 텍스트 대화는 `AgentManager.run(agentID:input:expectedProvider:sessionID:title:metadata:)`에 화면의 선택을 전달할 수 있다. 저장된 선택이 달라졌으면 모델을 불러오기 전에 중단한다.
 - 기존 대화는 `AgentManager.send(agentID:input:to:expectedRevision:metadata:)`에 표시한 세션의 revision을 전달한다. 모델을 준비하기 전과 세션에 쓰기 권한을 얻은 뒤에 확인한다. 기존 인자 형식도 유지한다.
 - [ChatGPT 실행기](../Providers/ChatGPT/TextProvider/README.md)는 대화를 현재 로그인과 연결한다. 다시 로그인한 경우 기존 대화를 자동으로 새 계정으로 보내지 않는다. 새 대화를 시작하거나, 사용자가 기존 대화의 전송 대상을 명시적으로 바꿔야 한다. [계정별 전송 조건](../Agent/RunoPackage/docs/SPEC.md#계정별-저장과-전송)을 따른다.
 - 제거한 도구의 결과를 확인할 때는 `inspectRecovery`에서 원래 호출을 읽고, 앱이 외부 결과를 확인한 경우에만 `resolveToolEffect(..., continueRunning: false)`로 기록한다. 실행 재개는 별도 선택이다. [승인과 복구 계약](../Agent/RunoPackage/docs/SPEC.md#승인-대상과-실행-결과)을 따른다.
+
+- 모델 요청이 시작된 뒤 응답을 받기 전에 중단됐고 **대기도 아직 저장되지 않은** 경우에는 일반 계속/다시 보내기를 하지 않는다. 화면이 읽은 대화의 ID와 판본을 `AgentManager.discoverInterruptedModelInvocation(agentID:sessionID:expectedRevision:)`에 전달한다. 다른 판본·조회 실패는 빈 결과가 아니다. 미확정 항목이 있으면 현재 요청 ID와 같은 판본을 사용자 선택 후 `prepareModelInvocationRecovery`에 넘긴다. 이 동작은 기존 대기를 복원할 뿐 모델 실행이나 상태 확정을 하지 않는다. `RunoView`는 복원한 대기에서 별도로 ‘응답 대기 종료’를 받는다. 종료는 외부에서 이미 일어난 일을 취소했다는 뜻이 아니다.
+
+## 실행 접근과 소유권
+
+`ModelRuntimeAccess`는 enum에서 struct로 바뀌었다. 기존 `.owned(runtime)`·`.borrowed(runtime)` 호출은 같은 이름의 static 함수로 유지되지만 `case .owned(let runtime)` 같은 패턴 매칭은 더 이상 컴파일되지 않는다. `access.runtime`은 수명을 제어할 수 없는 `ModelRuntimeExecution` 투영이며 예약·실행·상태 조회와 해당 run의 해제만 노출한다. runtime 전체 취소·종료는 raw `ModelRuntime`을 가진 소유자가 수행하고, `access.release()`는 owned runtime만 종료한다. `ModelRuntime`은 `ModelRuntimeExecutionSource`를 따르므로 기존처럼 초기화 인자로 직접 전달할 수 있다.
 
 ## 개인 지식
 

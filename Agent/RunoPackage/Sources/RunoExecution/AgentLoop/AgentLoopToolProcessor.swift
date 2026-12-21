@@ -43,7 +43,13 @@ struct AgentLoopToolProcessor: Sendable {
             )
         }
 
-        guard let executor = try await registry.invocationExecutor(for: call) else {
+        let boundExecutor: (any ToolExecutor)?
+        do {
+            boundExecutor = try await registry.invocationExecutor(for: call)
+        } catch let failure as ToolPreflightFailure where failure.code == .invalidInput {
+            return try await recordInvalidBinding(failure, call: call, definition: definition, snapshot: snapshot)
+        }
+        guard let executor = boundExecutor else {
             throw AgentError.toolNotFound(call.name)
         }
         let approval = try await resolveApproval(
@@ -82,22 +88,14 @@ struct AgentLoopToolProcessor: Sendable {
                 to: approvedSnapshot
             )
         case .replay(let message, let artifacts):
-            await recordEffectDecision(.replay, reason: "completed effect replayed", call: call, definition: definition, snapshot: approvedSnapshot)
-            let replayedReduction = try transitions.appendingReplayedToolResult(
-                message: message,
-                definition: definition,
-                artifacts: artifacts,
-                to: approvedSnapshot
-            )
-            let entries = replayedReduction.snapshot.messages.last.map {
-                [SessionJournal.Entry.toolResult($0)]
-            } ?? []
-            return try await snapshotWriter.persist(
-                replayedReduction,
-                journalEntries: entries
+            return try await replay(
+                call, definition: definition, message: message, artifacts: artifacts,
+                snapshot: approvedSnapshot
             )
         }
 
+        // Cancellation observed before admission must not leave a potentially-started mutation.
+        try Task.checkCancellation()
         let startedRecord = try await effectLedger.markStarted(
             call: call,
             definition: definition,
@@ -109,7 +107,7 @@ struct AgentLoopToolProcessor: Sendable {
         var executorReturned = false
         do {
             try Task.checkCancellation()
-            let result = try await executor.execute(call: call, context: context)
+            let result = try await executor.execute(call: call, context: context.forCall(call.id))
             executorReturned = true
             // Cancellation stops future work, not observation of an effect that already returned.
             // Persist its result/artifacts/receipt before propagating the cancellation below.
@@ -120,7 +118,7 @@ struct AgentLoopToolProcessor: Sendable {
                     toolName: call.name,
                     capabilityID: definition.capabilityID,
                     durationSeconds: ProcessInfo.processInfo.systemUptime - startedUptime,
-                    succeeded: true,
+                    succeeded: !result.isError,
                     createdAt: now()
                 )
             )
@@ -214,6 +212,64 @@ struct AgentLoopToolProcessor: Sendable {
     }
 
 
+    private func recordInvalidBinding(
+        _ failure: ToolPreflightFailure, call: ToolCall, definition: ToolDefinition, snapshot: SessionSnapshot
+    ) async throws -> SessionSnapshot {
+        let decision: ToolEffectLedger.Decision
+        do {
+            decision = try await effectLedger.decision(for: call, definition: definition, sessionID: snapshot.sessionID)
+            if case .execute = decision {
+                let waitingForThisCall = snapshot.waitState?.approvalRequest?.toolCall.id == call.id
+                let recorded = try await approvalLedger.recordedDecision(sessionID: snapshot.sessionID, callID: call.id)
+                guard !waitingForThisCall, recorded == nil else {
+                    throw ToolBindingAdmissionHold.blocked(
+                        .invalidToolCall("The previously reviewed intent cannot be admitted: \(failure.cause)"))
+                }
+            }
+        } catch let hold as ToolBindingAdmissionHold {
+            throw hold
+        } catch is CancellationError {
+            throw ToolBindingAdmissionHold.cancelled
+        } catch let error as AgentError {
+            throw ToolBindingAdmissionHold.blocked(error)
+        } catch {
+            throw ToolBindingAdmissionHold.blocked(.effectLedgerFailure(error.localizedDescription))
+        }
+
+        switch decision {
+        case .replay:
+            // A matching call receipt does not prove that the current binding is the one previously approved.
+            throw ToolBindingAdmissionHold.blocked(
+                .invalidToolCall("The completed tool result cannot be restored with the current tool binding."))
+        case .block(_, let message):
+            throw ToolBindingAdmissionHold.blocked(.invariantViolation(message))
+        case .execute:
+            return try await appendToolErrorAndSave(
+                callID: call.id, toolName: call.name, content: failure.localizedDescription,
+                metadata: toolFailureMetadata(for: failure), definition: definition, to: snapshot)
+        }
+    }
+
+    func replay(
+        _ call: ToolCall,
+        definition: ToolDefinition,
+        message: AgentMessage,
+        artifacts: [ArtifactRecord],
+        snapshot: SessionSnapshot
+    ) async throws -> SessionSnapshot {
+        await recordEffectDecision(
+            .replay, reason: "completed effect replayed", call: call, definition: definition,
+            snapshot: snapshot
+        )
+        let reduction = try transitions.appendingReplayedToolResult(
+            message: message, definition: definition, artifacts: artifacts, to: snapshot
+        )
+        let entries = reduction.snapshot.messages.last.map {
+            [SessionJournal.Entry.toolResult($0)]
+        } ?? []
+        return try await snapshotWriter.persist(reduction, journalEntries: entries)
+    }
+
     func reject(
         _ call: ToolCall,
         content: String,
@@ -227,5 +283,19 @@ struct AgentLoopToolProcessor: Sendable {
             definition: registry.definition(named: call.name),
             to: snapshot
         )
+    }
+}
+
+
+/// A binding check cannot safely replace an existing or unreadable decision.
+enum ToolBindingAdmissionHold: Error, Sendable {
+    case cancelled
+    case blocked(AgentError)
+
+    func rethrowCause() throws -> Never {
+        switch self {
+        case .cancelled: throw CancellationError()
+        case .blocked(let error): throw error
+        }
     }
 }

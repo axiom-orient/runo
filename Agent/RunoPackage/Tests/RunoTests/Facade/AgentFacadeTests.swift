@@ -666,7 +666,11 @@ struct AgentFacadeTests {
         let call = ToolCall(id: "host-review", name: "app.commit", arguments: .object([:]))
         let model = ScriptedModelClient(scriptedTurns: [])
         let executions = InvocationCounter()
-        let tool = AgentTool(name: call.name, description: "Commit application state.", approvalPolicy: .requireApproval) { _ in
+        let tool = AgentTool(
+            name: call.name, description: "Commit application state.",
+            inputSchema: ToolSchema.object(properties: ["note": ToolSchema.string()]),
+            approvalPolicy: .requireApproval
+        ) { _ in
             await executions.increment()
             return .object(["result": .string("committed")])
         }
@@ -682,8 +686,66 @@ struct AgentFacadeTests {
         let resolved = try await agent.resolveApproval(
             sessionID: sessionID, requestID: approval.id, decision: .approved(reason: nil))
         #expect(resolved.messages.last?.toolCallID == call.id)
-        #expect(await model.callCount() == 0)
+        #expect(await model.recordedRequests().isEmpty)
         #expect(await executions.value() == 1)
+
+        let originalReceipt = try #require(try await agent.toolEffect(sessionID: sessionID, callID: call.id))
+        #expect(originalReceipt.status == .completed)
+        let originalEvents = try await store.loadEvents(sessionID: sessionID)
+        let changedPayload = ToolCall(id: call.id, name: call.name, arguments: ["note": .string("changed")])
+
+        for duplicate in [call, changedPayload] {
+            await #expect(throws: ModelGenerationFailure(
+                .malformedEvent, "Tool call identifier \(call.id) is already used in this session."
+            )) {
+                _ = try await agent.executeTool(duplicate, in: sessionID)
+            }
+        }
+        #expect(try await agent.session(id: sessionID) == resolved.snapshot)
+        #expect(try await store.loadEvents(sessionID: sessionID) == originalEvents)
+        #expect(try await agent.toolEffect(sessionID: sessionID, callID: call.id) == originalReceipt)
+        #expect(try await agent.pendingApproval(sessionID: sessionID) == nil)
+        #expect(await executions.value() == 1)
+        #expect(await model.recordedRequests().isEmpty)
+
+        let timeWait = try await agent.waitUntil(
+            sessionID: sessionID, resumeAt: Date(timeIntervalSince1970: 1), identifier: "due-host-review")
+        let timeWaitEvents = try await store.loadEvents(sessionID: sessionID)
+        #expect(timeWait.snapshot.waitState?.kind == .time)
+        await #expect(throws: ModelGenerationFailure(
+            .malformedEvent, "Tool call identifier \(call.id) is already used in this session."
+        )) {
+            _ = try await agent.executeTool(call, in: sessionID)
+        }
+        let emptyID = ToolCall(id: "", name: call.name, arguments: call.arguments)
+        await #expect(throws: ModelGenerationFailure(
+            .malformedEvent, "A tool call must carry a non-empty identifier."
+        )) {
+            _ = try await agent.executeTool(emptyID, in: sessionID)
+        }
+        #expect(try await agent.session(id: sessionID) == timeWait.snapshot)
+        #expect(try await store.loadEvents(sessionID: sessionID) == timeWaitEvents)
+        #expect(try await agent.toolEffect(sessionID: sessionID, callID: call.id) == originalReceipt)
+        #expect(await executions.value() == 1)
+        #expect(await model.recordedRequests().isEmpty)
+
+        let next = ToolCall(id: "next-host-review", name: call.name, arguments: call.arguments)
+        let secondWait = try await agent.executeTool(next, in: sessionID)
+        let secondApproval = try #require(try await agent.pendingApproval(sessionID: sessionID))
+        let advancedEvents = try await store.loadEvents(sessionID: sessionID)
+        #expect(advancedEvents.filter {
+            $0.kind == .waitCleared
+                && $0.payload["waitState"]?["identifier"]?.stringValue == "due-host-review"
+        }.count == 1)
+        #expect(secondWait.status == .waiting)
+        #expect(secondApproval.toolCall == next)
+        let second = try await agent.resolveApproval(
+            sessionID: sessionID, requestID: secondApproval.id, decision: .approved(reason: nil))
+        #expect(second.messages.last?.toolCallID == next.id)
+        #expect(try await agent.toolEffect(sessionID: sessionID, callID: next.id)?.status == .completed)
+        #expect(try await agent.toolEffect(sessionID: sessionID, callID: call.id) == originalReceipt)
+        #expect(await executions.value() == 2)
+        #expect(await model.recordedRequests().isEmpty)
     }
 
     @Test

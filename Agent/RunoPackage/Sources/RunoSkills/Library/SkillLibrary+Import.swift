@@ -172,7 +172,7 @@ extension SkillLibrary {
         if hasScriptDirectory || hasExecutableFile || mentionsToolExecution {
             return (
                 .unavailableOnMobile,
-                "Installed with reference files, but script or external-tool execution is unavailable on iOS."
+                ManagedSkill.referenceOnlyScriptsReason
             )
         }
         return (.available, "")

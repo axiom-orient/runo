@@ -13,7 +13,7 @@ public struct Agent: Sendable {
   private let instructions: String?
 
   public init(
-    modelRuntime: ModelRuntime,
+    modelRuntime: any ModelRuntimeExecutionSource,
     storage: AgentStorage,
     instructions: String? = nil,
     capabilities: [any AgentCapability] = [],
@@ -27,7 +27,7 @@ public struct Agent: Sendable {
   ) throws {
     self.instructions = instructions
     self.coordinator = try Self.makeCoordinator(
-      modelRuntime: modelRuntime,
+      modelRuntime: modelRuntime.execution,
       storage: storage,
       capabilities: capabilities,
       toolPacks: toolPacks,
@@ -41,7 +41,7 @@ public struct Agent: Sendable {
   }
 
   public init(
-    modelRuntime: ModelRuntime,
+    modelRuntime: any ModelRuntimeExecutionSource,
     appName: String,
     appGroupIdentifier: String? = nil,
     appGroupContainerURL: URL? = nil,
@@ -66,7 +66,7 @@ public struct Agent: Sendable {
     )
     self.instructions = instructions
     self.coordinator = try Self.makeCoordinator(
-      modelRuntime: modelRuntime,
+      modelRuntime: modelRuntime.execution,
       storage: storage,
       capabilities: capabilities,
       toolPacks: toolPacks,
@@ -107,6 +107,16 @@ public struct Agent: Sendable {
       )
     }
     return AgentRun(snapshot: snapshot)
+  }
+
+  /// Managed host-only preflight, committed with the user turn before inference.
+  package func run(
+    _ input: String, sessionID: String?, title: String?, metadata: [String: JSONValue],
+    requestMetadata: [String: JSONValue], initialRead: ToolCall
+  ) async throws -> AgentRun {
+    AgentRun(snapshot: try await coordinator.startSession(sessionID: sessionID, userPrompt: input,
+      systemPrompt: instructions, title: title, metadata: metadata,
+      requestMetadata: requestMetadata, initialRead: initialRead))
   }
 
   /// Starts a durable session with typed provider-neutral content.
@@ -491,7 +501,7 @@ public struct Agent: Sendable {
   }
 
   private static func makeCoordinator(
-    modelRuntime: ModelRuntime,
+    modelRuntime: ModelRuntimeExecution,
     storage: AgentStorage,
     capabilities: [any AgentCapability],
     toolPacks: [any ToolPack],

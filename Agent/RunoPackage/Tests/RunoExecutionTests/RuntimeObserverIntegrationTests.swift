@@ -24,7 +24,7 @@ private actor ObserverExecutionCounter {
   }
 }
 
-private actor RecordingRuntimeObserver: RuntimeObserver {
+actor RecordingRuntimeObserver: RuntimeObserver {
   private var modelStreamEvents: [ModelInvocationStreamEvent] = []
   private var decisionEvents: [ToolEffectDecisionEvent] = []
   private var durationEvents: [ToolExecutionDurationEvent] = []
@@ -111,6 +111,7 @@ private struct ObserverToolPack: ToolPack {
   let packID = "toolpack.observer"
   let definition: ToolDefinition
   let counter: ObserverExecutionCounter
+  var returnsError = false
 
   func executors() -> [any ToolExecutor] {
     [
@@ -119,16 +120,18 @@ private struct ObserverToolPack: ToolPack {
         return .text(
           callID: call.id,
           toolName: call.name,
-          content: "run-\(invocation)"
+          content: "run-\(invocation)",
+          isError: returnsError
         )
       }
     ]
   }
 }
 
-@Test
-func runtimeObserverReceivesExecuteReplayAndDurationEvents() async throws {
+@Test(arguments: [false, true])
+func runtimeObserverReceivesExecuteAndDurationForOneTool(returnsError: Bool) async throws {
   let tempRoot = makeObserverTempRoot()
+  defer { try? FileManager.default.removeItem(at: tempRoot) }
   let store = ApplicationSupportSessionStore(rootURL: tempRoot)
   let counter = ObserverExecutionCounter()
   let observer = RecordingRuntimeObserver()
@@ -142,16 +145,9 @@ func runtimeObserverReceivesExecuteReplayAndDurationEvents() async throws {
     ),
     approvalPolicy: .automatic
   )
-  let repeatedCall = ToolCall(id: "call-1", name: definition.name, arguments: ["content": "alpha"])
+  let call = ToolCall(id: "call-1", name: definition.name, arguments: ["content": "alpha"])
   let provider = ScriptedModelClient(scriptedTurns: [
-    ModelTurn(
-      content: "first",
-      toolCalls: [repeatedCall]
-    ),
-    ModelTurn(
-      content: "second",
-      toolCalls: [repeatedCall]
-    ),
+    ModelTurn(content: "first", toolCalls: [call]),
     ModelTurn(content: "done"),
   ])
 
@@ -159,7 +155,7 @@ func runtimeObserverReceivesExecuteReplayAndDurationEvents() async throws {
     modelClient: provider,
     approvalRouter: AllowAllApprovalRouter(),
     runtimeStore: store,
-    toolPacks: [ObserverToolPack(definition: definition, counter: counter)],
+    toolPacks: [ObserverToolPack(definition: definition, counter: counter, returnsError: returnsError)],
     observer: observer
   )
 
@@ -168,9 +164,11 @@ func runtimeObserverReceivesExecuteReplayAndDurationEvents() async throws {
   let durations = await observer.durations()
 
   #expect(await counter.value() == 1)
-  #expect(decisions.map(\.decision) == [.execute, .replay])
+  #expect(decisions.map(\.decision) == [.execute])
+  #expect(decisions.map(\.callID) == [call.id])
+  #expect(durations.map(\.callID) == [call.id])
   #expect(durations.count == 1)
-  #expect(durations.first?.succeeded == true)
+  #expect(durations.first?.succeeded == !returnsError)
   #expect((durations.first?.durationSeconds ?? 0) >= 0)
 }
 

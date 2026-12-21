@@ -57,11 +57,11 @@ struct ValidatedEffectKey: Sendable, Hashable {
     let rawValue: String
 
     init(_ rawValue: String) throws {
-        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.isEmpty == false else {
+        guard !rawValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AgentError.persistenceFailure("Invalid effect key.")
         }
-        self.rawValue = value
+        // SQLite persists the original key. Trimming it on lookup can select another receipt.
+        self.rawValue = rawValue
     }
 }
 

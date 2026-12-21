@@ -36,6 +36,9 @@ enum BrowserSemanticBridge {
 
       const pageRevision = () => `${token}:${revision}`;
       const changed = () => { revision += 1; };
+      // A restored document may keep its heap and document token.
+      globalThis.addEventListener("pagehide", changed);
+      globalThis.addEventListener("pageshow", event => { if (event.persisted) changed(); });
       const elementID = element => {
         let id = ids.get(element);
         if (!id) {
@@ -99,7 +102,8 @@ enum BrowserSemanticBridge {
           const bounded = truncateUTF8(segment, remainingBytes);
           fragments.push(bounded.text);
           remainingBytes -= encoder.encode(bounded.text).byteLength;
-          if (bounded.truncated || raw.length > candidateLimit || remainingBytes === 0) {
+          // An exact fit is complete unless another visible fragment is found.
+          if (bounded.truncated || raw.length > candidateLimit) {
             return { text: fragments.join(""), truncated: true };
           }
         }
@@ -200,6 +204,14 @@ enum BrowserSemanticBridge {
       else document.addEventListener("DOMContentLoaded", startObserver, { once: true });
 
       globalThis.__runoBrowserBridge = Object.freeze({
+        readDocumentStamp() {
+          const location = document.location;
+          // Never return a path, userinfo, query or fragment to the host.
+          const origin = !location ? null
+            : ["http:", "https:"].includes(location.protocol) ? location.origin
+            : location.href === "about:blank" ? "about:blank" : location.protocol;
+          return { pageRevision: pageRevision(), origin };
+        },
         observe(options) {
           const maximumVisibleTextBytes = Math.max(1, Number(options.maximumVisibleTextBytes) || 1);
           const maximumElements = Math.max(1, Number(options.maximumElements) || 1);

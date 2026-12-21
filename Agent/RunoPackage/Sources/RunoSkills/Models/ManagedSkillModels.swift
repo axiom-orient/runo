@@ -165,6 +165,16 @@ public struct ManagedSkill: Codable, Hashable, Sendable, Identifiable {
         executionSupport == .available
     }
 
+    static let referenceOnlyScriptsReason = "Imported scripts are available as reference files only."
+
+    /// Projects the legacy stored script status without claiming which host is running.
+    public var scriptExecutionUnavailableReason: String? {
+        guard !isExecutionAvailable else { return nil }
+        let oldReason = "Installed with reference files, but script or external-tool execution is unavailable on iOS."
+        return executionSupportReason.isEmpty || executionSupportReason == oldReason
+            ? Self.referenceOnlyScriptsReason : executionSupportReason
+    }
+
     public var requiresExplicitHostPolicy: Bool {
         capabilityRequirements.requiresExplicitHostPolicy || requiresSecret
     }

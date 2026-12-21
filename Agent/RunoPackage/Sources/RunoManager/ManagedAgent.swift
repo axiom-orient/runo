@@ -286,6 +286,23 @@ public struct ManagedAgent: Sendable {
     try await manager.pendingModelInvocation(agentID: id, sessionID: sessionID)
   }
 
+  /// Reads an interrupted invocation without changing the session.
+  public func discoverInterruptedModelInvocation(
+    sessionID: String
+  ) async throws -> AgentPendingModelInvocation? {
+    try await manager.discoverInterruptedModelInvocation(agentID: id, sessionID: sessionID)
+  }
+
+  /// Prepares a discovered invocation for a separate explicit resolution.
+  @discardableResult
+  public func prepareModelInvocationRecovery(
+    sessionID: String, invocationID: String, expectedRevision: Int64
+  ) async throws -> AgentRun {
+    try await manager.prepareModelInvocationRecovery(
+      agentID: id, sessionID: sessionID, invocationID: invocationID, expectedRevision: expectedRevision
+    )
+  }
+
   @discardableResult
   public func resolveModelInvocation(
     sessionID: String,

@@ -1,10 +1,11 @@
 import Foundation
 
-enum ChatGPTLocalhostCallbackError: Error, LocalizedError, Sendable {
+enum ChatGPTLocalhostCallbackError: Error, LocalizedError, Sendable, Equatable {
   case alreadyStarted
   case callbackAlreadyConsumed
   case invalidRequest
   case authorizationTimedOut
+  case listenerPermissionDenied(POSIXErrorCode)
   case callbackPortsOccupied
   case shutdownTimedOut
 
@@ -18,6 +19,8 @@ enum ChatGPTLocalhostCallbackError: Error, LocalizedError, Sendable {
       "The sign-in callback request was invalid."
     case .authorizationTimedOut:
       "The authorization request timed out."
+    case .listenerPermissionDenied(let code):
+      "The host denied the ChatGPT sign-in listener on 127.0.0.1 (POSIX \(code.rawValue)). Check the host's incoming TCP permission."
     case .callbackPortsOccupied:
       "The configured sign-in callback ports are occupied."
     case .shutdownTimedOut:

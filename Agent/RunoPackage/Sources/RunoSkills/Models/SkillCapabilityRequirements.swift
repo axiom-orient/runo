@@ -1,6 +1,22 @@
 import Foundation
 import RunoDomain
 
+/// Where a Skill's declared actions must execute. This is a requirement, not a permission grant.
+public enum SkillExecutionTarget: String, Codable, Hashable, Sendable {
+    case mobileApp = "mobile-app"
+    case desktopHost = "desktop-host"
+
+    package static var currentLocal: Self? {
+#if os(iOS) && !targetEnvironment(macCatalyst)
+        .mobileApp
+#elseif os(macOS) || os(Linux)
+        .desktopHost
+#else
+        nil
+#endif
+    }
+}
+
 public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
     public let requiresNetwork: Bool
     public let allowedDomains: Set<String>
@@ -9,6 +25,7 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
     public let requiresExternalNavigation: Bool
     public let bridgeIntents: Set<String>
     public let hostIntents: Set<String>
+    public let executionTarget: SkillExecutionTarget?
 
     public init(
         requiresNetwork: Bool = false,
@@ -17,7 +34,8 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
         requiresCameraOrMicrophone: Bool = false,
         requiresExternalNavigation: Bool = false,
         bridgeIntents: Set<String> = [],
-        hostIntents: Set<String> = []
+        hostIntents: Set<String> = [],
+        executionTarget: SkillExecutionTarget? = nil
     ) {
         self.requiresNetwork = requiresNetwork
         self.allowedDomains = Set(allowedDomains.map(Self.normalizedDomain).filter { !$0.isEmpty })
@@ -26,6 +44,7 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
         self.requiresExternalNavigation = requiresExternalNavigation
         self.bridgeIntents = Set(bridgeIntents.map(Self.normalizedIntentName).filter { !$0.isEmpty })
         self.hostIntents = Set(hostIntents.map(Self.normalizedIntentName).filter { !$0.isEmpty })
+        self.executionTarget = executionTarget
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -36,6 +55,7 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
         case requiresExternalNavigation
         case bridgeIntents
         case hostIntents
+        case executionTarget
     }
 
     public init(from decoder: any Decoder) throws {
@@ -47,7 +67,9 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
             requiresCameraOrMicrophone: try container.decode(Bool.self, forKey: .requiresCameraOrMicrophone),
             requiresExternalNavigation: try container.decode(Bool.self, forKey: .requiresExternalNavigation),
             bridgeIntents: try container.decode(Set<String>.self, forKey: .bridgeIntents),
-            hostIntents: try container.decode(Set<String>.self, forKey: .hostIntents)
+            hostIntents: try container.decode(Set<String>.self, forKey: .hostIntents),
+            executionTarget: container.contains(.executionTarget)
+                ? try container.decode(SkillExecutionTarget.self, forKey: .executionTarget) : nil
         )
     }
 
@@ -60,9 +82,14 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
         try container.encode(requiresExternalNavigation, forKey: .requiresExternalNavigation)
         try container.encode(sortedBridgeIntents, forKey: .bridgeIntents)
         try container.encode(sortedHostIntents, forKey: .hostIntents)
+        try container.encodeIfPresent(executionTarget, forKey: .executionTarget)
     }
 
     public static let none = SkillCapabilityRequirements()
+
+    package func matchesExecutionTarget(_ target: SkillExecutionTarget?) -> Bool {
+        executionTarget == nil || executionTarget == target
+    }
 
     public var requiresExplicitHostPolicy: Bool {
         requiresNetwork
@@ -106,11 +133,12 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
         if hostIntents.isEmpty == false {
             parts.append("host-intents(\(sortedHostIntents.joined(separator: ",")))")
         }
+        if let executionTarget { parts.append("execution-target(\(executionTarget.rawValue))") }
         return parts.isEmpty ? "none" : parts.joined(separator: ", ")
     }
 
     public var jsonValue: JSONValue {
-        .object([
+        var fields: [String: JSONValue] = [
             "requiresNetwork": .bool(requiresNetwork),
             "allowedDomains": .array(sortedAllowedDomains.map(JSONValue.string)),
             "requiresPersistentStorage": .bool(requiresPersistentStorage),
@@ -119,7 +147,9 @@ public struct SkillCapabilityRequirements: Codable, Hashable, Sendable {
             "bridgeIntents": .array(sortedBridgeIntents.map(JSONValue.string)),
             "hostIntents": .array(sortedHostIntents.map(JSONValue.string)),
             "requiresExplicitHostPolicy": .bool(requiresExplicitHostPolicy)
-        ])
+        ]
+        if let executionTarget { fields["executionTarget"] = .string(executionTarget.rawValue) }
+        return .object(fields)
     }
 
     private static func normalizedDomain(_ value: String) -> String {

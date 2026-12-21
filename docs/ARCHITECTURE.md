@@ -31,6 +31,8 @@ Runo의 `LinoProvider`는 서버 연결만 담당한다. 독립 Lino의 자동 �
 
 ## Composition·의존 방향
 
+아래는 소스 조립 관계이며, 실제 원격 배포 제품과 로컬 패키지 선택 범위는 [SwiftPM 배포 안내](PACKAGING.md#remote-product)를 따른다.
+
 ```text
 Host composition
 ├─ NativeLanguageModels → ModelSession → ModelRuntime → LanguageModelCore

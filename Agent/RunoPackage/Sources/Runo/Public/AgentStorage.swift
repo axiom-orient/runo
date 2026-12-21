@@ -94,6 +94,13 @@ public struct AgentStorage: Sendable {
         return try await summaryStore.listSessionSummaries(limit: limit, offset: offset)
     }
 
+    /// Returns a newest known owner/scope match or a distinct confirmed-empty/unknown result.
+    public func latestSessionInScope(_ scope: SessionMetadataScope) async throws -> SessionScopeLookup {
+        guard let summaryStore = store as? any SessionSummaryStore else { return .unconfirmed }
+        try await store.prepare()
+        return try await summaryStore.latestSessionInScope(scope)
+    }
+
     public func session(id sessionID: String) async throws -> SessionSnapshot {
         try await store.prepare()
         guard let snapshot = try await store.loadSnapshot(sessionID: sessionID) else {

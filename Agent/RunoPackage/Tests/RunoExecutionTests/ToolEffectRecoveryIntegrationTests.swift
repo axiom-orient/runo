@@ -78,7 +78,7 @@ private func makePendingRecoverySession(
     store: ApplicationSupportSessionStore,
     sessionID: String,
     call: ToolCall,
-    effectStatus: EffectStatus,
+    effectStatus: EffectStatus?,
     sessionStatus: SessionStatus = .running
 ) async throws {
     try await store.prepare()
@@ -104,6 +104,7 @@ private func makePendingRecoverySession(
         failure: failure
     )
     try await store.createSession(snapshot, events: [], effects: [])
+    guard let effectStatus else { return }
     let error = effectStatus == .failed ? "process interrupted after provider failure" : nil
     try await store.saveEffect(
         EffectRecord(
@@ -119,6 +120,253 @@ private func makePendingRecoverySession(
             error: error
         )
     )
+}
+
+private struct HistoricalToolProbe: ToolPack, ApprovalBindingExecutor, ApprovalRouter {
+    let packID = "toolpack.historical-probe"
+    let definition: ToolDefinition
+    let bindings = RecoveryExecutionCounter()
+    let approvals = RecoveryExecutionCounter()
+    let executions = RecoveryExecutionCounter()
+
+    func executors() -> [any ToolExecutor] { [self] }
+
+    func bindForApproval(_ call: ToolCall) async throws -> ClosureToolExecutor {
+        await bindings.increment()
+        return ClosureToolExecutor(definition: definition) { call, context in
+            try await self.execute(call: call, context: context)
+        }
+    }
+
+    func resolve(request: ApprovalRequest) async -> ApprovalDecision {
+        await approvals.increment()
+        return .approved(reason: "Unexpected reapproval in recovery fixture.")
+    }
+
+    func execute(call: ToolCall, context: ToolExecutionContext) async throws -> ToolResult {
+        await executions.increment()
+        return .text(callID: call.id, toolName: call.name, content: "Unexpected recovery execution.")
+    }
+}
+
+private func historicalRejectedToolOriginSnapshot(
+    sessionID: String,
+    calls: [ToolCall],
+    timestamp: Date,
+    origin: RejectedToolOriginFixture
+) -> SessionSnapshot {
+    SessionSnapshot(
+        sessionID: sessionID,
+        status: .running,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        messages: [
+            AgentMessage(id: "user-seed", role: .user, content: "test", createdAt: timestamp),
+            AgentMessage(
+                id: "historical-assistant",
+                role: .assistant,
+                content: "unsuccessful",
+                createdAt: timestamp,
+                toolCalls: calls,
+                metadata: origin.metadata,
+                stopReason: origin.stopReason
+            )
+        ]
+    )
+}
+
+enum HistoricalTruncatedReceipt: CaseIterable, Equatable, Sendable {
+    case absent, approvedOnly, started, completed, malformedCompletion
+}
+
+@Test(arguments: HistoricalTruncatedReceipt.allCases, RejectedToolOriginFixture.allCases)
+func historicalRejectedToolOriginFollowsOnlyVerifiedToolReceipts(
+    receipt: HistoricalTruncatedReceipt,
+    origin: RejectedToolOriginFixture
+) async throws {
+    let root = recoveryTempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let timestamp = Date(timeIntervalSince1970: 1_726_001_700)
+    let sessionID = "historical-tool-recovery"
+    let definition = recoveryDefinition()
+    let call = ToolCall(id: "old-call", name: definition.name, arguments: ["content": "fixture"])
+    let snapshot = historicalRejectedToolOriginSnapshot(
+        sessionID: sessionID, calls: [call], timestamp: timestamp, origin: origin)
+    let request = ApprovalRequest(sessionID: sessionID, toolCall: call, definition: definition, createdAt: timestamp)
+    let resultMessage = AgentMessage(
+        id: "prior-result", role: .tool, content: "prior execution result", createdAt: timestamp,
+        toolCallID: receipt == .malformedCompletion ? "other-call" : call.id, toolName: call.name
+    )
+    let approval: EffectRecord? = receipt == .approvedOnly ? .completed(
+        sessionID: sessionID, scope: .approval, key: call.id, effectType: ApprovalEffectLedger.effectType,
+        createdAt: timestamp, updatedAt: timestamp, input: try JSONValue.encode(request),
+        result: try JSONValue.encode(ApprovalDecision.approved(reason: "previously approved")),
+        metadata: [
+            "requestID": .string(request.id),
+            "toolName": .string(call.name),
+            "capabilityID": .string(definition.capabilityID.rawValue)
+        ]
+    ) : nil
+    let toolReceipt: EffectRecord?
+    switch receipt {
+    case .absent, .approvedOnly:
+        toolReceipt = nil
+    case .started, .completed, .malformedCompletion:
+        let started = try ToolEffectLedgerPolicy.makeStartedRecord(
+            call: call, definition: definition, sessionID: sessionID, timestamp: timestamp
+        )
+        toolReceipt = receipt == .started ? started : try ToolEffectLedgerPolicy.makeTerminalRecord(
+            from: started, call: call, definition: definition, sessionID: sessionID,
+            outcome: .completed(message: resultMessage, artifacts: []), timestamp: timestamp
+        )
+    }
+    try await store.prepare()
+    try await store.createSession(snapshot, events: [], effects: [approval, toolReceipt].compactMap { $0 })
+
+    let probe = HistoricalToolProbe(definition: definition)
+    let provider = ScriptedModelClient(scriptedTurns: [ModelTurn(content: "continued after replay")])
+    let coordinator = try SessionCoordinator(
+        modelClient: provider, approvalRouter: probe, runtimeStore: store, toolPacks: [probe],
+        configuration: RuntimeConfiguration(safetyPolicy: .durable)
+    )
+    let inspection = try await coordinator.inspectRecovery(sessionID: sessionID)
+    let item = try #require(inspection.pendingToolEffects.first)
+    #expect(inspection.snapshot == snapshot)
+    #expect(inspection.pendingToolEffects.count == 1)
+    #expect(item.call == call)
+    #expect(item.effectRecord == toolReceipt)
+
+    switch receipt {
+    case .absent, .approvedOnly, .malformedCompletion:
+        #expect(item.disposition == .invalid)
+        let detail: String
+        if receipt == .malformedCompletion {
+            detail = "Invalid completed tool effect payload for call \(call.id)."
+            #expect(throws: AgentError.persistenceFailure(detail)) {
+                _ = try ToolEffectLedgerPolicy.decision(
+                    record: toolReceipt, call: call, definition: definition, sessionID: sessionID
+                )
+            }
+        } else {
+            detail = origin.expectedRestoredRejection
+        }
+        #expect(item.detail == detail)
+        await #expect(throws: AgentError.invariantViolation(detail)) {
+            _ = try await coordinator.run(sessionID: sessionID)
+        }
+        #expect(try await coordinator.loadSession(sessionID: sessionID) == snapshot)
+        #expect(try await store.loadEvents(sessionID: sessionID).isEmpty)
+        #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id) == toolReceipt)
+        #expect(await provider.recordedRequests().isEmpty)
+    case .started:
+        #expect(item.disposition == .reconciliationRequired)
+        let settled = try await coordinator.resolvePendingToolEffect(
+            sessionID: sessionID, callID: call.id,
+            resolution: .completed(.text(callID: call.id, toolName: call.name, content: "host verified"))
+        )
+        #expect(settled.messages.dropLast().elementsEqual(snapshot.messages))
+        #expect(settled.messages.last?.content == "host verified")
+        #expect(settled.messages.last?.metadata["effectReconciled"]?.boolValue == true)
+        #expect(await provider.recordedRequests().isEmpty)
+    case .completed:
+        #expect(item.disposition == .replayable)
+        let completed = try await coordinator.run(sessionID: sessionID)
+        #expect(completed.status == .completed)
+        #expect(completed.messages.starts(with: snapshot.messages))
+        let replayed = try #require(completed.messages.first(where: { $0.role == .tool }))
+        #expect(replayed.content == resultMessage.content)
+        #expect(replayed.metadata["effectReplayed"]?.boolValue == true)
+        #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id) == toolReceipt)
+        #expect(await provider.recordedRequests().count == 1)
+    }
+    #expect(try await store.loadEffect(sessionID: sessionID, scope: .approval, key: call.id) == approval)
+    #expect(await probe.bindings.value() == 0)
+    #expect(await probe.approvals.value() == 0)
+    #expect(await probe.executions.value() == 0)
+}
+
+@Test(arguments: [false, true], RejectedToolOriginFixture.allCases)
+func historicalRejectedToolOriginBlocksApprovalButPreservesExplicitDenial(
+    hasRejectedSibling: Bool,
+    origin: RejectedToolOriginFixture
+) async throws {
+    let root = recoveryTempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let timestamp = Date(timeIntervalSince1970: 1_726_001_700)
+    let sessionID = "historical-approval"
+    let definition = recoveryDefinition()
+    let call = ToolCall(id: "pending", name: definition.name, arguments: ["content": "fixture"])
+    let sibling = ToolCall(id: "sibling", name: definition.name, arguments: ["content": "other fixture"])
+    let request = ApprovalRequest(sessionID: sessionID, toolCall: call, definition: definition, createdAt: timestamp)
+    let running = historicalRejectedToolOriginSnapshot(
+        sessionID: sessionID, calls: hasRejectedSibling ? [call, sibling] : [call], timestamp: timestamp,
+        origin: origin
+    )
+    let waiting = running.applying(.enteredWait(.approval(request: request, createdAt: timestamp), updatedAt: timestamp))
+    try await store.prepare()
+    try await store.createSession(waiting, events: [], effects: [])
+    let probe = HistoricalToolProbe(definition: definition)
+    let provider = ScriptedModelClient(scriptedTurns: [ModelTurn(content: "responded after denial")])
+    let coordinator = try SessionCoordinator(
+        modelClient: provider, approvalRouter: probe, runtimeStore: store, toolPacks: [probe],
+        configuration: RuntimeConfiguration(safetyPolicy: .durable)
+    )
+
+    #expect(try await coordinator.pendingApprovalRequest(sessionID: sessionID) == request)
+    await #expect(throws: AgentError.invariantViolation(origin.expectedRestoredRejection)) {
+        _ = try await coordinator.resolvePendingApproval(
+            sessionID: sessionID, requestID: request.id, decision: .approved(reason: "must not apply")
+        )
+    }
+    #expect(try await coordinator.loadSession(sessionID: sessionID) == waiting)
+    #expect(try await store.loadEvents(sessionID: sessionID).isEmpty)
+    #expect(try await store.loadEffect(sessionID: sessionID, scope: .approval, key: call.id) == nil)
+    #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id) == nil)
+    #expect(await provider.recordedRequests().isEmpty)
+    #expect(await probe.bindings.value() == 0)
+    #expect(await probe.approvals.value() == 0)
+    #expect(await probe.executions.value() == 0)
+
+    let denial = ApprovalDecision.denied(reason: "explicitly declined")
+    if hasRejectedSibling {
+        // The denial is already durable; only its automatic continuation must stop.
+        await #expect(throws: AgentError.invariantViolation(origin.expectedRestoredRejection)) {
+            _ = try await coordinator.resolvePendingApproval(
+                sessionID: sessionID, requestID: request.id, decision: denial
+            )
+        }
+    } else {
+        let completed = try await coordinator.resolvePendingApproval(
+            sessionID: sessionID, requestID: request.id, decision: denial
+        )
+        #expect(completed.status == .completed)
+    }
+
+    let current = try await coordinator.loadSession(sessionID: sessionID)
+    #expect(current.waitState == nil)
+    #expect(current.messages.starts(with: waiting.messages))
+    let error = try #require(current.messages.first(where: { $0.toolCallID == call.id }))
+    #expect(error.content == "explicitly declined")
+    #expect(error.metadata["errorCode"]?.stringValue == ToolFailureCode.permissionDenied.rawValue)
+    let deniedReceipt = try #require(try await store.loadEffect(sessionID: sessionID, scope: .approval, key: call.id))
+    #expect(try deniedReceipt.result?.decode(ApprovalDecision.self) == denial)
+    #expect(try await store.loadEvents(sessionID: sessionID).filter { $0.kind == .approvalResolved }.count == 1)
+    #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id) == nil)
+    if hasRejectedSibling {
+        #expect(current.status == .running)
+        #expect(current.revision == waiting.revision + 2)
+        #expect(current.messages.allSatisfy { $0.toolCallID != sibling.id })
+        #expect(try await store.loadEffect(sessionID: sessionID, scope: .approval, key: sibling.id) == nil)
+        #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: sibling.id) == nil)
+        #expect(await provider.recordedRequests().isEmpty)
+    } else {
+        #expect(await provider.recordedRequests().count == 1)
+    }
+    #expect(await probe.bindings.value() == 0)
+    #expect(await probe.approvals.value() == 0)
+    #expect(await probe.executions.value() == 0)
 }
 
 @Test
@@ -373,6 +621,83 @@ private func makeRecoveryCoordinator(
         toolPacks: [RecoveryToolPack(definition: definition, counter: counter)],
         configuration: RuntimeConfiguration(safetyPolicy: .durable)
     )
+}
+
+private actor ReceiptPublishedBetweenRetryClaims: SessionExecutionClaimStore {
+    let store: ApplicationSupportSessionStore
+    let receipt: EffectRecord
+    private(set) var acquisitions = 0
+
+    init(store: ApplicationSupportSessionStore, receipt: EffectRecord) {
+        self.store = store
+        self.receipt = receipt
+    }
+
+    func acquireExecutionClaim(sessionID: String) async throws -> SessionExecutionClaim {
+        acquisitions += 1
+        if acquisitions == 2 {
+            // Model a previous owner starting the effect and losing its result
+            // between a separate recovery inspection and retry claim.
+            let peer = try await store.acquireExecutionClaim(sessionID: sessionID)
+            do {
+                try await store.saveEffect(receipt)
+            } catch {
+                try await store.releaseExecutionClaim(peer)
+                throw error
+            }
+            try await store.releaseExecutionClaim(peer)
+        }
+        return try await store.acquireExecutionClaim(sessionID: sessionID)
+    }
+
+    func releaseExecutionClaim(_ claim: SessionExecutionClaim) async throws {
+        try await store.releaseExecutionClaim(claim)
+    }
+}
+
+@Test(arguments: [false, true])
+func retryInspectsEffectsUnderItsExecutionClaim(alreadyStarted: Bool) async throws {
+    let root = recoveryTempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let sessionID = "session-atomic-retry"
+    let definition = recoveryDefinition()
+    let call = ToolCall(id: "call-atomic-retry", name: definition.name, arguments: ["content": "alpha"])
+    try await makePendingRecoverySession(
+        store: store, sessionID: sessionID, call: call, effectStatus: alreadyStarted ? .started : nil
+    )
+    let before = try #require(try await store.loadSnapshot(sessionID: sessionID))
+    let receipt = try ToolEffectLedgerPolicy.makeStartedRecord(
+        call: call, definition: definition, sessionID: sessionID, timestamp: before.updatedAt
+    )
+    let claims = ReceiptPublishedBetweenRetryClaims(store: store, receipt: receipt)
+    let model = ScriptedModelClient(scriptedTurns: [ModelTurn(content: "done")])
+    let counter = RecoveryExecutionCounter()
+    let coordinator = try SessionCoordinator(
+        modelRuntime: makeTestModelRuntime(model),
+        approvalRouter: AllowAllApprovalRouter(),
+        runtimeStore: store,
+        executionClaimStore: claims,
+        toolPacks: [RecoveryToolPack(definition: definition, counter: counter)]
+    )
+    let identity = AgentCommandIdentity(operationID: "atomic-retry", expectedRevision: before.revision)
+    if alreadyStarted {
+        await #expect(throws: AgentError.invariantViolation(
+            "Retry is blocked until pending effects, approvals, or waits are resolved."
+        )) {
+            _ = try await coordinator.retryCommand(sessionID: sessionID, identity: identity)
+        }
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == before)
+    } else {
+        let result = try await coordinator.retryCommand(sessionID: sessionID, identity: identity)
+        #expect(result.status == .completed)
+        #expect(result.messages.last?.content == "done")
+    }
+    let effect = try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id)
+    #expect(effect?.status == (alreadyStarted ? .started : .completed))
+    #expect(await claims.acquisitions == 1)
+    #expect(await counter.value() == (alreadyStarted ? 0 : 1))
+    #expect(await model.callCount() == (alreadyStarted ? 0 : 1))
 }
 
 @Test

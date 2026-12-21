@@ -15,9 +15,11 @@ extension SessionCoordinator {
             throw AgentError.invalidConfiguration("Queued input must not be empty.")
         }
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
+            let (snapshot, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             try validate(identity, for: snapshot)
             try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
+            try requireClearModelInvocation(admission, operation: "Queueing input")
             let message = AgentMessage(
                 id: idGenerator(),
                 role: .user,
@@ -57,12 +59,14 @@ extension SessionCoordinator {
             throw AgentError.invalidConfiguration("Edit identifiers and input must not be empty.")
         }
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
+            let (snapshot, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             try validate(identity, for: snapshot)
             try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
             guard snapshot.messages.contains(where: { $0.id == messageID && $0.role == .user }) else {
                 throw AgentError.invariantViolation("Edit target is not a user message.")
             }
+            try requireClearModelInvocation(admission, operation: "Editing input")
             var messageMetadata = metadata
             messageMetadata["native-agent.command.editOf"] = .string(messageID)
             let message = AgentMessage(
@@ -95,26 +99,31 @@ extension SessionCoordinator {
         identity: AgentCommandIdentity
     ) async throws -> SessionSnapshot {
         try validateCommand(identity)
-        let inspection = try await inspectRecovery(sessionID: sessionID)
-        guard inspection.requiresHostReconciliation == false,
-              inspection.pendingToolEffects.contains(where: { $0.disposition == .invalid }) == false,
-              inspection.snapshot.waitState?.kind != .approval,
-              inspection.snapshot.waitState?.kind != .modelInvocation,
-              inspection.snapshot.waitState?.kind != .signal else {
-            throw AgentError.invariantViolation(
-                "Retry is blocked until pending effects, approvals, or waits are resolved."
-            )
-        }
-        guard inspection.snapshot.revision == identity.expectedRevision else {
-            throw AgentError.invariantViolation("Command revision is stale.")
-        }
-        guard inspection.snapshot.status == .failed || inspection.snapshot.status == .running else {
-            throw AgentError.invariantViolation("Retry requires a failed or running session.")
-        }
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
+            let (snapshot, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            // A receipt can be written without changing the conversation revision.
+            // Inspect it under the same execution claim that advances this snapshot.
+            let inspection = try await inspectRecovery(snapshot: snapshot)
+            guard inspection.requiresHostReconciliation == false,
+                  inspection.pendingToolEffects.contains(where: { $0.disposition == .invalid }) == false,
+                  snapshot.waitState?.kind != .approval,
+                  snapshot.waitState?.kind != .modelInvocation,
+                  snapshot.waitState?.kind != .signal else {
+                throw AgentError.invariantViolation(
+                    "Retry is blocked until pending effects, approvals, or waits are resolved."
+                )
+            }
+            guard snapshot.revision == identity.expectedRevision else {
+                throw AgentError.invariantViolation("Command revision is stale.")
+            }
+            guard snapshot.status == .failed || snapshot.status == .running else {
+                throw AgentError.invariantViolation("Retry requires a failed or running session.")
+            }
             try validate(identity, for: snapshot)
             try ConversationScope.validate(snapshot, modelRuntime.conversationScope)
+            // Advancing the revision would hide an unresolved request keyed to the old revision.
+            try requireClearModelInvocation(admission, operation: "Retry")
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             let marked = try SessionSnapshotTransitions.replacingMetadata(
                 commandMetadata(identity, in: snapshot.metadata),
                 in: snapshot
@@ -221,7 +230,13 @@ extension SessionCoordinator {
                 )
             }
 
+            try ToolCallIdentityPolicy.requireUnambiguousHistory(source.messages)
             try validate(identity, for: source)
+            try InitialTurnRead.requireSettledForkPrefix(in: source, count: throughMessageIndex)
+            let admission = try await loadRuntimeAdmission(
+                sessionID: sessionID, expectedRevision: source.revision
+            )
+            try requireClearModelInvocation(admission, operation: "Creating a fork")
             guard try await store.loadSnapshot(sessionID: newSessionID) == nil else {
                 throw AgentError.invariantViolation(
                     "Fork session identifier already exists: \(newSessionID)."

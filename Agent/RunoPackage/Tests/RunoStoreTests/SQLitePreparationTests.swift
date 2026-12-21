@@ -3,6 +3,18 @@ import Testing
 @testable import RunoDomain
 @testable import RunoStore
 
+@Test
+func sqliteTextRoundTripsAllUTF8Bytes() throws {
+  let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: dir) }
+  let database = try StoreSQLiteConnection(url: dir.appendingPathComponent("notes.sqlite3"))
+  let note = " 메모\u{0}끝 "
+  let rows = try database.query("SELECT ?", parameters: [.text(note)])
+  let row = try #require(rows.first)
+  #expect(try row.text(0).utf8.elementsEqual(note.utf8))
+}
+
 private func persistedFiles(_ root: URL) throws -> [String: Data] {
   let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])!
   var result: [String: Data] = [:]

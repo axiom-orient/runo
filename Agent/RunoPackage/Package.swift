@@ -45,7 +45,7 @@ let package = Package(
     .target(name: "RunoDomain", dependencies: [modelCore], swiftSettings: strict),
     .target(
       name: "RunoExecution",
-      dependencies: ["RunoDomain", modelRuntime],
+      dependencies: ["RunoDomain", modelCore, modelRuntime],
       swiftSettings: strict
     ),
     .target(
@@ -101,12 +101,13 @@ let package = Package(
     .target(name: "RunoConsensus", dependencies: ["RunoDomain"], swiftSettings: strict),
     .target(name: "RunoTools", dependencies: ["RunoDomain"], swiftSettings: strict),
     .target(name: "RunoSkills", dependencies: ["RunoDomain", modelCore], swiftSettings: strict),
+    .target(name: "RunoWebKitRules", swiftSettings: strict),
     .target(
       name: "RunoSkillsWeb",
-      dependencies: ["RunoDomain", "RunoSkills"],
+      dependencies: ["RunoDomain", "RunoSkills", "RunoWebKitRules"],
       swiftSettings: strict
     ),
-    .target(name: "RunoBrowser", dependencies: ["RunoDomain"], swiftSettings: strict),
+    .target(name: "RunoBrowser", dependencies: ["RunoDomain", "RunoWebKitRules"], swiftSettings: strict),
     .target(
       name: "RunoHTML",
       dependencies: ["RunoDomain", "RunoBrowser"],

@@ -678,11 +678,21 @@ extension SQLiteSessionStore {
         }
     }
 
-    private func persistedEffect(
+    func persistedEffect(
         sessionID: String,
         scope: EffectScope,
         key: String
     ) throws -> EffectRecord? {
+        if let zero = key.utf8.firstIndex(of: 0) {
+            // Older C-string writes stored only this prefix as the SQLite key.
+            // A mismatched receipt must block a new execution under the full key.
+            let prefix = String(decoding: key.utf8[..<zero], as: UTF8.self)
+            _ = try effectAtKey(sessionID: sessionID, scope: scope, key: prefix)
+        }
+        return try effectAtKey(sessionID: sessionID, scope: scope, key: key)
+    }
+
+    private func effectAtKey(sessionID: String, scope: EffectScope, key: String) throws -> EffectRecord? {
         let rows = try requiredDatabase.query(
             """
             SELECT payload
@@ -699,11 +709,12 @@ extension SQLiteSessionStore {
         let record = try StoreCodecs.decode(EffectRecord.self, from: row.blob(0))
         guard record.sessionID == sessionID,
               record.scope == scope,
-              record.key == key else {
+              record.key.utf8.elementsEqual(key.utf8) else {
             throw AgentError.persistenceFailure(
                 "SQLite effect record does not match its primary key."
             )
         }
+        try record.validateState()
         return record
     }
 

@@ -1028,6 +1028,53 @@ func querySessionListFiltersIDsDatesKeywordsAndLimitWithBoundedPreview() async t
 }
 
 @Test
+func latestScopeLookupDistinguishesForeignRowsFromAFirstConversation() async throws {
+  let tempRoot = makeStoreTempRoot()
+  defer { try? FileManager.default.removeItem(at: tempRoot) }
+  let store = ApplicationSupportSessionStore(rootURL: tempRoot)
+  try await store.prepare()
+
+  let ownerKey = "native-agent.agent.id"
+  let attachmentKey = "native-agent.ui.context"
+  let attachmentID = "한글\u{0000}-scope"
+  func snapshot(_ id: String, order: Int, owner: String, attachment: String?) -> SessionSnapshot {
+    var metadata: [String: JSONValue] = [ownerKey: .string(owner)]
+    if let attachment { metadata[attachmentKey] = .object(["id": .string(attachment)]) }
+    return .init(sessionID: id, createdAt: Date(timeIntervalSince1970: 1),
+                 updatedAt: Date(timeIntervalSince1970: TimeInterval(order)), metadata: metadata)
+  }
+
+  try await store.createSession(
+    snapshot("original-attachment", order: 3, owner: "owner", attachment: attachmentID),
+    events: [], effects: [])
+  try await store.createSession(
+    snapshot("standalone", order: 2, owner: "owner", attachment: nil),
+    events: [], effects: [])
+  for row in 0..<51 {
+    let sameAttachment = row.isMultiple(of: 2)
+    try await store.createSession(
+      snapshot("foreign-\(row)", order: row + 10, owner: sameAttachment ? "other" : "owner",
+               attachment: sameAttachment ? attachmentID : "other-\(row)"),
+      events: [], effects: [])
+  }
+
+  let firstPage = try await store.listSessionSummaries(limit: 50, offset: 0)
+  #expect(firstPage.count == 50 && firstPage.allSatisfy { $0.sessionID.hasPrefix("foreign-") })
+
+  let equivalent = SessionMetadataScope(ownerKey: ownerKey, ownerID: "owner",
+    attachmentKey: attachmentKey, attachmentID: attachmentID.decomposedStringWithCanonicalMapping)
+  #expect(try await store.latestSessionInScope(equivalent) == .found("original-attachment"))
+
+  let new = SessionMetadataScope(ownerKey: ownerKey, ownerID: "owner",
+    attachmentKey: attachmentKey, attachmentID: "new-attachment")
+  #expect(try await store.latestSessionInScope(new) == .confirmedEmpty)
+
+  let standalone = SessionMetadataScope(ownerKey: ownerKey, ownerID: "owner",
+    attachmentKey: attachmentKey, attachmentID: nil)
+  #expect(try await store.latestSessionInScope(standalone) == .found("standalone"))
+}
+
+@Test
 func searchSessionMessagesFiltersSessionDateKeywordAndPreservesMessageValues() async throws {
   let tempRoot = makeStoreTempRoot()
   defer { try? FileManager.default.removeItem(at: tempRoot) }

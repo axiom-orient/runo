@@ -142,6 +142,17 @@ class DistributionManifestTests(unittest.TestCase):
                                             if edge.get('product') != product]
                     self.assertTrue(distribution_errors(mutant, leaf, target))
 
+    def test_optional_agent_tools_match_leaf_products(self):
+        leaf = dump(ROOT / "Agent/RunoPackage")
+        for name in ("RunoSkills", "RunoSkillsWeb", "RunoTools", "RunoBrowser", "RunoHTML", "RunoWeb"):
+            with self.subTest(name=name):
+                for manifest in (self.root, leaf):
+                    self.assertIn(name, [p["name"] for p in manifest["products"] if p["targets"] == [name]])
+                root_target, leaf_target = (next(t for t in m["targets"] if t["name"] == name)
+                                            for m in (self.root, leaf))
+                self.assertEqual(dependency_names(root_target), dependency_names(leaf_target))
+                self.assertEqual(root_target["path"], f"Agent/RunoPackage/Sources/{name}")
+
     def test_products_select_concrete_modules_without_composition_targets(self):
         self.assertEqual(concrete_product_errors(self.root), [])
         products = {product['name'] for product in self.root['products']}

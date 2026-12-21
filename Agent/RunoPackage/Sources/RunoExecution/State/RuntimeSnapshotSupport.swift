@@ -23,6 +23,7 @@ struct RuntimeSnapshotWriter: Sendable {
     func registerLoadedSnapshotForAdvancement(
         _ snapshot: SessionSnapshot
     ) async throws {
+        try ToolCallIdentityPolicy.requireUnambiguousHistory(snapshot.messages)
         guard let resourceValidator else { return }
         let validationIndex = try resourceValidator.validatedIndex(snapshot: snapshot)
         await validationIndexes.seed(validationIndex)

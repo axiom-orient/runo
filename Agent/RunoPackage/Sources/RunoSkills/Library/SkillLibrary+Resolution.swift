@@ -33,8 +33,7 @@ package struct SkillSupportingFileSummary: Sendable, Hashable {
 extension SkillLibrary {
     public func makeSystemPrompt(basePrompt: String) async throws -> String {
         let selected = try await selectedSkills()
-        try SkillPromptLimits.validate(selected)
-        return SkillSystemPromptBuilder().build(basePrompt: basePrompt, selectedSkills: selected)
+        return try SkillSystemPromptBuilder().buildChecked(basePrompt: basePrompt, selectedSkills: selected)
     }
 
     public func skillDirectoryURL(for skill: ManagedSkill) throws -> URL {

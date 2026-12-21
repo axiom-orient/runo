@@ -3,7 +3,7 @@ import Foundation
 import LanguageModelRuntime
 
 struct AgentLoop: Sendable {
-  private let modelRuntime: ModelRuntime
+  private let modelRuntime: ModelRuntimeExecution
   private let approvalRouter: any ApprovalRouter
   private let store: any SessionRuntimeStore
   private let registry: ToolRegistry
@@ -17,7 +17,7 @@ struct AgentLoop: Sendable {
   private let idGenerator: @Sendable () -> String
 
   init(
-    modelRuntime: ModelRuntime,
+    modelRuntime: ModelRuntimeExecution,
     approvalRouter: any ApprovalRouter,
     store: any SessionRuntimeStore,
     registry: ToolRegistry,
@@ -67,14 +67,26 @@ struct AgentLoop: Sendable {
       policy: try ResponseContinuationMetadata.policy(from: initialSnapshot.metadata)
     )
     var loopGuard = ToolCallLoopGuard(messages: initialSnapshot.messages)
+    let initialRead = try InitialTurnRead.attached(to: snapshot)
+    if let initialRead, try initialRead.state(in: snapshot) == .pending {
+      guard !initialRead.hasNewUserTurn(in: snapshot) else {
+        throw AgentError.invariantViolation("A later prompt cannot replace the pending initial read.")
+      }
+      try InitialTurnRead.validate(initialRead.call, registry: registry)
+    }
+    let pendingSteps = try await pendingRecovery.plan(in: snapshot)
 
     do {
       try Task.checkCancellation()
       snapshot = try await pendingRecovery.recoverPendingToolCalls(
+        pendingSteps,
         in: snapshot,
         context: context
       )
       if snapshot.status == .waiting { return snapshot }
+      try initialRead?.requireBeforeModel(in: snapshot)
+
+      let activeInitialRead = initialRead.flatMap { $0.hasNewUserTurn(in: snapshot) ? nil : $0 }
 
       let tools = registry.definitions
       let turnPrompt = try await TurnPromptProjection.make(
@@ -84,6 +96,7 @@ struct AgentLoop: Sendable {
         userPromptOverride: turnPrompt?.userMessage)
       let contextPolicy = turnPrompt?.reservingBudget(in: configuration.contextBudgetPolicy)
         ?? configuration.contextBudgetPolicy
+      let minimumRetainedMessageIndex = activeInitialRead?.userIndex ?? turnPrompt?.minimumRetainedMessageIndex
       for _ in 0..<configuration.maxIterations {
         try Task.checkCancellation()
         if let policy = contextPolicy,
@@ -92,7 +105,7 @@ struct AgentLoop: Sendable {
             tools: tools,
             policy: policy,
             now: now(),
-            minimumRetainedMessageIndex: turnPrompt?.minimumRetainedMessageIndex
+            minimumRetainedMessageIndex: minimumRetainedMessageIndex
           )
         {
           let reduction = try transitions.applyingCompaction(compaction, to: snapshot)
@@ -125,7 +138,7 @@ struct AgentLoop: Sendable {
               policy: policy,
               now: now(),
               maximumProjectedMessages: maximumProjectedMessages,
-              minimumRetainedMessageIndex: turnPrompt?.minimumRetainedMessageIndex
+              minimumRetainedMessageIndex: minimumRetainedMessageIndex
             ) else {
               break
             }
@@ -170,6 +183,7 @@ struct AgentLoop: Sendable {
           checkpointApplied: configuration.contextBudgetPolicy != nil
         )
         let request = projection.request
+        try activeInitialRead?.requireRequestEvidence(in: request.messages)
 
         try request.validateSupportedCapabilities(modelRuntime.capabilities)
         let invocationDecision = try await modelInvocationLedger.decision(
@@ -230,10 +244,8 @@ struct AgentLoop: Sendable {
               || (modelRun?.effectState == .started && !knownModelFailure
                 && EffectFailureClassifier.certainty(for: error) == .outcomeUnknown)
             if outcomeUnknown {
-              snapshot = try await persistModelInvocationWait(
-                pending,
-                in: snapshot,
-                transitions: transitions
+              snapshot = try await snapshotWriter.persistModelInvocationWait(
+                pending, in: snapshot, updatedAt: now()
               )
             } else {
               let persistedError: any Error = cancelled
@@ -275,15 +287,28 @@ struct AgentLoop: Sendable {
           invocationRecordToComplete = nil
 
         case .uncertain(let pending):
-          snapshot = try await persistModelInvocationWait(
-            pending,
-            in: snapshot,
-            transitions: transitions
+          snapshot = try await snapshotWriter.persistModelInvocationWait(
+            pending, in: snapshot, updatedAt: now()
           )
           return snapshot
 
         case .failed(_, let message):
           throw AgentError.modelFailure(message)
+        }
+
+        do {
+          try ToolCallIdentityPolicy.validate(turn.toolCalls, against: snapshot.messages)
+        } catch {
+          if let startedRecord = invocationRecordToComplete {
+            snapshot = try await persistModelInvocationFailure(
+              startedRecord: startedRecord,
+              error: error,
+              in: snapshot,
+              transitions: transitions,
+              ledger: modelInvocationLedger
+            )
+          }
+          throw error
         }
 
         let assistantReduction = try transitions.recordingAssistantTurn(
@@ -363,6 +388,8 @@ struct AgentLoop: Sendable {
         ]
       )
       throw maxTurnsError
+    } catch let hold as ToolBindingAdmissionHold {
+      try hold.rethrowCause()
     } catch is CancellationError {
       do {
         try await persistInterruptedExecutionFailure(
@@ -423,13 +450,8 @@ struct AgentLoop: Sendable {
     try resourceValidator.validate(snapshot: initialSnapshot)
     let toolRuntime = makeToolRuntime(resourceValidator: resourceValidator)
 
-    let turn = ModelTurn(
-      content: "",
-      toolCalls: [call],
-      metadata: ["hostIssuedToolCall": .bool(true)]
-    )
     let assistantReduction = try toolRuntime.transitions.appendingAssistantTurn(
-      turn,
+      AgentLoopSnapshotTransitions.hostToolTurn(call),
       containsSensitiveToolCall: registry.containsSensitiveData(in: [call]),
       to: initialSnapshot
     )
@@ -478,6 +500,8 @@ struct AgentLoop: Sendable {
         snapshot: snapshot,
         context: context
       )
+    } catch let hold as ToolBindingAdmissionHold {
+      try hold.rethrowCause()
     } catch is CancellationError {
       do {
         try await persistInterruptedExecutionFailure(
@@ -581,27 +605,6 @@ struct AgentLoop: Sendable {
           errorType: String(reflecting: type(of: error))
         )
       ]
-    )
-  }
-
-  private func persistModelInvocationWait(
-    _ pending: PendingModelInvocation,
-    in snapshot: SessionSnapshot,
-    transitions: AgentLoopSnapshotTransitions
-  ) async throws -> SessionSnapshot {
-    let waitState = SessionWaitState.modelInvocation(
-      identifier: pending.id,
-      providerID: pending.providerID,
-      snapshotRevision: pending.snapshotRevision,
-      createdAt: pending.createdAt
-    )
-    let waitReduction = try transitions.markingWaiting(
-      waitState,
-      in: snapshot
-    )
-    return try await snapshotWriter.persist(
-      waitReduction,
-      journalEntries: [.waitEntered(waitState)]
     )
   }
 

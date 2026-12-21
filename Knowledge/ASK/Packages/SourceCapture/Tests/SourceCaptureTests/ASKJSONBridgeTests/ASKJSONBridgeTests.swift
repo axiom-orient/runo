@@ -50,6 +50,7 @@ private func sampleProjectionWrite(slug: String, title: String, body: String, ki
 
 @Test func queryToolReturnsFileBackPatchWithoutApplying() async throws {
     let root = try tempDir("ask-bridge-query")
+    defer { try? FileManager.default.removeItem(at: root) }
     let runtime = ASKRuntime(root: root)
     _ = try runtime.ensureVault()
     let playbook = sampleProjectionWrite(slug: "playbook/ask-design", title: "Ask design guidance", body: "Use a thin bridge and keep truth ownership in Ask.", kind: .playbookEntry, space: .playbook, authorityIDs: ["auth_current"])
@@ -57,12 +58,144 @@ private func sampleProjectionWrite(slug: String, title: String, body: String, ki
     let receipt = try runtime.buildReceipt(for: patch.patch, decision: .approved, decidedBy: "reviewer", decidedAt: "2026-04-07T12:21:00Z")
     _ = try runtime.apply(patch.patch, receipt)
 
+    let question = "How should I design the bridge?"
+    let requestedAt = "2026-04-07T12:22:00Z"
+    let slug = "query/bridge"
+    let arguments = try CanonicalJSON.data(for: [
+        "question": question, "requested_at": requestedAt, "file_back_slug": slug
+    ])
+    let events = root.appendingPathComponent(".ask/journal/events")
+    let logID = stableID(prefix: "log", parts: ["query", requestedAt, question])
+    let event = events.appendingPathComponent(logID + ".json")
+    let priorEvents = try FileManager.default.contentsOfDirectory(atPath: events.path).sorted()
+    let storage = ASKStorageHealthIntegration.makeVaultStorageHealthRuntime(root: root)
+    let before = try await storage.healthReport()
+    #expect(before.derivedFreshness.first?.state == .healthy)
+    // The seed writer is closed. A read of an existing WAL database may still
+    // use SQLite sidecars; verify the durable files without assuming otherwise.
+    let databaseFiles = runtime.rebuildableDatabaseURLs
+    let mirror = try #require(databaseFiles.first)
+    let sidecars = Set(databaseFiles.dropFirst().map { String($0.path.dropFirst(root.path.count + 1)) })
+    func durableFiles(_ paths: Set<String>) throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        for path in paths.subtracting(sidecars) {
+            let url = root.appendingPathComponent(path)
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            files[path] = try Data(contentsOf: url)
+        }
+        return files
+    }
+    let pathsBefore = Set(try FileManager.default.subpathsOfDirectory(atPath: root.path))
+    let filesBefore = try durableFiles(pathsBefore)
+
     let bridge = ASKJSONToolExecutor(runtime: runtime)
-    let json = try await bridge.execute(tool: "ask.query", argumentsJSON: #"{"question":"How should I design the bridge?","requested_at":"2026-04-07T12:22:00Z","file_back_slug":"query/bridge"}"#)
-    let result = try CanonicalJSON.decoder().decode(QueryResult.self, from: Data(json.utf8))
-    #expect(result.fileBackPatch?.projectionWrites.first?.slug == "query/bridge")
-    let state = try runtime.snapshot()
-    #expect(state.visibleProjections["query/bridge"] == nil)
+    let json = try await bridge.execute(tool: "ask.query", argsJSON: arguments)
+    let pathsAfter = Set(try FileManager.default.subpathsOfDirectory(atPath: root.path))
+    #expect(pathsBefore.symmetricDifference(pathsAfter).isSubset(of: sidecars))
+    #expect(try durableFiles(pathsAfter) == filesBefore)
+    print("ASK fresh mirror SQLite sidecars: \(pathsBefore.intersection(sidecars).sorted()) -> \(pathsAfter.intersection(sidecars).sorted())")
+    let result = try CanonicalJSON.decode(QueryResult.self, from: json)
+    #expect(result.fileBackPatch?.projectionWrites.first?.slug == slug)
+    #expect(try runtime.snapshot().visibleProjections[slug] == nil)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: events.path).sorted() == priorEvents)
+    #expect(try await storage.healthReport() == before)
+
+    // The direct writer still records the same event once. Compare the results
+    // before the event can change which search index is fresh.
+    let audited = try runtime.query(question, requestedAt: requestedAt, fileBackSlug: slug)
+    #expect(audited == result)
+    let eventBytes = try Data(contentsOf: event)
+    #expect(try CanonicalJSON.decode(OperationLogEntry.self, from: eventBytes) == OperationLogEntry(
+        logID: logID, occurredAt: requestedAt, opKind: "query", summary: "query executed: " + question
+    ))
+    let afterAudit = try await storage.healthReport()
+    #expect(afterAudit.canonicalGeneration.value != before.canonicalGeneration.value)
+    #expect(afterAudit.derivedFreshness.first?.state == .stale)
+
+    _ = try runtime.query(question, requestedAt: requestedAt, fileBackSlug: slug)
+    let expectedEvents = (priorEvents + [event.lastPathComponent]).sorted()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: events.path).sorted() == expectedEvents)
+    #expect(try Data(contentsOf: event) == eventBytes)
+
+    // Stale and missing mirrors both read the journal without repairing it.
+    _ = try await bridge.execute(tool: "ask.query", argsJSON: arguments)
+    #expect(try await storage.healthReport() == afterAudit)
+    try FileManager.default.removeItem(at: mirror)
+    let withoutMirror = try await bridge.execute(tool: "ask.query", argsJSON: arguments)
+    #expect(try CanonicalJSON.decode(QueryResult.self, from: withoutMirror).fileBackPatch != nil)
+    #expect(!FileManager.default.fileExists(atPath: mirror.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: events.path).sorted() == expectedEvents)
+}
+
+@Test func readOnlyQueryDoesNotBootstrapMissingVault() async throws {
+    let parent = try tempDir("ask-bridge-query-cold")
+    defer { try? FileManager.default.removeItem(at: parent) }
+    let root = parent.appendingPathComponent("absent-vault")
+    let bridge = ASKJSONToolExecutor(root: root)
+    let json = try await bridge.execute(
+        tool: "ask.query", argsJSON: Data(#"{"question":"fixture question","requested_at":"2026-04-07T12:22:00Z"}"#.utf8)
+    )
+    let result = try CanonicalJSON.decode(QueryResult.self, from: json)
+    #expect(result.results.isEmpty)
+    #expect(result.citations.isEmpty)
+    #expect(result.fileBackPatch == nil)
+    #expect(!FileManager.default.fileExists(atPath: root.path))
+
+    await #expect(throws: ASKError.self) {
+        _ = try await bridge.execute(
+            tool: "ask.query", argsJSON: Data(#"{"question":"fixture question","requested_at":"not-a-timestamp"}"#.utf8)
+        )
+    }
+    #expect(!FileManager.default.fileExists(atPath: root.path))
+}
+
+@Test func readOnlyQueryPropagatesCorruptMirrorMarker() async throws {
+    let root = try tempDir("ask-bridge-query-corrupt")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = ASKRuntime(root: root)
+    _ = try runtime.ensureVault()
+    let mirror = root.appendingPathComponent("mirror/knowledge.sqlite")
+    try Data().write(to: mirror)
+    let marker = root.appendingPathComponent(".ask/generation/canonical.json")
+    let corrupt = Data("{".utf8)
+    try corrupt.write(to: marker)
+
+    let bridge = ASKJSONToolExecutor(runtime: runtime)
+    await #expect(throws: DecodingError.self) {
+        _ = try await bridge.execute(
+            tool: "ask.query", argsJSON: Data(#"{"question":"fixture question","requested_at":"2026-04-07T12:22:00Z"}"#.utf8)
+        )
+    }
+    #expect(try Data(contentsOf: marker) == corrupt)
+    let events = root.appendingPathComponent(".ask/journal/events")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: events.path).isEmpty)
+}
+
+@Test func auditedQueryStillPropagatesJournalConflict() async throws {
+    let root = try tempDir("ask-bridge-query-conflict")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let runtime = ASKRuntime(root: root)
+    _ = try runtime.ensureVault()
+    let question = "fixture question"
+    let requestedAt = "2026-04-07T12:22:00Z"
+    let logID = stableID(prefix: "log", parts: ["query", requestedAt, question])
+    let event = root.appendingPathComponent(".ask/journal/events/" + logID + ".json")
+    let conflicting = OperationLogEntry(
+        logID: logID, occurredAt: requestedAt, opKind: "query", summary: "a different prior event"
+    )
+    try CanonicalJSON.dump(conflicting, to: event)
+    let original = try Data(contentsOf: event)
+    _ = try runtime.rebuild()
+
+    let bridge = ASKJSONToolExecutor(runtime: runtime)
+    _ = try await bridge.execute(
+        tool: "ask.query", argsJSON: try CanonicalJSON.data(for: ["question": question, "requested_at": requestedAt])
+    )
+    do {
+        _ = try runtime.query(question, requestedAt: requestedAt)
+        Issue.record("The audited path lost the journal conflict")
+    } catch ASKError.journalConflict(_) {}
+    #expect(try Data(contentsOf: event) == original)
 }
 
 @Test func verifyToolReturnsVerificationReport() async throws {

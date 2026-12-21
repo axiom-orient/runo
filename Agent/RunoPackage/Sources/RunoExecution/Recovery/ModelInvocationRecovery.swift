@@ -240,6 +240,25 @@ struct ModelInvocationLedger: Sendable {
     }
   }
 
+  func unsettledInvocation(
+    key: String, in snapshot: SessionSnapshot
+  ) async throws -> PendingModelInvocation {
+    guard let record = try await load(sessionID: snapshot.sessionID, key: key),
+      record.sessionID == snapshot.sessionID, record.key == key, record.status == .started
+    else {
+      throw AgentError.effectLedgerFailure(
+        "The unsettled model invocation could not be verified in the session ledger."
+      )
+    }
+    let pending = try Self.pending(from: record, snapshot: snapshot)
+    guard pending.snapshotRevision == snapshot.revision else {
+      throw AgentError.effectLedgerFailure(
+        "The unsettled model invocation belongs to an older or different session revision. Reconcile its original record before resuming."
+      )
+    }
+    return pending
+  }
+
   func pending(sessionID: String, key: String) async throws -> PendingModelInvocation {
     guard let record = try await load(sessionID: sessionID, key: key) else {
       throw AgentError.notFound(
@@ -671,6 +690,26 @@ struct ModelInvocationLedger: Sendable {
   }
 }
 
+extension RuntimeSnapshotWriter {
+  /// Persist the same explicit wait for a detected in-flight interruption or a
+  /// stranded started receipt recovered after reopening the session.
+  func persistModelInvocationWait(
+    _ pending: PendingModelInvocation,
+    in snapshot: SessionSnapshot,
+    updatedAt: Date
+  ) async throws -> SessionSnapshot {
+    let waitState = SessionWaitState.modelInvocation(
+      identifier: pending.id,
+      providerID: pending.providerID,
+      snapshotRevision: pending.snapshotRevision,
+      createdAt: pending.createdAt
+    )
+    let reduction = try SessionReducer.reduce(.enterWait(waitState, updatedAt: updatedAt),
+      state: snapshot)
+    return try await persist(reduction, journalEntries: [.waitEntered(waitState)])
+  }
+}
+
 struct PendingModelInvocationResolver: Sendable {
   let store: any SessionRuntimeStore
   let now: @Sendable () -> Date
@@ -852,8 +891,8 @@ extension SessionCoordinator {
     return try await pendingModelInvocation(from: snapshot)
   }
 
-  /// Records the verified outcome of one uncertain remote model call first, then only
-  /// re-enters provider execution when the reconciled state actually requires continuation.
+  /// Records the explicit resolution first. Any subsequent error that reports
+  /// blocked admission refers to continuation, not to the durable resolution.
   @discardableResult
   public func resolvePendingModelInvocation(
     sessionID: String,
@@ -878,9 +917,18 @@ extension SessionCoordinator {
       guard reconciliation.requiresContinuation else {
         return reconciliation.snapshot
       }
-      return try await advanceLoadedSnapshot(
-        reconciliation.snapshot
-      )
+      let resolved = reconciliation.snapshot
+      do {
+        let admission = try await loadRuntimeAdmission(
+          sessionID: sessionID, expectedRevision: resolved.revision
+        )
+        try requireClearModelInvocation(admission, operation: "Continuation")
+      } catch {
+        throw AgentError.invariantViolation(
+          "The model invocation resolution was saved, but continuation did not start. \(error.localizedDescription)"
+        )
+      }
+      return try await advanceLoadedSnapshot(resolved)
     }
   }
 

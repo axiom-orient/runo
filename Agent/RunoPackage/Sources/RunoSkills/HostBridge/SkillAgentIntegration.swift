@@ -42,6 +42,7 @@ public struct SkillAgentIntegration: AgentCapability {
 
     package init(
         snapshot: SkillExecutionSnapshot,
+        scope: ManagedSkillToolScope,
         secretLibrary: SkillLibrary,
         scriptRunner: any SkillScriptRunner,
         intentService: any SkillIntentService
@@ -69,7 +70,8 @@ public struct SkillAgentIntegration: AgentCapability {
             scriptRunner: scriptRunner,
             intentService: intentService
         )
-        self.init(promptSource: snapshot, runtime: runtime)
+        self.toolPack = SkillToolPack(runtime: runtime, scope: scope)
+        self.promptAugmentor = SkillsPromptAugmentor(snapshot: snapshot, scope: scope)
     }
 
     public var packID: String { toolPack.packID }

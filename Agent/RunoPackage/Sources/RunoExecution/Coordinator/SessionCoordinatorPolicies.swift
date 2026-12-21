@@ -79,7 +79,8 @@ struct SessionStartInput: Sendable {
 enum SessionSnapshotTransitions {
     static func makeStartedSession(
         input: SessionStartInput,
-        idGenerator: @Sendable () -> String
+        idGenerator: @Sendable () -> String,
+        initialReadMessage: AgentMessage? = nil
     ) -> SessionSnapshot {
         var messages: [AgentMessage] = []
         if let systemPrompt = normalizedSystemPrompt(input.systemPrompt) {
@@ -104,6 +105,7 @@ enum SessionSnapshotTransitions {
                 metadata: input.userMessage.metadata
             )
         )
+        if let initialReadMessage { messages.append(initialReadMessage) }
         return SessionSnapshot(
             sessionID: input.sessionID,
             title: input.title,
@@ -143,7 +145,8 @@ enum SessionSnapshotTransitions {
         to snapshot: SessionSnapshot,
         timestamp: Date
     ) throws -> SessionReduction {
-        try SessionReducer.reduce(
+        try InitialTurnRead.requireNoPendingRead(in: snapshot)
+        return try SessionReducer.reduce(
             .appendUserPrompt(
                 message,
                 updatedAt: timestamp
@@ -224,8 +227,13 @@ enum SessionSnapshotTransitions {
         timestamp: Date
     ) throws -> SessionReduction {
         guard snapshot.status == .waiting,
-              snapshot.waitState?.identifier == identifier else {
+              let waitState = snapshot.waitState, waitState.identifier == identifier else {
             throw AgentError.sessionWaiting(snapshot.sessionID)
+        }
+        guard waitState.kind != .modelInvocation else {
+            throw AgentError.invariantViolation(
+                "A model invocation wait requires explicit reconciliation and cannot be timed out."
+            )
         }
         return try SessionReducer.reduce(
             .fail(

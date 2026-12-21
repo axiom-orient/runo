@@ -15,4 +15,4 @@ Runo의 선택형 무료 서버 AI provider다. 공통 UI에서는 `AgentUIContr
 
 `RunoLinoTransport`는 Runo 내부의 HTTP 전송 모듈이다. 독립 Lino를 설치하거나 자동으로 갱신하지 않는다. 출처와 변경 범위는 [NOTICE](NOTICE)를 따른다. Vision 인식이 필요한 앱은 독립 Lino를 직접 선택한다.
 
-[이전 서버 선택 기록](../../docs/verification/current/iphone15-selection-20261205/results.json) · [현재 출시 판단](../../docs/production/QUALIFICATION.md)
+[현재 출시 판단](../../docs/production/QUALIFICATION.md)

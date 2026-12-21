@@ -12,8 +12,10 @@ enum WebKitExecutor {
         inputJSON: String,
         policy: WebKitSkillRunnerPolicy
     ) async throws -> String {
+        try Task.checkCancellation()
         try validateHostSurface()
         let configuration = try await makeConfiguration()
+        try Task.checkCancellation()
         let box = WebKitNavigationBox()
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.isHidden = true
@@ -30,7 +32,7 @@ enum WebKitExecutor {
                 readAccessURL: readAccessURL,
                 into: webView
             )
-            let result = try await evaluateResult(in: webView, inputJSON: inputJSON)
+            let result = try await evaluateResult(in: webView, box: box, inputJSON: inputJSON)
             try await box.throwIfPolicyViolated()
             return result
         }
@@ -67,37 +69,24 @@ enum WebKitExecutor {
 
     private static func evaluateResult(
         in webView: WKWebView,
+        box: WebKitNavigationBox,
         inputJSON: String
     ) async throws -> String {
-        let policyInstalled = try await webView.callAsyncJavaScript(
-            "return window.\(WebKitSkillScriptContract.localPurePolicyFlag) === true;",
-            arguments: [:],
-            in: nil,
-            contentWorld: .page
-        )
-        guard (policyInstalled as? Bool) == true else {
-            throw WebKitSkillRunnerError.policyGuardUnavailable
-        }
+        try Task.checkCancellation()
+        try await box.requirePolicy(in: webView)
+        let hasEntrypoint = try await box.call(
+            "return typeof window.\(WebKitSkillScriptContract.entrypoint) === 'function';", in: webView
+        ) { ($0 as? Bool) == true }
+        guard hasEntrypoint else { throw WebKitSkillRunnerError.missingFunction }
 
-        let hasEntrypoint = try await webView.callAsyncJavaScript(
-            "return typeof window.\(WebKitSkillScriptContract.entrypoint) === 'function';",
-            arguments: [:],
-            in: nil,
-            contentWorld: .page
-        )
-        guard (hasEntrypoint as? Bool) == true else {
-            throw WebKitSkillRunnerError.missingFunction
-        }
-
-        let result = try await webView.callAsyncJavaScript(
+        return try await box.call(
             "return await window.\(WebKitSkillScriptContract.entrypoint)(inputJSON, '');",
-            arguments: ["inputJSON": inputJSON],
-            in: nil,
-            contentWorld: .page
-        )
-        if let string = result as? String { return string }
-        if let json = JSONValue.from(any: result) { return try json.canonicalString() }
-        return String(describing: result)
+            in: webView, arguments: ["inputJSON": inputJSON]
+        ) { result in
+            if let string = result as? String { return string }
+            if let json = JSONValue.from(any: result) { return try json.canonicalString() }
+            return String(describing: result)
+        }
     }
 
     static func withTimeout<T: Sendable>(
@@ -105,8 +94,12 @@ enum WebKitExecutor {
         cancelOperation: @escaping @Sendable (any Error) async -> Void,
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await operation() }
+        try Task.checkCancellation()
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask {
+                try Task.checkCancellation()
+                return try await operation()
+            }
             group.addTask {
                 try await Task.sleep(for: timeout)
                 try Task.checkCancellation()
@@ -118,6 +111,7 @@ enum WebKitExecutor {
                         "WebKit timeout group returned no result."
                     )
                 }
+                try Task.checkCancellation()
                 group.cancelAll()
                 return result
             } catch {

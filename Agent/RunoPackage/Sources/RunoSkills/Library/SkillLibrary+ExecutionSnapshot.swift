@@ -13,13 +13,25 @@ extension SkillLibrary {
         }
     }
 
-    package func captureExecutionSnapshot() async throws -> SkillExecutionSnapshot {
-        try await prepare()
+    package func captureExecutionSnapshot(
+        requiring selectedName: String? = nil, matching expectedDigest: String? = nil
+    ) async throws -> SkillExecutionSnapshot {
+        if selectedName == nil { try await prepare() }
         return try await withLibraryAccess(kind: .read) {
-            let state = try await stateStore.load()
+            let state: SkillState
+            if selectedName != nil {
+                // A choice cannot recover, initialize, or edit the live Skill library.
+                try workspaceTransaction.requireSettledForRead()
+                state = try await stateStore.readExisting() ?? SkillState()
+            } else {
+                state = try await stateStore.load()
+            }
             let selected = try snapshotSkills(from: state)
                 .filter(\.selected)
                 .sorted { $0.name < $1.name }
+            if let selectedName, !selected.contains(where: { $0.name == selectedName }) {
+                throw SkillExecutionSnapshotError.requiredSkillUnavailable
+            }
             var sourceRoots: [String: URL] = [:]
             sourceRoots.reserveCapacity(selected.count)
             for skill in selected {
@@ -34,7 +46,8 @@ extension SkillLibrary {
                 selected,
                 sourceRoots: sourceRoots,
                 cacheRoot: cacheRoot,
-                fileManager: fileManager
+                fileManager: fileManager,
+                expectedDigest: expectedDigest
             )
         }
     }

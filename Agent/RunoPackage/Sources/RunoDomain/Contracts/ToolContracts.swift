@@ -15,7 +15,7 @@ public enum ToolFailureCode: String, Codable, Sendable, Equatable, Hashable {
 package extension AgentError {
     var defaultToolFailureCode: ToolFailureCode {
         switch self {
-        case .invalidConfiguration, .invalidToolCall, .invariantViolation:
+        case .invalidConfiguration, .invalidToolCall, .invariantViolation, .ambiguousToolCallHistory:
             return .invalidInput
         case .toolNotFound, .unsupportedSurface, .unavailableProvider:
             return .unsupported

@@ -130,6 +130,20 @@ enum ChatGPTTransportCompletionState {
   }
 }
 
+// Preserve connection failures separately from malformed HTTP responses.
+// Strip URL, headers and underlying userInfo at the transport boundary.
+func chatGPTTaskFailure(_ error: any Error) -> any Error {
+  let native = error as NSError
+  guard native.domain == NSURLErrorDomain else { return ChatGPTTransportError.invalidResponse }
+  switch native.code {
+  case NSURLErrorCancelled: return CancellationError()
+  case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost,
+       NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut:
+    return ChatGPTFailure(.transportFailure)
+  default: return ChatGPTTransportError.invalidResponse
+  }
+}
+
 private final class URLSessionChatGPTOperation: NSObject, URLSessionDataDelegate,
   @unchecked Sendable
 {
@@ -279,12 +293,7 @@ private final class URLSessionChatGPTOperation: NSObject, URLSessionDataDelegate
   ) {
     recordCompletion(.task)
     if let error {
-      let nsError = error as NSError
-      if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
-        finish(throwing: CancellationError())
-      } else {
-        finish(throwing: ChatGPTTransportError.invalidResponse)
-      }
+      finish(throwing: chatGPTTaskFailure(error))
       return
     }
     lock.lock()

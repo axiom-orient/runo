@@ -3,6 +3,7 @@ import Foundation
 
 #if canImport(WebKit)
 import WebKit
+import RunoWebKitRules
 
 #if canImport(UIKit)
 import UIKit
@@ -26,10 +27,10 @@ public final class BrowserSession: NSObject {
     private let scriptRunner = BrowserJavaScriptRunner()
     private let snapshotRunner = BrowserSnapshotRunner()
     private let webView: WKWebView
-    private let contentRuleStore = WKContentRuleListStore.default()
     private let contentRuleIdentifier: String
     private var contentPolicyIsPrepared = false
     private var operationIsInProgress = false
+    private var isStopping = false
     private var sessionIsClosed = false
     private var sessionRequiresReplacement = false
     private var completedDownloads: [BrowserDownload] = []
@@ -84,6 +85,15 @@ public final class BrowserSession: NSObject {
         navigation.setDownloadConsumer { [weak self] download in
             self?.record(download) == true
         }
+        scriptRunner.onInterrupted = { [weak self] in
+            self?.invalidateAfterInterruptedJavaScript()
+        }
+        navigation.onMainDocumentBoundary = { [weak self] in
+            self?.snapshotRunner.cancel()
+        }
+        navigation.onContentProcessTermination = { [weak self] in
+            self?.scriptRunner.contentProcessDidTerminate()
+        }
         webView.navigationDelegate = navigation
         webView.uiDelegate = uiDelegate
     }
@@ -111,8 +121,8 @@ public final class BrowserSession: NSObject {
     /// delegates; consumers should embed this view without replacing them.
     public var platformView: BrowserPlatformView { webView }
 
-    /// A JavaScript timeout or cancellation leaves WebKit execution state
-    /// uncertain. Once this becomes true, do not reuse `platformView`; replace
+    /// Interrupted JavaScript can leave WebKit execution state uncertain.
+    /// Once this becomes true, do not reuse `platformView`; replace
     /// the session with `makeReplacementSession()` and embed its new view.
     public var requiresReplacement: Bool { sessionRequiresReplacement }
 
@@ -369,34 +379,43 @@ public final class BrowserSession: NSObject {
     public func snapshot(
         preferredFilename: String = "browser.png"
     ) async throws -> ArtifactWriteRequest {
-        try await performExclusive {
-            let data = try await snapshotRunner.capturePNG(
-                in: webView,
-                maximumBytes: policy.limits.maximumSnapshotBytes,
-                timeout: policy.limits.operationTimeout
-            )
-            let observation = try await observeUnlocked()
-            var metadata: [String: JSONValue] = [
-                "pageRevision": .string(observation.pageRevision),
-                "contentKind": .string("renderedPixels")
-            ]
-            if let sourceURL = observation.page.displayURL {
-                metadata["sourceURL"] = .string(sourceURL)
+        let generation = snapshotRunner.generation
+        return try await performExclusive {
+            try await snapshotRunner.captureDocumentPNG(generation: generation) {
+                try await semanticCall(method: "readDocumentStamp", arguments: [:])
+            } capture: {
+                try await snapshotRunner.capturePNG(
+                    in: webView,
+                    maximumBytes: policy.limits.maximumSnapshotBytes,
+                    timeout: policy.limits.operationTimeout
+                )
+            } seal: { data, document in
+                var metadata: [String: JSONValue] = [
+                    "pageRevision": .string(document.pageRevision),
+                    "contentKind": .string("renderedPixels")
+                ]
+                if let hint = document.origin, let sourceURL = Self.redactedDisplayURL(URL(string: hint)) {
+                    metadata["sourceURL"] = .string(sourceURL)
+                }
+                return ArtifactWriteRequest(
+                    preferredFilename: preferredFilename,
+                    mimeType: "image/png",
+                    data: data,
+                    metadata: metadata
+                )
             }
-            return ArtifactWriteRequest(
-                preferredFilename: preferredFilename,
-                mimeType: "image/png",
-                data: data,
-                metadata: metadata
-            )
         }
     }
 
     public func stopLoading() {
-        webView.stopLoading()
-        navigation.cancel()
+        // Script interruption may synchronously request another stop.
+        guard !isStopping else { return }
+        isStopping = true
+        defer { isStopping = false }
+        navigation.cancelWait()
         scriptRunner.cancel()
         snapshotRunner.cancel()
+        webView.stopLoading()
     }
 
     private func canAcceptDownload(expectedByteCount: Int64) -> Bool {
@@ -475,31 +494,20 @@ public final class BrowserSession: NSObject {
         guard canonicalArguments.utf8.count <= policy.limits.maximumJavaScriptArgumentsBytes else {
             throw BrowserError.javaScriptArgumentsTooLarge
         }
-        do {
-            return try await scriptRunner.runJSON(
-                source: source,
-                arguments: ["payload": Self.javaScriptArguments(from: object)],
-                in: webView,
-                contentWorld: .page,
-                maximumResultBytes: policy.limits.maximumJavaScriptResultBytes,
-                timeout: policy.limits.operationTimeout
-            )
-        } catch is CancellationError {
-            invalidateAfterInterruptedJavaScript()
-            throw CancellationError()
-        } catch let error as BrowserError where error == .operationTimedOut {
-            invalidateAfterInterruptedJavaScript()
-            throw error
-        }
+        return try await scriptRunner.runJSON(
+            source: source,
+            arguments: ["payload": Self.javaScriptArguments(from: object)],
+            in: webView,
+            contentWorld: .page,
+            maximumResultBytes: policy.limits.maximumJavaScriptResultBytes,
+            timeout: policy.limits.operationTimeout
+        )
     }
 
     private func invalidateAfterInterruptedJavaScript() {
         guard !sessionRequiresReplacement else { return }
         sessionRequiresReplacement = true
-        webView.stopLoading()
-        navigation.cancel()
-        scriptRunner.cancel()
-        snapshotRunner.cancel()
+        stopLoading()
     }
 
     private static func javaScriptArguments(
@@ -545,33 +553,16 @@ public final class BrowserSession: NSObject {
 
     private func prepareContentPolicy() async throws {
         guard !contentPolicyIsPrepared else { return }
-        guard let contentRuleStore else {
-            throw BrowserError.contentPolicyCompilationFailed(
-                "WebKit did not provide a content rule list store."
-            )
-        }
-        let encodedContentRuleList: String
+        let ruleList: WKContentRuleList
         do {
-            encodedContentRuleList = try policy.contentRuleJSON
+            ruleList = try await WebKitRuleCompiler.compile(
+                identifier: contentRuleIdentifier, json: policy.contentRuleJSON
+            )
         } catch {
             throw BrowserError.contentPolicyCompilationFailed(error.localizedDescription)
         }
-        let ruleList: WKContentRuleList = try await withCheckedThrowingContinuation { continuation in
-            contentRuleStore.compileContentRuleList(
-                forIdentifier: contentRuleIdentifier,
-                encodedContentRuleList: encodedContentRuleList
-            ) { ruleList, error in
-                if let ruleList {
-                    continuation.resume(returning: ruleList)
-                } else {
-                    continuation.resume(
-                        throwing: BrowserError.contentPolicyCompilationFailed(
-                            error?.localizedDescription ?? "WebKit returned no rule list."
-                        )
-                    )
-                }
-            }
-        }
+        try Task.checkCancellation()
+        guard !sessionIsClosed else { throw BrowserError.sessionClosed }
         webView.configuration.userContentController.add(ruleList)
         contentPolicyIsPrepared = true
     }
@@ -584,6 +575,7 @@ public final class BrowserSession: NSObject {
         guard !operationIsInProgress else { throw BrowserError.operationInProgress }
         operationIsInProgress = true
         defer { operationIsInProgress = false }
+        try Task.checkCancellation()
         return try await operation()
     }
 

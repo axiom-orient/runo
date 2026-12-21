@@ -13,13 +13,12 @@ extension SessionCoordinator {
         }
 
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(
-                sessionID: sessionID
-            )
+            let (snapshot, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             guard snapshot.status == .running else {
                 throw AgentError.invariantViolation("Signal wait can only be entered from a running session: \(sessionID)")
             }
-
+            try requireClearModelInvocation(admission, operation: "Entering a signal wait")
             return try await enterWait(
                 SessionWaitState.signal(identifier: identifier, createdAt: now(), details: details),
                 snapshot: snapshot
@@ -79,13 +78,12 @@ extension SessionCoordinator {
         }
 
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(
-                sessionID: sessionID
-            )
+            let (snapshot, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             guard snapshot.status == .running else {
                 throw AgentError.invariantViolation("Time wait can only be entered from a running session: \(sessionID)")
             }
-
+            try requireClearModelInvocation(admission, operation: "Entering a time wait")
             return try await enterWait(
                 SessionWaitState.time(
                     identifier: identifier,

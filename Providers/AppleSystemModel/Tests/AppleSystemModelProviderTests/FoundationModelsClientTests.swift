@@ -65,6 +65,27 @@ struct FoundationModelsClientTests {
     #expect(try await client.generate(request: request).content == "hello")
   }
 
+  @available(macOS 27, iOS 27, visionOS 27, *)
+  @Test(arguments: [true, false]) func managerFailurePreservesOnlyNumericDiagnostic(wrapped: Bool) async throws {
+    let adapter = client { _ in
+      AsyncThrowingStream { stream in
+        let cause = NSError(domain: "ModelManagerServices.ModelManagerError", code: 1008,
+                            userInfo: [NSLocalizedDescriptionKey: "private prompt"])
+        let outer = NSError(domain: "FoundationModels.LanguageModelError", code: -1,
+                            userInfo: [NSUnderlyingErrorKey: cause])
+        stream.finish(throwing: wrapped ? outer : cause)
+      }
+    }
+    do {
+      _ = try await adapter.generate(request: textRequest())
+      Issue.record("Expected generation to fail")
+    } catch let failure as ModelGenerationFailure {
+      #expect(failure.code == .transportFailure)
+      #expect(failure.message.contains("1008"))
+      #expect(!failure.message.contains("private prompt"))
+    }
+  }
+
   @Test func unavailableModelFailsBeforeInvocation() async throws {
     let called = InvocationFlag()
     let client = FoundationModelsClient(

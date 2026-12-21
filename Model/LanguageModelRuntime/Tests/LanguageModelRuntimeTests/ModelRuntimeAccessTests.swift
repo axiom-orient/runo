@@ -11,11 +11,8 @@ struct ModelRuntimeAccessTests {
     let connector = try ownedConnector(runtime)
     let registry = try ModelProviderRegistry([connector])
     let access = try await registry.acquireRuntime(selection())
-    guard case .owned = access else {
-      Issue.record("Ownership changed")
-      return
-    }
-    #expect(access.runtime === runtime)
+    #expect(access.ownership == .owned)
+    #expect(access.runtime.id == runtime.id)
     try await access.release()
     try await access.release()
     #expect(await runtime.status().phase == .closed)
@@ -28,16 +25,28 @@ struct ModelRuntimeAccessTests {
       try await backend.providerConnector(displayName: "Local")
     ])
     let first = try await registry.acquireRuntime(selection())
-    guard case .borrowed = first else {
-      Issue.record("Borrow became ownership")
-      return
+    let second = try await registry.acquireRuntime(selection())
+    #expect(first.ownership == .borrowed && second.ownership == .borrowed)
+    let exposed: ModelRuntimeExecution = first.runtime
+    #expect(!((exposed as Any) is ModelRuntime))
+
+    let requestA = ModelRequest(sessionID: "borrower-a", messages: [.init(role: .user, content: "a")], tools: [])
+    let requestB = ModelRequest(sessionID: "borrower-b", messages: [.init(role: .user, content: "b")], tools: [])
+    let reservation = try await exposed.reserve(requestA)
+    do {
+      _ = try await second.runtime.reserve(requestB)
+      Issue.record("A second borrowed handle opened a separate invocation slot.")
+    } catch let failure as ModelRuntimeFailure {
+      #expect(failure.code == .busy)
     }
-    #expect(first.runtime === (try await backend.load()))
+    try await second.release()
+    #expect(await runtime.status().phase == .reserved)
+    #expect(await runtime.status().activeRunID == reservation.runID)
+    #expect(await exposed.release(reservation))
+    #expect(await exposed.release(reservation) == false)
+    #expect(try await second.runtime.generate(requestB).content == "fixture")
     try await first.release()
     #expect(await runtime.status().phase == .idle)
-    let second = try await registry.acquireRuntime(selection())
-    #expect(second.runtime === first.runtime)
-    try await second.release()
     try await backend.shutdown()
     #expect(await runtime.status().phase == .closed)
   }
@@ -84,7 +93,8 @@ struct ModelRuntimeAccessTests {
     await #expect(throws: ModelGenerationFailure.self) {
       _ = try await connector.acquireRuntime(modelID: "other")
     }
-    #expect(try await connector.acquireRuntime(modelID: nil).runtime === runtime)
+    let access = try await connector.acquireRuntime(modelID: nil)
+    #expect(access.ownership == .borrowed && access.runtime.id == runtime.id)
     #expect(try await connector.models() == [runtime.modelDescriptor])
     try await backend.shutdown()
   }

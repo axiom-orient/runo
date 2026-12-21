@@ -197,11 +197,7 @@ struct ToolEffectLedger: Sendable {
         key: String
     ) async throws -> EffectRecord? {
         do {
-            return try await store.loadEffect(
-                sessionID: sessionID,
-                scope: .toolCall,
-                key: key
-            )
+            return try await store.loadToolReceipt(sessionID: sessionID, callID: key)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -212,4 +208,21 @@ struct ToolEffectLedger: Sendable {
         }
     }
 
+}
+
+extension EffectLedgerStore {
+    func loadToolReceipt(sessionID: String, callID: String) async throws -> EffectRecord? {
+        guard !callID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AgentError.invalidToolCall("Tool effect callID must not be empty.")
+        }
+        guard let record = try await loadEffect(sessionID: sessionID, scope: .toolCall, key: callID) else {
+            return nil
+        }
+        guard record.sessionID.utf8.elementsEqual(sessionID.utf8), record.scope == .toolCall,
+              record.key.utf8.elementsEqual(callID.utf8) else {
+            throw AgentError.persistenceFailure("Stored tool receipt does not match its requested identity.")
+        }
+        try record.validateState()
+        return record
+    }
 }

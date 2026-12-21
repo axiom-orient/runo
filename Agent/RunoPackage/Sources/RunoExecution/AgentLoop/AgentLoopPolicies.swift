@@ -50,17 +50,25 @@ struct AgentLoopSnapshotTransitions {
         )
     }
 
+    static func hostToolTurn(_ call: ToolCall, isInitialRead: Bool = false) -> ModelTurn {
+        var metadata: [String: JSONValue] = [TurnOrigin.hostToolKey: .bool(true)]
+        if isInitialRead { metadata[TurnOrigin.initialReadKey] = .string(call.id) }
+        return ModelTurn(content: "", toolCalls: [call], metadata: metadata)
+    }
+
+    /// A fresh host-issued call uses the same identity admission as a model
+    /// turn, but it never starts a model continuation.
     func appendingAssistantTurn(
         _ turn: ModelTurn,
         containsSensitiveToolCall: Bool = false,
         to snapshot: SessionSnapshot
     ) throws -> SessionReduction {
         try SessionReducer.reduce(
-            .append(
-                messages: [assistantMessage(for: turn, containsSensitiveToolCall: containsSensitiveToolCall)],
-                artifacts: snapshot.artifacts,
-                updatedAt: now(),
-                reason: .assistantTurnAppended
+            .recordAssistantTurn(
+                message: assistantMessage(for: turn, containsSensitiveToolCall: containsSensitiveToolCall),
+                continuationPrompt: nil,
+                completesSession: false,
+                updatedAt: now()
             ),
             state: snapshot
         )
@@ -96,7 +104,7 @@ struct AgentLoopSnapshotTransitions {
         )
     }
 
-    private func assistantMessage(
+    func assistantMessage(
         for turn: ModelTurn,
         containsSensitiveToolCall: Bool
     ) -> AgentMessage {
@@ -415,6 +423,7 @@ enum RuntimeSessionFailure {
         case .sessionNotFound: "session_not_found"
         case .sessionBusy: "session_busy"
         case .sessionWaiting: "session_waiting"
+        case .ambiguousToolCallHistory: "ambiguous_tool_call_history"
         case .persistenceFailure: "persistence_failure"
         case .effectLedgerFailure: "effect_ledger_failure"
         case .modelFailure: "model_failure"

@@ -120,6 +120,10 @@ public struct ApplicationSupportSessionStore:
         try await durableStore.listSessionSummaries(limit: limit, offset: offset)
     }
 
+    public func latestSessionInScope(_ scope: SessionMetadataScope) async throws -> SessionScopeLookup {
+        try await durableStore.latestSessionInScope(scope)
+    }
+
     public func loadSessionSummary(sessionID: String) async throws -> SessionSummary? {
         try await durableStore.loadSessionSummary(sessionID: sessionID)
     }

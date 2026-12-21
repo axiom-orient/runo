@@ -160,6 +160,31 @@ struct FoundationToolTests {
     }
 
     @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+    @Test func nativeHistoryPreservesStructuredToolObservations() throws {
+      let message = AgentMessage(id: "page", role: .tool, content: "memo",
+        toolCallID: "read", toolName: "read_skill_file", metadata: [
+          "output": ["content": "memo", "nextCharacterOffset": 4, "truncated": true],
+          "isError": false, "sensitiveData": "private-flag", "effectReplayed": true
+        ])
+      let failure = AgentMessage(id: "failure", role: .tool, content: "invalid",
+        toolCallID: "invalid", toolName: "read_skill_file", metadata: [
+          "isError": true, "errorCode": "invalid_input"
+        ])
+      for result in [message, failure] {
+        let entries = try FoundationModelsClient.toolHistory([result])
+        guard case .toolOutput(let output) = entries.first,
+              case .text(let text) = output.segments.first else {
+          Issue.record("Missing tool output")
+          return
+        }
+        let expected = try result.modelVisibleContent()
+        #expect(text.content == expected)
+        #expect(!text.content.contains("private-flag"))
+        #expect(!text.content.contains("effectReplayed"))
+      }
+    }
+
+    @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
     @Test func siblingsAreReturnedWithoutRegeneratingIDs() throws {
       let second = ToolCall(id: "sibling-id", name: tool.name, arguments: .object([:]))
       let calls = try [call, second].map {

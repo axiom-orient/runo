@@ -38,7 +38,9 @@ public actor ASKJSONToolExecutor {
     }
 
     public func query(_ question: String, requestedAt: String, fileBackSlug: String? = nil) throws -> QueryResult {
-        try runtime.query(question, requestedAt: requestedAt, fileBackSlug: fileBackSlug)
+        try ASKRuntimeKnowledgeReader(runtime: runtime).query(
+            question, requestedAt: requestedAt, fileBackSlug: fileBackSlug
+        )
     }
 
     public func reviewQueue() throws -> ReviewQueueResult {

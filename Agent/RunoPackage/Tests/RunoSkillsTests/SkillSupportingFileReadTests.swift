@@ -100,3 +100,40 @@ func readSkillFileRejectsTraversalAndBinaryResources() async throws {
         )
     }
 }
+
+@Test
+func recordedSkillReadsRequireMatchingRangeAndContent() throws {
+    let text = "가나다👨‍👧"
+    let path = "references/guide.md"
+    let bytes = Data(text.utf8)
+    func accepts(offset: Int, limit: Int, changes: [String: JSONValue] = [:],
+                 input: [String: JSONValue] = [:]) throws -> Bool {
+        let page = try SkillSupportingFileRead.make(
+            relativePath: path, data: bytes, characterOffset: offset, maxCharacters: limit)
+        var arguments: [String: JSONValue] = [
+            "skill_name": "demo", "path": .string(path),
+            "character_offset": .integer(Int64(offset)), "max_characters": .integer(Int64(limit))
+        ]
+        arguments.merge(input) { _, new in new }
+        let call = ToolCall(id: "read", name: "read_skill_file", arguments: .object(arguments))
+        var output = try #require(page.jsonValue.objectValue)
+        output.merge(changes) { _, new in new }
+        let message = AgentMessage(role: .tool, content: page.content,
+            toolCallID: call.id, toolName: call.name, metadata: [
+                "isError": false, "skillName": "demo", "relativePath": .string(path),
+                "contentSHA256": try #require(output["contentSHA256"]), "output": .object(output)
+            ])
+        return SkillRuntime.matchesRecordedSupportingFileRead(call: call, result: message)
+    }
+    #expect(try accepts(offset: 0, limit: 2))
+    #expect(try accepts(offset: 2, limit: 2))
+    #expect(try accepts(offset: 4, limit: 2))
+    #expect(try accepts(offset: 0, limit: 10))
+    #expect(try !accepts(offset: 0, limit: 2, changes: ["nextCharacterOffset": 1]))
+    #expect(try !accepts(offset: 0, limit: 2, changes: ["truncated": false]))
+    #expect(try !accepts(offset: 2, limit: 2, changes: ["totalCharacters": .integer(.max)]))
+    #expect(try !accepts(offset: 0, limit: 2, input: ["max_characters": 1]))
+    #expect(try !accepts(offset: 0, limit: 10, input: ["character_offset": "0"]))
+    #expect(try !accepts(offset: 0, limit: 10, changes: ["byteCount": 4]))
+    #expect(try !accepts(offset: 0, limit: 10, changes: ["contentSHA256": .string(String(repeating: "0", count: 64))]))
+}

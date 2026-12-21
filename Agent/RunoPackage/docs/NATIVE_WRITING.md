@@ -92,7 +92,8 @@ let result = try await manager.runWriting(
   agentID: "lumi", request: request,
   anchors: ["줄일 수 있습니다", "최대 3번"]
 )
-// result.run.output: 실제 생성한 후보. 잘못된 결과도 숨기거나 자동으로 정리하지 않는다.
+// result.run.output: 원래 대화 출력 투영. 도구 안내를 포함할 수 있다.
+// preservation과 languageCheck는 마지막 답변이 정상적으로 끝났거나 중단 사유가 보고되지 않았을 때만 검사한다.
 // result.preservation: Swift의 구조/보호문자열 검사 결과.
 // result.languageCheck: consistent / different / unknown.
 ```
@@ -126,7 +127,7 @@ UTF-8 문자열과 Data를 받으며 파일을 읽거나 쓰지 않는다. Pytho
 
 입력은 각각 256 KiB, anchor는 64개/합계 32 KiB까지다. `runWriting`은 잘못된 검사 입력을 모델 호출 전에 거부한다. 명명된 엔티티·숫자를 말로 쓴 표현·드문 단위·복잡한 인용·부정·인과·같은 구조의 문단 교환은 검사가 놓칠 수 있다. `Not all requests failed`가 `All requests failed`로 바뀌어도 anchor 없이는 기계 검사를 통과한다. 단어를 더 많이 바꾸거나 검사 점수를 높이는 것을 목표로 삼지 않는다.
 
-호스트는 provider 실행의 `completed`와 편집 결과의 수용을 구분해야 한다. 보존 실패·미지원·언어 변경을 발견하면 후보를 검토 대상으로 표시한다. 기계 검사 통과 후에도 의미와 문체 검토가 필요하다. 반환값을 원본 파일에 자동 덮어쓰는 동작은 없다.
+호스트는 provider 실행의 `completed`와 편집 결과의 수용을 구분해야 한다. 토큰 한도, 응답 거절 등 비정상 또는 불명으로 보고된 종료는 `completed`여도 검사할 정상 편집 결과로 보지 않는다. 대화 원문은 유지한다. 보존 실패·미지원·언어 변경을 발견하면 후보를 검토 대상으로 표시한다. 기계 검사 통과 후에도 의미와 문체 검토가 필요하다. 반환값을 원본 파일에 자동 덮어쓰는 동작은 없다.
 
 ## 실행·복구 경계
 

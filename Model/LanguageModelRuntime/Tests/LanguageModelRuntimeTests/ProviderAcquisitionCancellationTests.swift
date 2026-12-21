@@ -129,6 +129,99 @@ struct ProviderAcquisitionCancellationTests {
     } catch is CancellationError {} catch { Issue.record("Unexpected error: \(error)") }
     try await runtime.shutdown()
   }
+
+  @Test func replacedReadinessNeverStartsTheOldAcquisition() async throws {
+    let gate = AcquisitionGate()
+    let oldProbe = AcquisitionProbe()
+    let newProbe = AcquisitionProbe()
+    let old = try fixtureRuntime(oldProbe)
+    let replacement = try fixtureRuntime(newProbe)
+    let registry = try ModelProviderRegistry([
+      connector(old, probe: oldProbe, availabilityGate: gate)
+    ])
+    let task = Task { try await registry.acquireRuntime(selection()) }
+    await gate.waitUntilEntered()
+    #expect(await registry.unregister(providerID: old.providerID))
+    try await registry.register(connector(replacement, probe: newProbe))
+    await gate.open()
+
+    await expectReplaced(task)
+    #expect(await oldProbe.acquireCount == 0)
+    let current = try await registry.acquireRuntime(selection())
+    #expect(await newProbe.acquireCount == 1)
+    try await current.release()
+    try await old.shutdown()
+  }
+
+  @Test(arguments: [false, true])
+  func replacedAcquisitionDiscardsOnlyItsOwnAccess(borrowed: Bool) async throws {
+    let gate = AcquisitionGate()
+    let probe = AcquisitionProbe()
+    let runtime = try fixtureRuntime(probe)
+    let other = try fixtureRuntime(AcquisitionProbe())
+    let registry = try ModelProviderRegistry([
+      connector(runtime, probe: probe, acquireGate: gate, borrowed: borrowed)
+    ])
+    let task = Task { try await registry.acquireRuntime(selection()) }
+    await gate.waitUntilEntered()
+    #expect(await registry.unregister(providerID: runtime.providerID))
+    try await registry.register(connector(other, probe: AcquisitionProbe()))
+    await gate.open()
+
+    await expectReplaced(task)
+    #expect(await probe.acquireCount == 1)
+    #expect(await probe.cleanupCount == (borrowed ? 0 : 1))
+    #expect(await runtime.status().phase == (borrowed ? .idle : .closed))
+    #expect(await other.status().phase == .idle)
+    try await runtime.shutdown()
+    try await other.shutdown()
+  }
+
+  @Test(arguments: [false, true])
+  func reRegisteringTheSameConnectorInvalidatesOlderDiscovery(catalog: Bool) async throws {
+    let gate = AcquisitionGate()
+    let probe = AcquisitionProbe()
+    let runtime = try fixtureRuntime(probe)
+    let original = try connector(runtime, probe: probe, availabilityGate: gate, modelsGate: gate)
+    let registry = try ModelProviderRegistry([original])
+    let task = Task {
+      if catalog {
+        _ = try await registry.models(providerID: runtime.providerID)
+      } else {
+        _ = try await registry.availability(providerID: runtime.providerID)
+      }
+    }
+    await gate.waitUntilEntered()
+    #expect(await registry.unregister(providerID: runtime.providerID))
+    try await registry.register(original)
+    await gate.open()
+
+    await expectReplaced(task)
+    #expect(try await registry.availability(providerID: runtime.providerID) == .available)
+    try await runtime.shutdown()
+  }
+
+  @Test func replacingAnUnrelatedRegistrationKeepsThisAcquisitionValid() async throws {
+    let gate = AcquisitionGate()
+    let probe = AcquisitionProbe()
+    let runtime = try fixtureRuntime(probe)
+    let other = ClosureModelProviderConnector(
+      descriptor: try .init(id: "test.unrelated", displayName: "Other", kind: .onDevice),
+      availability: { .available }, models: { [] }, acquireRuntime: { _ in .borrowed(runtime) })
+    let registry = try ModelProviderRegistry([
+      connector(runtime, probe: probe, availabilityGate: gate),
+      other,
+    ])
+    let task = Task { try await registry.acquireRuntime(selection()) }
+    await gate.waitUntilEntered()
+    #expect(await registry.unregister(providerID: other.descriptor.id))
+    try await registry.register(other)
+    await gate.open()
+
+    let access = try await task.value
+    #expect(await probe.acquireCount == 1)
+    try await access.release()
+  }
 }
 
 private actor AcquisitionGate {
@@ -233,4 +326,13 @@ private func expectCancellation(_ task: Task<ModelRuntimeAccess, any Error>) asy
     _ = try await task.value
     Issue.record("Cancelled acquisition returned success")
   } catch is CancellationError {} catch { Issue.record("Unexpected error: \(error)") }
+}
+
+private func expectReplaced<Success: Sendable>(_ task: Task<Success, any Error>) async {
+  do {
+    _ = try await task.value
+    Issue.record("A superseded provider registration returned success")
+  } catch let failure as ModelGenerationFailure {
+    #expect(failure.code == .sourceUnavailable)
+  } catch { Issue.record("Unexpected error: \(error)") }
 }

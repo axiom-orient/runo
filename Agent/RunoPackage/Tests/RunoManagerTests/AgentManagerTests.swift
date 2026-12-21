@@ -1,5 +1,6 @@
 import Foundation
 import Runo
+import RunoDomain
 @testable import RunoManager
 import LanguageModelCore
 import LanguageModelRuntime
@@ -318,7 +319,7 @@ struct AgentManagerTests {
     let library = try await manager.skillLibrary(agentID: "primary")
     _ = try await library.importSkill(fromDirectoryURL: importRoot, selected: true)
     let definitions = try await manager.availableTools(agentID: "primary")
-    #expect(Set(definitions.map(\.name)) == ["load_skill", "read_skill_file", "run_js", "run_intent"])
+    #expect(Set(definitions.map(\.name)) == ["load_skill", "read_skill_file"])
     #expect(try await manager.toolContract(agentID: "primary", named: "load_skill") == definitions.first { $0.name == "load_skill" })
 
     await #expect(
@@ -431,6 +432,7 @@ struct AgentManagerTests {
     defer { try? FileManager.default.removeItem(at: root) }
 
     let availability = ProviderAvailabilityBox()
+    let providerTouches = ManagedMetadataAcquisitions()
     let client = try makeClient(
       providerID: "provider.recovery",
       capabilities: .allKnown,
@@ -444,12 +446,16 @@ struct AgentManagerTests {
     )
     let connector = ClosureModelProviderConnector(
       descriptor: provider,
-      availability: { await availability.value() },
-      models: { [descriptor] },
-      acquireRuntime: { _ in .owned(try makeTestModelRuntime(client)) }
+      availability: { await providerTouches.record(); return await availability.value() },
+      models: { await providerTouches.record(); return [descriptor] },
+      acquireRuntime: { _ in
+        await providerTouches.record()
+        return .owned(try makeTestModelRuntime(client))
+      }
     )
     let registry = try ModelProviderRegistry([connector])
-    let manager = AgentManager(dataStore: .directory(root), providers: registry)
+    let dataStore = AgentDataStore.directory(root)
+    let manager = AgentManager(dataStore: dataStore, providers: registry)
     _ = try await manager.createAgent(
       id: "primary",
       name: "Primary",
@@ -466,9 +472,53 @@ struct AgentManagerTests {
 
     #expect(try await manager.pendingApproval(agentID: "primary", sessionID: run.sessionID) == nil)
     #expect(try await manager.pendingModelInvocation(agentID: "primary", sessionID: run.sessionID) == nil)
-    #expect(try await manager.inspectRecovery(agentID: "primary", sessionID: run.sessionID).requiresHostReconciliation == false)
+    let normal = try await manager.inspectRecovery(agentID: "primary", sessionID: run.sessionID)
+    #expect(normal.requiresHostReconciliation == false)
+    #expect(normal.readOnlyReason == nil)
     #expect(try await manager.toolEffect(agentID: "primary", sessionID: run.sessionID, callID: "missing") == nil)
     #expect(try await manager.retryPendingExecutionClaimRelease(agentID: "primary", sessionID: run.sessionID) == false)
+
+    let sessionID = "ambiguous-saved-tool-history"
+    let call = ToolCall(id: "call-repeated", name: "notes.commit", arguments: ["content": "unchanged"])
+    let snapshot = SessionSnapshot(
+      sessionID: sessionID,
+      messages: run.snapshot.messages + [
+        AgentMessage(id: "historical-call-one", role: .assistant, content: "first", toolCalls: [call]),
+        AgentMessage(id: "historical-call-two", role: .assistant, content: "second", toolCalls: [call]),
+      ],
+      providerID: run.snapshot.providerID, modelID: run.snapshot.modelID, metadata: run.snapshot.metadata
+    )
+    let receipt = EffectRecord(
+      sessionID: sessionID, scope: .toolCall, key: call.id, effectType: call.name, status: .started,
+      createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: 1),
+      input: try JSONValue.encode(call)
+    )
+    let store = dataStore.storage.store
+    try await store.createSession(snapshot, events: [], effects: [receipt])
+    let journal = try #require(store as? any SessionEventStore)
+    let touchesBefore = await providerTouches.count
+    let invocationsBefore = await client.callCount()
+
+    let blocked = try await manager.inspectRecovery(agentID: "primary", sessionID: sessionID)
+    #expect(blocked.snapshot == snapshot)
+    #expect(blocked.readOnlyReason == .ambiguousToolCallHistory)
+    #expect(blocked.pendingToolEffects.isEmpty)
+    await #expect(throws: AgentError.ambiguousToolCallHistory) {
+      _ = try await manager.send(agentID: "primary", input: "must not be appended",
+                                 to: sessionID, expectedRevision: snapshot.revision)
+    }
+    let direct = try Agent(model: client, storage: dataStore.storage)
+    await #expect(throws: AgentError.ambiguousToolCallHistory) {
+      _ = try await direct.queue("must not enter the queue", to: sessionID,
+                                 identity: AgentCommandIdentity(operationID: "blocked-queue",
+                                                                expectedRevision: snapshot.revision))
+    }
+
+    #expect(try await manager.session(agentID: "primary", id: sessionID) == snapshot)
+    #expect(try await journal.loadEvents(sessionID: sessionID).isEmpty)
+    #expect(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id) == receipt)
+    #expect(await providerTouches.count == touchesBefore)
+    #expect(await client.callCount() == invocationsBefore)
   }
 
   @Test
@@ -479,10 +529,17 @@ struct AgentManagerTests {
       try? FileManager.default.removeItem(at: root)
       try? FileManager.default.removeItem(at: importRoot)
     }
-    try writeSkill(
-      to: importRoot,
-      body: "Use run_intent only after host approval."
-    )
+    try FileManager.default.createDirectory(at: importRoot, withIntermediateDirectories: true)
+    let skill = """
+      ---
+      name: verify-project
+      description: Verify a project with deterministic checks before claiming completion.
+      metadata:
+        host-intents: [verify]
+      ---
+      Use run_intent only after host approval.
+      """
+    try Data(skill.utf8).write(to: importRoot.appendingPathComponent("SKILL.md"), options: [.atomic])
 
     let availability = ProviderAvailabilityBox()
     let client = try makeClient(
@@ -520,7 +577,10 @@ struct AgentManagerTests {
       dataStore: .directory(root),
       providers: try ModelProviderRegistry([connector]),
       skillIntentService: SkillIntentRouterService(handlers: [
-        "verify": SkillIntentHandler { _, _ in
+        "verify": SkillIntentHandler(definition: ToolDefinition(
+          name: "verify", description: "Verify the selected project.", capabilityID: .skills,
+          inputSchema: ToolSchema.object(properties: [:]), approvalPolicy: .requireApproval
+        )) { _, _ in
           Issue.record("Recovery inspection must never execute the pending action.")
           throw CancellationError()
         }

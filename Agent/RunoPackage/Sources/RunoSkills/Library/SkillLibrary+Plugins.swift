@@ -276,19 +276,9 @@ extension SkillLibrary {
         forSkillDirectory skillDirectoryURL: URL,
         markdown: String
     ) throws -> (support: SkillExecutionSupport, reason: String) {
-        if try pluginDirectoryContainsExternalExecutionFiles(skillDirectoryURL) {
-            return (
-                .unavailableOnMobile,
-                "Installed with reference files, but script or external-tool execution is unavailable on iOS."
-            )
-        }
-
-        if pluginMarkdownMentionsExternalExecution(markdown),
-           pluginMarkdownDeclaresNativeMobileExecution(markdown) == false {
-            return (
-                .unavailableOnMobile,
-                "Installed with reference files, but script or external-tool execution is unavailable on iOS."
-            )
+        if try pluginDirectoryContainsExternalExecutionFiles(skillDirectoryURL)
+            || pluginMarkdownMentionsExternalExecution(markdown) {
+            return (.unavailableOnMobile, ManagedSkill.referenceOnlyScriptsReason)
         }
 
         return (.available, "")
@@ -362,9 +352,5 @@ extension SkillLibrary {
             "matlab "
         ]
         return markers.contains { lowered.contains($0) }
-    }
-
-    private func pluginMarkdownDeclaresNativeMobileExecution(_ markdown: String) -> Bool {
-        markdown.lowercased().contains("runo-mobile-native-execution: true")
     }
 }

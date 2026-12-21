@@ -8,7 +8,7 @@ public enum ToolEffectRecoveryDisposition: String, Codable, Sendable, Equatable 
     case replayable
     /// The external effect outcome is uncertain and the host must explicitly resolve it.
     case reconciliationRequired = "reconciliation_required"
-    /// The pending invocation cannot be matched to a registered tool definition.
+    /// The pending invocation cannot be authorized as new tool work.
     case invalid
 }
 
@@ -76,7 +76,8 @@ struct ToolEffectRecoveryInspector: Sendable {
         )
 
         var items: [ToolEffectRecoveryItem] = []
-        for call in try PendingToolCallIndex.calls(in: snapshot) {
+        for pending in try PendingToolCallIndex.entries(in: snapshot) {
+            let call = pending.call
             guard let definition = registry.definition(named: call.name) else {
                 items.append(
                     ToolEffectRecoveryItem(
@@ -98,17 +99,28 @@ struct ToolEffectRecoveryInspector: Sendable {
             )
             let disposition: ToolEffectRecoveryDisposition
             let detail: String
-            switch record?.status {
-            case .completed:
-                disposition = .replayable
-                detail = "A completed receipt can be replayed without executing the tool."
-            case .started:
-                disposition = .reconciliationRequired
-                detail = "The external effect may have occurred; automatic re-execution is blocked."
-            case .failed:
-                disposition = .reconciliationRequired
-                detail = "The recorded failure can be confirmed or replaced by a host-verified completion."
-            case .none:
+            if let record {
+                switch record.status {
+                case .completed:
+                    do {
+                        _ = try ToolEffectLedgerPolicy.validatedCompletedReplay(from: record)
+                        disposition = .replayable
+                        detail = "A completed receipt can be replayed without executing the tool."
+                    } catch {
+                        disposition = .invalid
+                        detail = error.localizedDescription
+                    }
+                case .started:
+                    disposition = .reconciliationRequired
+                    detail = "The external effect may have occurred; automatic re-execution is blocked."
+                case .failed:
+                    disposition = .reconciliationRequired
+                    detail = "The recorded failure can be confirmed or replaced by a host-verified completion."
+                }
+            } else if let rejection = pending.rejection {
+                disposition = .invalid
+                detail = rejection.detail
+            } else {
                 disposition = .executable
                 detail = definition.isReadOnly
                     ? "The read-only call can be executed by normal continuation."
@@ -162,7 +174,7 @@ extension SessionCoordinator {
         resolution: ToolEffectRecoveryResolution
     ) async throws -> SessionSnapshot {
         try await withSessionExecution(sessionID: sessionID) {
-            let persistedSnapshot = try await loadExistingSnapshot(sessionID: sessionID)
+            let persistedSnapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
             return try await ToolEffectRecoveryReconciler(
                 store: store,
                 registry: registry,

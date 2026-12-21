@@ -6,6 +6,7 @@ public protocol ASKKnowledgeReader: Sendable {
     func snapshot() throws -> ASKStateSnapshot
     func projectionDocument(slug: String) throws -> ProjectionDocument?
     func search(_ query: String, limit: Int) throws -> SearchResult
+    /// Answers without recording an operation or saving the optional file-back plan.
     func query(_ question: String, requestedAt: String, fileBackSlug: String?) throws -> QueryResult
     func reviewQueue() throws -> ReviewQueueResult
     func lint() throws -> LintResult
@@ -217,7 +218,11 @@ public struct ASKRuntimeKnowledgeReader: ASKKnowledgeReader, Sendable {
     public func snapshot() throws -> ASKStateSnapshot { try runtime.snapshot() }
     public func projectionDocument(slug: String) throws -> ProjectionDocument? { try runtime.projectionDocument(slug: slug) }
     public func search(_ query: String, limit: Int = 8) throws -> SearchResult { try runtime.search(query, limit: limit) }
-    public func query(_ question: String, requestedAt: String, fileBackSlug: String? = nil) throws -> QueryResult { try runtime.query(question, requestedAt: requestedAt, fileBackSlug: fileBackSlug) }
+    public func query(_ question: String, requestedAt: String, fileBackSlug: String? = nil) throws -> QueryResult {
+        try ASKRuntimeQueryService(root: runtime.root).readQuery(
+            question, requestedAt: requestedAt, fileBackSlug: fileBackSlug
+        )
+    }
     public func reviewQueue() throws -> ReviewQueueResult { try runtime.reviewQueue() }
     public func lint() throws -> LintResult { try runtime.lint() }
     public func pendingPatchPlans() throws -> [KnowledgePatchPlan] { try runtime.pendingPatchPlans() }

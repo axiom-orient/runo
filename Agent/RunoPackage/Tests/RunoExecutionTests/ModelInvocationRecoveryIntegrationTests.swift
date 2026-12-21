@@ -87,18 +87,33 @@ private actor AssistantCommitFailureStore:
     private let base: ApplicationSupportSessionStore
     private var remainingCompletedModelCommitFailures: Int
     private var failAfterFirstModelCommit: Bool
+    private let omitsModelAdmissionEvidence: Bool
     private var committedModelTransactions: [SessionPersistenceTransaction] = []
 
-    init(base: ApplicationSupportSessionStore, failures: Int, failAfterFirstModelCommit: Bool = false) {
+    init(
+        base: ApplicationSupportSessionStore,
+        failures: Int,
+        failAfterFirstModelCommit: Bool = false,
+        omitsModelAdmissionEvidence: Bool = false
+    ) {
         self.base = base
         self.remainingCompletedModelCommitFailures = failures
         self.failAfterFirstModelCommit = failAfterFirstModelCommit
+        self.omitsModelAdmissionEvidence = omitsModelAdmissionEvidence
     }
 
     func modelTransactions() -> [SessionPersistenceTransaction] { committedModelTransactions }
 
     func prepare() async throws { try await base.prepare() }
-    func loadSessionRuntimeAdmission(sessionID: String) async throws -> SessionRuntimeAdmission? { try await base.loadSessionRuntimeAdmission(sessionID: sessionID) }
+    func loadSessionRuntimeAdmission(sessionID: String) async throws -> SessionRuntimeAdmission? {
+        let admission = try await base.loadSessionRuntimeAdmission(sessionID: sessionID)
+        guard omitsModelAdmissionEvidence, let admission else { return admission }
+        return SessionRuntimeAdmission(
+            schemaVersion: admission.schemaVersion, revision: admission.revision,
+            messageCount: admission.messageCount, hydrationPayloadBytes: admission.hydrationPayloadBytes,
+            artifactCount: admission.artifactCount
+        )
+    }
     func createSession(
         _ snapshot: SessionSnapshot,
         events: [SessionEvent],
@@ -186,12 +201,37 @@ private func withModelInvocationTempRoot(
     try await operation(root)
 }
 
-@Test
-func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain() async throws {
+private struct ChangedBootstrapPrompt: PromptAugmentor {
+    func augmentSystemPrompt(_ request: PromptAugmentationRequest) async throws -> String? {
+        "Host facts for a newly started session only."
+    }
+}
+
+private actor ChangedTurnPrompt: PromptAugmentor {
+    static let text = "Changed per-turn instructions after the host restarted."
+    private(set) var calls = 0
+
+    func augmentSystemPrompt(_ request: PromptAugmentationRequest) async throws -> String? {
+        calls += 1
+        return Self.text
+    }
+}
+
+enum StrandedModelEntry: Sendable {
+    case resumeUnchanged
+    case resumeWithNewTurnPrompt
+    case sendBeforeResume
+}
+
+@Test(arguments: [StrandedModelEntry.resumeUnchanged, .resumeWithNewTurnPrompt, .sendBeforeResume])
+func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain(entry: StrandedModelEntry) async throws {
     try await withModelInvocationTempRoot { root in
         let base = ApplicationSupportSessionStore(rootURL: root)
         let store = AssistantCommitFailureStore(base: base, failures: 1)
-        let model = CountingModelClient()
+        let model = ScriptedModelClient(providerID: "provider.test.counting", scriptedTurns: [
+            .init(content: "response-1"), .init(content: "response-2"), .init(content: "response-3"),
+        ])
+        let originalSystem = "Original host facts at session start."
         let sessionID = "model-uncertain-session"
 
         let firstCoordinator = try SessionCoordinator(
@@ -205,7 +245,8 @@ func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain() async t
         do {
             _ = try await firstCoordinator.startSession(
                 sessionID: sessionID,
-                userPrompt: "hello"
+                userPrompt: "hello",
+                systemPrompt: originalSystem
             )
             Issue.record("Expected injected model response commit failure")
         } catch let error as AgentError {
@@ -215,26 +256,81 @@ func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain() async t
             }
             #expect(message.contains("assistant/model-invocation"))
         }
-        #expect(await model.count() == 1)
+        let beforeRestart = await model.recordedRequests()
+        try #require(beforeRestart.count == 1)
+        let uncommitted = try #require(try await base.loadSnapshot(sessionID: sessionID))
+        #expect(uncommitted.status == .running && uncommitted.waitState == nil)
+        #expect(beforeRestart[0].messages.first(where: { $0.role == .system })?.content == originalSystem)
+        let admission = try #require(try await store.loadSessionRuntimeAdmission(sessionID: sessionID))
+        guard case .unsettled(let exactKey) = admission.modelInvocationAdmission else {
+            Issue.record("The original started receipt must provide its exact persisted key.")
+            return
+        }
 
+        let otherSession = SessionSnapshot(sessionID: "other-model-branch")
+        try await base.createSession(otherSession, events: [], effects: [])
+        let otherAdmission = try #require(try await store.loadSessionRuntimeAdmission(
+            sessionID: otherSession.sessionID
+        ))
+        #expect(otherAdmission.modelInvocationAdmission == .clear)
+
+        let turnPrompt = ChangedTurnPrompt()
+        let changesTurnPrompt = entry == .resumeWithNewTurnPrompt
         let restarted = try SessionCoordinator(
-            modelClient: model,
+            modelRuntime: makeTestModelRuntime(model),
             approvalRouter: DenyAllApprovalRouter(),
             runtimeStore: store,
             toolPacks: [],
-            configuration: .agentDefault
+            configuration: .agentDefault,
+            promptAugmentor: ChangedBootstrapPrompt(),
+            turnPromptAugmentor: changesTurnPrompt ? turnPrompt : nil
         )
-        let waiting = try await restarted.run(sessionID: sessionID)
+        await #expect(throws: AgentError.invariantViolation(
+            "Retry is blocked until unsettled model invocations in this session are reconciled."
+        )) {
+            _ = try await restarted.retryCommand(
+                sessionID: sessionID,
+                identity: AgentCommandIdentity(operationID: "generic-retry", expectedRevision: uncommitted.revision)
+            )
+        }
+        #expect(try await base.loadSnapshot(sessionID: sessionID) == uncommitted)
+        #expect(await model.recordedRequests() == beforeRestart)
 
+        if entry == .sendBeforeResume {
+            await #expect(throws: AgentError.invariantViolation(
+                "Sending is blocked until unsettled model invocations in this session are reconciled."
+            )) {
+                _ = try await restarted.continueSession(sessionID: sessionID, userPrompt: "not appended")
+            }
+            try #require(try await base.loadSnapshot(sessionID: sessionID) == uncommitted)
+            try #require(await model.recordedRequests() == beforeRestart)
+        }
+
+        let waiting = try await restarted.run(sessionID: sessionID)
         #expect(waiting.status == .waiting)
         #expect(waiting.waitState?.kind == .modelInvocation)
-        #expect(await model.count() == 1)
+        #expect(waiting.waitState?.identifier == exactKey)
+        #expect(waiting.messages == uncommitted.messages)
+        #expect(await model.recordedRequests() == beforeRestart)
+        #expect(await turnPrompt.calls == 0)
+        await #expect(throws: AgentError.sessionWaiting(sessionID)) {
+            _ = try await restarted.run(sessionID: sessionID)
+        }
+        await #expect(throws: AgentError.invariantViolation(
+            "A model invocation wait requires explicit reconciliation and cannot be timed out."
+        )) {
+            _ = try await restarted.timeoutWait(sessionID: sessionID, identifier: exactKey)
+        }
+        #expect(try await base.loadSnapshot(sessionID: sessionID) == waiting)
 
         let pending = try #require(
             try await restarted.pendingModelInvocation(sessionID: sessionID)
         )
-        #expect(pending.providerID == model.providerID)
-        #expect(pending.request.sessionID == sessionID)
+        let expectedProviderID = await model.providerID
+        #expect(pending.id == exactKey)
+        #expect(pending.providerID == expectedProviderID)
+        #expect(pending.snapshotRevision == uncommitted.revision)
+        #expect(pending.request == beforeRestart[0])
 
         let oldRecord = try #require(try await store.loadEffect(
             sessionID: sessionID,
@@ -253,7 +349,11 @@ func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain() async t
             resolution: .retry(reason: "Host confirmed the first request did not complete")
         )
 
-        #expect(await model.count() == 2)
+        let afterReconciliation = await model.recordedRequests()
+        try #require(afterReconciliation.count == 2)
+        #expect(await turnPrompt.calls == (changesTurnPrompt ? 1 : 0))
+        #expect(afterReconciliation[1].messages.first(where: { $0.role == .system })?.content
+            == (changesTurnPrompt ? ChangedTurnPrompt.text : originalSystem))
         #expect(completed.status == .completed)
         #expect(completed.messages.last(where: { $0.role == .assistant })?.content == "response-2")
 
@@ -263,6 +363,216 @@ func uncertainModelInvocationWaitsInsteadOfBlindlyCallingProviderAgain() async t
             key: pending.id
         ))
         #expect(resolvedOldRecord.status == .failed)
+        let settledAdmission = try #require(try await store.loadSessionRuntimeAdmission(sessionID: sessionID))
+        #expect(settledAdmission.modelInvocationAdmission == .clear)
+        let next = try await restarted.continueSession(sessionID: sessionID, userPrompt: "next turn")
+        #expect(next.messages.last(where: { $0.role == .assistant })?.content == "response-3")
+        #expect(await model.recordedRequests().count == 3)
+    }
+}
+
+enum UnusableModelAdmission: Sendable {
+    case multiple
+    case legacyHeader
+    case olderRevision
+}
+
+@Test(arguments: [UnusableModelAdmission.multiple, .legacyHeader, .olderRevision])
+func modelAdmissionDoesNotGuessWhichReceiptToRecover(reason: UnusableModelAdmission) async throws {
+    try await withModelInvocationTempRoot { root in
+        let base = ApplicationSupportSessionStore(rootURL: root)
+        let store = AssistantCommitFailureStore(
+            base: base, failures: 0, omitsModelAdmissionEvidence: reason == .legacyHeader)
+        let model = ScriptedModelClient(scriptedTurns: [.init(content: "unwanted invocation")])
+        let sessionID = "ambiguous-model-admission"
+        let message = AgentMessage(id: "original-input", role: .user, content: "original")
+        let beforeInvocation = SessionSnapshot(sessionID: sessionID, messages: [message])
+        let current = reason == .olderRevision
+            ? SessionSnapshot(revision: 1, sessionID: sessionID, messages: [message])
+            : beforeInvocation
+        try await base.createSession(current, events: [], effects: [])
+        let ledger = ModelInvocationLedger(store: base, now: { Date() })
+        let providerID = await model.providerID
+        for tag in (reason == .multiple ? ["first", "second"] : ["first"]) {
+            let request = ModelRequest(
+                sessionID: sessionID, messages: [message.providerMessage], tools: [],
+                metadata: ["fixture": .string(tag)]
+            )
+            let decision = try await ledger.decision(
+                request: request, snapshot: beforeInvocation,
+                snapshotRevision: beforeInvocation.revision, providerID: providerID
+            )
+            guard case .invoke(_, let started) = decision else {
+                Issue.record("The fixture needs a distinct persisted start for each request.")
+                return
+            }
+            try await ledger.save(started)
+        }
+
+        let coordinator = try SessionCoordinator(
+            modelClient: model, approvalRouter: DenyAllApprovalRouter(),
+            runtimeStore: store, toolPacks: [], configuration: .agentDefault
+        )
+        let admission = try #require(try await store.loadSessionRuntimeAdmission(sessionID: sessionID))
+        if reason == .olderRevision {
+            guard case .unsettled = admission.modelInvocationAdmission else {
+                Issue.record("A valid older receipt is still unsettled, not absent.")
+                return
+            }
+            await #expect(throws: AgentError.effectLedgerFailure(
+                "The unsettled model invocation belongs to an older or different session revision. Reconcile its original record before resuming."
+            )) {
+                _ = try await coordinator.run(sessionID: sessionID)
+            }
+            await #expect(throws: AgentError.invariantViolation(
+                "Sending is blocked until unsettled model invocations in this session are reconciled."
+            )) {
+                _ = try await coordinator.continueSession(sessionID: sessionID, userPrompt: "not appended")
+            }
+        } else {
+            #expect(admission.modelInvocationAdmission == .unverified)
+            await #expect(throws: AgentError.invariantViolation(
+                "Resume is blocked because the session store cannot verify unsettled model invocations."
+            )) {
+                _ = try await coordinator.run(sessionID: sessionID)
+            }
+            await #expect(throws: AgentError.invariantViolation(
+                "Sending is blocked because the session store cannot verify unsettled model invocations."
+            )) {
+                _ = try await coordinator.continueSession(sessionID: sessionID, userPrompt: "not appended")
+            }
+        }
+        #expect(try await base.loadSnapshot(sessionID: sessionID) == current)
+        #expect(await model.recordedRequests().isEmpty)
+    }
+}
+
+enum StrandedModelMutation: String, CaseIterable, Sendable {
+    case queue = "Queueing input"
+    case edit = "Editing input"
+    case fork = "Creating a fork"
+    case hostTool = "Executing a host tool"
+    case signalWait = "Entering a signal wait"
+    case timeWait = "Entering a time wait"
+}
+
+@Test(arguments: StrandedModelMutation.allCases)
+func revisionWritersPreserveStrandedModelReceipt(operation: StrandedModelMutation) async throws {
+    try await withModelInvocationTempRoot { root in
+        let store = ApplicationSupportSessionStore(rootURL: root)
+        let model = ScriptedModelClient(scriptedTurns: [.init(content: "unwanted invocation")])
+        let coordinator = try SessionCoordinator(
+            modelClient: model, approvalRouter: DenyAllApprovalRouter(),
+            runtimeStore: store, toolPacks: [], configuration: .agentDefault
+        )
+        let sessionID = "model-revision-writers"
+        let original = AgentMessage(id: "original-input", role: .user, content: "original")
+        let initial = SessionSnapshot(sessionID: sessionID, messages: [original])
+        try await store.createSession(initial, events: [], effects: [])
+        let recordedFork = AgentCommandIdentity(operationID: "known-fork", expectedRevision: initial.revision)
+        let fork = try await coordinator.forkCommand(
+            sessionID: sessionID, throughMessageIndex: 1, newSessionID: "known-branch",
+            identity: recordedFork, title: nil, metadata: [:]
+        )
+        let source = try #require(try await store.loadSnapshot(sessionID: sessionID))
+        let ledger = ModelInvocationLedger(store: store, now: { Date(timeIntervalSince1970: 123) })
+        let decision = try await ledger.decision(
+            request: ModelRequest(sessionID: sessionID, messages: source.messages, tools: []),
+            snapshot: source, snapshotRevision: source.revision, providerID: await model.providerID
+        )
+        guard case .invoke(_, let started) = decision else {
+            Issue.record("Expected a new started model invocation.")
+            return
+        }
+        try await ledger.save(started)
+        let receiptBefore = try #require(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: started.key))
+        try #require(receiptBefore.key == started.key && receiptBefore.status == .started)
+        try #require(receiptBefore.metadata["snapshotRevision"] == .integer(source.revision))
+        let command = AgentCommandIdentity(operationID: "new-command", expectedRevision: source.revision)
+
+        await #expect(throws: AgentError.invariantViolation(
+            "\(operation.rawValue) is blocked until unsettled model invocations in this session are reconciled."
+        )) {
+            switch operation {
+            case .queue:
+                _ = try await coordinator.queueCommand(
+                    sessionID: sessionID, input: "new", identity: command, metadata: [:])
+            case .edit:
+                _ = try await coordinator.editCommand(
+                    sessionID: sessionID, messageID: original.id, input: "edited", identity: command, metadata: [:])
+            case .fork:
+                _ = try await coordinator.forkCommand(
+                    sessionID: sessionID, throughMessageIndex: 1, newSessionID: "must-not-exist",
+                    identity: command, title: nil, metadata: [:])
+            case .hostTool:
+                let call = ToolCall(id: "do-not-start", name: "unused.fixture", arguments: [:])
+                _ = try await coordinator.executeToolCall(call, sessionID: sessionID)
+            case .signalWait:
+                _ = try await coordinator.waitForSignal(sessionID: sessionID, identifier: "do-not-wait")
+            case .timeWait:
+                _ = try await coordinator.waitUntil(
+                    sessionID: sessionID, resumeAt: Date(timeIntervalSince1970: 100), identifier: "do-not-wait")
+            }
+        }
+
+        let replayed = try await coordinator.forkCommand(
+            sessionID: sessionID, throughMessageIndex: 1, newSessionID: "known-branch",
+            identity: recordedFork, title: nil, metadata: [:]
+        )
+        #expect(replayed == fork)
+        #expect(try await store.loadSnapshot(sessionID: "must-not-exist") == nil)
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == source)
+        #expect(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: started.key) == receiptBefore)
+        #expect(await model.recordedRequests().isEmpty)
+    }
+}
+
+@Test
+func resolvedModelReceiptDoesNotContinueWhileAnotherIsUnsettled() async throws {
+    try await withModelInvocationTempRoot { root in
+        let fixture = try await makeStartedInvocationFixture(root: root)
+        let sessionID = fixture.snapshot.sessionID
+        let model = ScriptedModelClient(scriptedTurns: [.init(content: "unwanted continuation")])
+        let coordinator = try SessionCoordinator(
+            modelClient: model, approvalRouter: DenyAllApprovalRouter(),
+            runtimeStore: fixture.store, toolPacks: [], configuration: .agentDefault
+        )
+        let waiting = try await coordinator.run(sessionID: sessionID)
+        try #require(waiting.waitState?.identifier == fixture.pending.id)
+
+        // Keep a second independent, older receipt to represent an already inconsistent store.
+        let candidate = try await fixture.ledger.decision(
+            request: ModelRequest(sessionID: sessionID, messages: fixture.request.messages, tools: [],
+                metadata: ["fixture": .string("another outstanding request")]),
+            snapshot: fixture.snapshot, snapshotRevision: fixture.snapshot.revision,
+            providerID: fixture.pending.providerID
+        )
+        guard case .invoke(_, let another) = candidate else {
+            Issue.record("Expected a distinct model invocation fixture.")
+            return
+        }
+        try await fixture.ledger.save(another)
+
+        await #expect(throws: AgentError.invariantViolation(
+            "The model invocation resolution was saved, but continuation did not start. Continuation is blocked until unsettled model invocations in this session are reconciled."
+        )) {
+            _ = try await coordinator.resolvePendingModelInvocation(
+                sessionID: sessionID, invocationID: fixture.pending.id,
+                resolution: .retry(reason: "The host reconciled the original request.")
+            )
+        }
+        let resolved = try #require(try await fixture.store.loadSnapshot(sessionID: sessionID))
+        #expect(resolved.revision == waiting.revision + 1)
+        #expect(resolved.status == .running && resolved.waitState == nil)
+        #expect(resolved.messages == waiting.messages)
+        let first = try await fixture.store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: fixture.started.key)
+        #expect(first?.status == .failed)
+        #expect(try await fixture.store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: another.key) == another)
+        #expect(await model.recordedRequests().isEmpty)
     }
 }
 
@@ -339,6 +649,23 @@ func outcomeUnknownModelFailureKeepsStartedReceiptUntilExplicitResolution() asyn
         await #expect(throws: AgentError.self) {
             _ = try await coordinator.run(sessionID: sessionID)
         }
+        #expect(await model.count() == 1)
+
+        // An invalid host-supplied terminal must not clear an actually uncertain invocation.
+        let eventsBefore = try await store.loadEvents(sessionID: sessionID)
+        let call = ToolCall(id: "uncommitted-call", name: "notes.apply", arguments: ["content": "synthetic"])
+        await #expect(throws: ModelGenerationFailure(
+            .limitExceeded, "Model generation reached the token limit with tool calls."
+        )) {
+            _ = try await coordinator.resolvePendingModelInvocation(
+                sessionID: sessionID,
+                invocationID: pending.id,
+                resolution: .completed(ModelTurn(content: "partial", toolCalls: [call], stopReason: .maxTokens))
+            )
+        }
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == waiting)
+        #expect(try await store.loadEffect(sessionID: sessionID, scope: .modelInvocation, key: pending.id) == receipt)
+        #expect(try await store.loadEvents(sessionID: sessionID) == eventsBefore)
         #expect(await model.count() == 1)
 
         let resolved = try await coordinator.resolvePendingModelInvocation(
@@ -475,6 +802,127 @@ private func makeStartedInvocationFixture(
     }
     try await ledger.save(started)
     return (root, store, ledger, snapshot, request, started, pending)
+}
+
+@Test
+func providerIndependentRecoveryDiscoversWithoutWriteAndPreparesOneExactWait() async throws {
+    try await withModelInvocationTempRoot { root in
+        let fixture = try await makeStartedInvocationFixture(root: root)
+        let sessionID = fixture.snapshot.sessionID
+        let revision = fixture.snapshot.revision
+        let store = fixture.store
+        let reader = try SessionRecoveryReader(
+            runtimeStore: store, executionClaimStore: store,
+            executionAuthority: SessionExecutionAuthority(), toolPacks: [], configuration: .agentDefault
+        )
+        let snapshotBefore = try #require(try await store.loadSnapshot(sessionID: sessionID))
+        let eventsBefore = try await store.loadEvents(sessionID: sessionID)
+        let receiptBefore = try #require(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: fixture.pending.id))
+        #expect(try await reader.pendingModelInvocation(sessionID: sessionID) == nil)
+
+        let claim = try await store.acquireExecutionClaim(sessionID: sessionID)
+        await #expect(throws: AgentError.sessionBusy(sessionID)) {
+            _ = try await reader.discoverInterruptedModelInvocation(
+                sessionID: sessionID, expectedRevision: revision)
+        }
+        try await store.releaseExecutionClaim(claim)
+
+        let discovered = try #require(try await reader.discoverInterruptedModelInvocation(
+            sessionID: sessionID, expectedRevision: revision))
+        #expect(discovered == fixture.pending)
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == snapshotBefore)
+        #expect(try await store.loadEvents(sessionID: sessionID) == eventsBefore)
+        #expect(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: discovered.id) == receiptBefore)
+
+        await #expect(throws: AgentError.invariantViolation(
+            "Model recovery preparation does not match a discovered invocation."
+        )) {
+            _ = try await reader.prepareModelInvocationRecovery(
+                sessionID: sessionID, invocationID: "wrong-identity", expectedRevision: revision)
+        }
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == snapshotBefore)
+        #expect(try await store.loadEvents(sessionID: sessionID) == eventsBefore)
+
+        let prepared = try await reader.prepareModelInvocationRecovery(
+            sessionID: sessionID, invocationID: discovered.id, expectedRevision: discovered.snapshotRevision)
+        #expect(prepared.revision == revision + 1)
+        #expect(prepared.status == .waiting && prepared.waitState?.kind == .modelInvocation)
+        #expect(prepared.waitState?.identifier == discovered.id)
+        #expect(prepared.messages == snapshotBefore.messages)
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == prepared)
+        #expect(try await reader.pendingModelInvocation(sessionID: sessionID) == discovered)
+        #expect(try await reader.discoverInterruptedModelInvocation(
+            sessionID: sessionID, expectedRevision: prepared.revision) == nil)
+        #expect(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: discovered.id) == receiptBefore)
+        let preparedEvents = try await store.loadEvents(sessionID: sessionID)
+        #expect(preparedEvents.filter { $0.kind == .waitEntered }.count == 1)
+
+        await #expect(throws: AgentError.invariantViolation(
+            "The conversation changed. Refresh before preparing model recovery."
+        )) {
+            _ = try await reader.prepareModelInvocationRecovery(
+                sessionID: sessionID, invocationID: discovered.id, expectedRevision: revision)
+        }
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == prepared)
+        #expect(try await store.loadEvents(sessionID: sessionID) == preparedEvents)
+
+        let resolved = try await reader.resolveModelInvocation(
+            sessionID: sessionID, invocationID: discovered.id, resolution: .failed("Verified by the host."))
+        #expect(resolved.snapshot.status == .failed && !resolved.requiresContinuation)
+        #expect(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: discovered.id)?.status == .failed)
+    }
+}
+
+@Test(arguments: [false, true])
+func providerIndependentRecoveryRefusesOlderOrMultipleReceipts(multiple: Bool) async throws {
+    try await withModelInvocationTempRoot { root in
+        let fixture = try await makeStartedInvocationFixture(root: root)
+        let store = fixture.store
+        let sessionID = fixture.snapshot.sessionID
+        let reader = try SessionRecoveryReader(
+            runtimeStore: store, executionClaimStore: store,
+            executionAuthority: SessionExecutionAuthority(), toolPacks: [], configuration: .agentDefault
+        )
+        let expectedError: AgentError
+        if multiple {
+            let alternate = ModelRequest(
+                sessionID: sessionID, messages: fixture.request.messages, tools: fixture.request.tools,
+                metadata: ["fixture": .string("second active invocation")])
+            let decision = try await fixture.ledger.decision(
+                request: alternate, snapshot: fixture.snapshot, snapshotRevision: fixture.snapshot.revision,
+                providerID: fixture.pending.providerID)
+            guard case .invoke(_, let second) = decision else {
+                Issue.record("Expected a second distinct invocation.")
+                return
+            }
+            try await fixture.ledger.save(second)
+            expectedError = .invariantViolation(
+                "The session store cannot identify one unsettled model invocation for recovery.")
+        } else {
+            // Construct historical state where a previous writer changed the source revision.
+            try await replaceFixtureMessages(fixture.snapshot.messages, snapshot: fixture.snapshot, store: store)
+            expectedError = .effectLedgerFailure(
+                "The unsettled model invocation belongs to an older or different session revision. Reconcile its original record before resuming.")
+        }
+        let current = try #require(try await store.loadSnapshot(sessionID: sessionID))
+        let eventsBefore = try await store.loadEvents(sessionID: sessionID)
+        await #expect(throws: expectedError) {
+            _ = try await reader.discoverInterruptedModelInvocation(
+                sessionID: sessionID, expectedRevision: current.revision)
+        }
+        await #expect(throws: expectedError) {
+            _ = try await reader.prepareModelInvocationRecovery(
+                sessionID: sessionID, invocationID: fixture.pending.id, expectedRevision: current.revision)
+        }
+        #expect(try await store.loadSnapshot(sessionID: sessionID) == current)
+        #expect(try await store.loadEvents(sessionID: sessionID) == eventsBefore)
+        #expect(try await store.loadEffect(
+            sessionID: sessionID, scope: .modelInvocation, key: fixture.pending.id) == fixture.started)
+    }
 }
 
 private func replaceFixtureMessages(

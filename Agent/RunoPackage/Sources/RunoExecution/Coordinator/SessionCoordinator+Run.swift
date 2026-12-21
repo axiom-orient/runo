@@ -31,8 +31,11 @@ extension SessionCoordinator {
         sessionID: String
     ) async throws -> SessionSnapshot {
         try await withSessionExecution(sessionID: sessionID) {
-            let loaded = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
-            let snapshot = try await prepareRunnableSnapshot(loaded)
+            let (loaded, admission) = try await loadAdmissionCheckedState(sessionID: sessionID)
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(loaded)
+            try InitialTurnRead.requireNoPendingRead(in: loaded)
+            try requireClearModelInvocation(admission, operation: "Executing a host tool")
+            let snapshot = try await prepareRunnableSnapshot(loaded, admittingFreshHostToolCall: call)
             guard snapshot.status == .running else {
                 throw AgentError.invariantViolation(
                     "Host-issued tool execution requires a running session."

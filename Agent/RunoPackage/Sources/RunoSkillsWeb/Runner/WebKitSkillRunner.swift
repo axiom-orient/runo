@@ -13,6 +13,24 @@ public final class WebKitSkillRunner: NSObject, SkillScriptRunner {
         self.policy = policy
     }
 
+    public func supportsManagedScriptExecution(for skill: ManagedSkill) async -> Bool {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        guard Bundle.main.bundlePath.hasSuffix(".app") else { return false }
+        #endif
+        return restrictions(for: skill, hasSecret: false).isEmpty
+    }
+
+    private func restrictions(for skill: ManagedSkill, hasSecret: Bool) -> [String] {
+        var blocked = policy.unsupportedCapabilities(
+            for: skill.capabilityRequirements, exposesSecret: skill.requiresSecret || hasSecret
+        )
+        if !skill.selected || !skill.isExecutionAvailable { blocked.append("reference-only") }
+        if !skill.capabilityRequirements.matchesExecutionTarget(.currentLocal) {
+            blocked.append("execution-target")
+        }
+        return blocked
+    }
+
     public func run(
         skill: ManagedSkill,
         scriptURL: URL,
@@ -21,10 +39,7 @@ public final class WebKitSkillRunner: NSObject, SkillScriptRunner {
         secret: String?,
         context: ToolExecutionContext
     ) async throws -> SkillScriptResponse {
-        let unsupported = policy.unsupportedCapabilities(
-            for: skill.capabilityRequirements,
-            exposesSecret: secret?.isEmpty == false
-        )
+        let unsupported = restrictions(for: skill, hasSecret: secret?.isEmpty == false)
         guard unsupported.isEmpty else {
             throw WebKitSkillRunnerError.policyViolation(
                 "skill \(skill.name) requires capabilities outside local run_js: "

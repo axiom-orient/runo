@@ -1,8 +1,8 @@
-import RunoDomain
 import Foundation
 
 #if canImport(WebKit)
 import WebKit
+import RunoWebKitRules
 
 @MainActor
 enum WebKitNoNetworkRuleListCache {
@@ -18,23 +18,9 @@ enum WebKitNoNetworkRuleListCache {
     }
 
     private static func compileRuleList() async throws -> WKContentRuleList {
-        try await withCheckedThrowingContinuation { continuation in
-            WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: WebKitSkillScriptContract.noNetworkRuleIdentifier,
-                encodedContentRuleList: noNetworkRulesJSON
-            ) { ruleList, error in
-                if let ruleList {
-                    continuation.resume(returning: ruleList)
-                } else {
-                    continuation.resume(
-                        throwing: error
-                            ?? AgentError.invariantViolation(
-                                "Failed to compile the WebKit no-network policy"
-                            )
-                    )
-                }
-            }
-        }
+        try await WebKitRuleCompiler.compile(
+            identifier: WebKitSkillScriptContract.noNetworkRuleIdentifier, json: noNetworkRulesJSON
+        )
     }
 
     private static let noNetworkRulesJSON = """

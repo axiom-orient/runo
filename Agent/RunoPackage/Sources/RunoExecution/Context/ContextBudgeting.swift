@@ -436,11 +436,15 @@ public struct ContextWindowCompactor: Sendable {
         compactedMessageCount: Int,
         now: Date
     ) throws -> AgentMessage {
+        let maximum = max(1, maximumCharacters)
+        let complete = completeTranscriptIfFits(messages, maximumCharacters: maximum)
+
         func message(maximumCharacters: Int) -> AgentMessage {
             AgentMessage(
                 role: .assistant,
                 content: "Bounded extract of earlier context (not a complete summary):\n" + boundedTranscriptExtract(
                     messages,
+                    complete: complete,
                     maximumCharacters: maximumCharacters
                 ),
                 createdAt: now,
@@ -453,7 +457,6 @@ public struct ContextWindowCompactor: Sendable {
             )
         }
 
-        let maximum = max(1, maximumCharacters)
         var candidate = message(maximumCharacters: maximum)
         var candidateTokens = try checkedTokenSum(
             try estimator.estimate(messages: [candidate], tools: []),
@@ -527,15 +530,35 @@ public struct ContextWindowCompactor: Sendable {
         return total
     }
 
+    /// Find out once whether the whole extract fits the largest trial. Stop
+    /// rendering as soon as it cannot fit any trial.
+    private func completeTranscriptIfFits(
+        _ messages: [AgentMessage],
+        maximumCharacters: Int
+    ) -> (text: String, characterCount: Int)? {
+        var text = ""
+        var remaining = maximumCharacters
+        for message in messages {
+            let line = renderMessage(message)
+            let lineCount = line.count
+            // LF separates grapheme clusters except after CR (UAX #29
+            // GB3–GB5). Use Swift Character counting within each line.
+            let separatorCount = text.isEmpty || text.utf8.last == UInt8(ascii: "\r") ? 0 : 1
+            guard lineCount <= remaining - separatorCount else { return nil }
+            if !text.isEmpty { text.append("\n") }
+            text.append(line)
+            remaining -= lineCount + separatorCount
+        }
+        return (text, maximumCharacters - remaining)
+    }
+
     private func boundedTranscriptExtract(
         _ messages: [AgentMessage],
+        complete: (text: String, characterCount: Int)?,
         maximumCharacters: Int
     ) -> String {
         guard maximumCharacters > 0, messages.isEmpty == false else { return "" }
-
-        let rendered = messages.map(renderMessage)
-        let full = rendered.joined(separator: "\n")
-        guard full.count > maximumCharacters else { return full }
+        if let complete, complete.characterCount <= maximumCharacters { return complete.text }
         guard maximumCharacters > 1 else { return "…" }
 
         // A tiny equal slice for every message eventually degenerates into a
@@ -547,22 +570,20 @@ public struct ContextWindowCompactor: Sendable {
         let minimumUsefulExcerpt = 12
         let sampleLimit = max(
             1,
-            min(rendered.count, (maximumCharacters + 1) / (minimumUsefulExcerpt + 1))
+            min(messages.count, (maximumCharacters + 1) / (minimumUsefulExcerpt + 1))
         )
-        let selectedIndices = evenlySpacedIndices(count: rendered.count, limit: sampleLimit)
-        let selected = selectedIndices.map { rendered[$0] }
-        let separatorCost = max(0, selected.count - 1)
+        let selectedIndices = evenlySpacedIndices(count: messages.count, limit: sampleLimit)
+        let separatorCost = max(0, selectedIndices.count - 1)
         let usable = max(1, maximumCharacters - separatorCost)
-        let baseBudget = max(1, usable / selected.count)
-        let remainder = max(0, usable - baseBudget * selected.count)
+        let baseBudget = max(1, usable / selectedIndices.count)
+        let remainder = max(0, usable - baseBudget * selectedIndices.count)
 
-        let excerpts = selected.enumerated().map { offset, text in
+        return selectedIndices.enumerated().map { offset, index in
             boundedExcerpt(
-                text,
+                renderMessage(messages[index]),
                 maximumCharacters: baseBudget + (offset < remainder ? 1 : 0)
             )
-        }
-        return excerpts.joined(separator: "\n")
+        }.joined(separator: "\n")
     }
 
     private func evenlySpacedIndices(count: Int, limit: Int) -> [Int] {
@@ -630,7 +651,11 @@ public struct ContextWindowCompactor: Sendable {
     }
 
     private func boundedExcerpt(_ text: String, maximumCharacters: Int) -> String {
-        guard text.count > maximumCharacters else { return text }
+        guard let boundary = text.index(
+            text.startIndex,
+            offsetBy: maximumCharacters,
+            limitedBy: text.endIndex
+        ), boundary < text.endIndex else { return text }
         guard maximumCharacters > 1 else { return "…" }
         guard maximumCharacters > 3 else {
             return String(text.prefix(maximumCharacters - 1)) + "…"

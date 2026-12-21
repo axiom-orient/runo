@@ -9,6 +9,7 @@ public enum AgentError: Error, Equatable, Sendable, LocalizedError {
     case sessionNotFound(String)
     case sessionBusy(String)
     case sessionWaiting(String)
+    case ambiguousToolCallHistory
     case persistenceFailure(String)
     case effectLedgerFailure(String)
     case modelFailure(String)
@@ -20,6 +21,10 @@ public enum AgentError: Error, Equatable, Sendable, LocalizedError {
     case budgetExceeded(String)
     case unavailableProvider(String)
     case notFound(String)
+
+    package static let missingToolCapability = AgentError.invalidConfiguration(
+        "Registered tools require a model runtime that advertises toolCalls capability."
+    )
 
     public var errorDescription: String? {
         switch self {
@@ -44,6 +49,8 @@ public enum AgentError: Error, Equatable, Sendable, LocalizedError {
             return "Session is already running: \(sessionID)"
         case .sessionWaiting(let sessionID):
             return "Session is waiting for external resolution: \(sessionID)"
+        case .ambiguousToolCallHistory:
+            return "This conversation is read-only because its saved history repeats a tool call identifier."
         case .maxTurnsExceeded(let turns):
             return "Maximum turn count exceeded: \(turns)"
         }

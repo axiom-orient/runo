@@ -9,15 +9,24 @@ extension SkillRuntime {
         callID: String,
         context: ToolExecutionContext
     ) async throws -> ToolResult {
+        try Task.checkCancellation()
+        let arguments = try SkillRunJSToolCallArguments(
+            skillName: skillName, scriptName: scriptName, dataJSONString: dataJSONString)
+        return try await runJS(arguments, callID: callID, context: context)
+    }
+
+    func runJS(_ arguments: SkillRunJSToolCallArguments, callID: String,
+               context: ToolExecutionContext) async throws -> ToolResult {
         switch try await prepareRunJSExecution(
-            skillName: skillName,
-            scriptName: scriptName,
-            dataJSONString: dataJSONString,
+            skillName: arguments.skillName,
+            scriptName: arguments.scriptName,
+            dataJSONString: arguments.dataJSONString,
             callID: callID
         ) {
         case let .earlyReturn(result):
             return result
         case let .ready(plan):
+            try Task.checkCancellation()
             let response: SkillScriptResponse
             do {
                 response = try await scriptRunner.run(
@@ -66,12 +75,27 @@ extension SkillRuntime {
                 )
             )
         }
-        guard skill.isExecutionAvailable else {
+        if let requiredTarget = skill.capabilityRequirements.executionTarget,
+           !skill.capabilityRequirements.matchesExecutionTarget(SkillExecutionTarget.currentLocal) {
+            return .earlyReturn(.text(
+                callID: callID,
+                toolName: "run_js",
+                content: "This script requires the \(requiredTarget.rawValue) execution target.",
+                isError: true,
+                metadata: [
+                    "errorCode": .string(ToolFailureCode.unsupported.rawValue),
+                    "skillName": .string(skill.name),
+                    "scriptName": .string(scriptName),
+                    "requiredExecutionTarget": .string(requiredTarget.rawValue),
+                ]
+            ))
+        }
+        if let reason = skill.scriptExecutionUnavailableReason {
             return .earlyReturn(
                 .text(
                     callID: callID,
                     toolName: "run_js",
-                    content: skill.executionSupportReason.ifEmpty("Skill execution is unavailable on this platform."),
+                    content: reason,
                     isError: true,
                     metadata: [
                         "errorCode": .string(ToolFailureCode.unsupported.rawValue),
@@ -83,6 +107,7 @@ extension SkillRuntime {
             )
         }
 
+        try Task.checkCancellation()
         let secret = try await resolveSecret(
             for: skill,
             scriptName: scriptName,
@@ -98,7 +123,7 @@ extension SkillRuntime {
                     scriptName: scriptName,
                     scriptURL: try await scriptURL,
                     readAccessURL: try await readAccessURL,
-                    inputJSON: dataJSONString.normalizedJSONPayload,
+                    inputJSON: dataJSONString,
                     secret: secretValue
                 )
             )

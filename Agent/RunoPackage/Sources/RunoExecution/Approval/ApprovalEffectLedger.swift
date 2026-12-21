@@ -17,31 +17,28 @@ struct ApprovalEffectLedger: Sendable {
     definition: ToolDefinition,
     sessionID: String
   ) async throws -> ApprovalDecision? {
-    guard let store else { return nil }
-
-    let record: EffectRecord?
-    do {
-      record = try await store.loadEffect(
-        sessionID: sessionID,
-        scope: .approval,
-        key: call.id
-      )
-    } catch is CancellationError {
-      throw CancellationError()
-    } catch {
-      throw AgentError.effectLedgerFailure(
-        "Approval ledger read failed for session \(sessionID), tool call \(call.id): "
-          + error.localizedDescription
-      )
-    }
-
-    guard let record else { return nil }
+    guard let record = try await recordedDecision(sessionID: sessionID, callID: call.id) else { return nil }
     return try Self.decodeDecision(
       from: record,
       call: call,
       definition: definition,
       sessionID: sessionID
     )
+  }
+
+  /// Presence protects an old decision during recovery. It does not authorize execution.
+  func recordedDecision(sessionID: String, callID: String) async throws -> EffectRecord? {
+    guard let store else { return nil }
+    do {
+      return try await store.loadEffect(sessionID: sessionID, scope: .approval, key: callID)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch {
+      throw AgentError.effectLedgerFailure(
+        "Approval ledger read failed for session \(sessionID), tool call \(callID): "
+          + error.localizedDescription
+      )
+    }
   }
 
   func persistDecision(

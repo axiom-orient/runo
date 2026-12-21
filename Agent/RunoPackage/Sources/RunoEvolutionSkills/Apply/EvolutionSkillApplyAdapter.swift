@@ -37,10 +37,15 @@ public struct EvolutionSkillApplyAdapter: Sendable {
 
         let requestedExisting = try await library.skill(named: requestedSkillName)
         let protectedSource = requestedExisting.map { $0.builtIn || $0.source.kind != .imported } ?? false
+        guard requestedExisting == nil || protectedSource else {
+            throw EvolutionSkillApplyError.invalidProposal(
+                "Runo won't replace an existing skill package with an instruction-only proposal. "
+                    + "Apply the reviewed instructions in the SKILL.md editor to preserve the package files and execution requirements."
+            )
+        }
         let targetSkillName = protectedSource
             ? try await availableCloneName(for: requestedSkillName, candidateID: proposal.candidateID)
             : requestedSkillName
-        let targetExisting = protectedSource ? nil : requestedExisting
 
         var mutationPreconditions: [SkillDocumentMutationPrecondition] = []
         if requestedExisting != nil {
@@ -58,11 +63,11 @@ public struct EvolutionSkillApplyAdapter: Sendable {
         do {
             upsert = try await library.upsertCustomTextSkill(
                 name: targetSkillName,
-                description: options.description ?? targetExisting?.description ?? defaultDescription(for: proposal),
+                description: options.description ?? defaultDescription(for: proposal),
                 instructions: proposal.afterContent,
-                requiresSecret: options.requiresSecret ?? targetExisting?.requiresSecret ?? false,
-                requiresSecretDescription: options.requiresSecretDescription ?? targetExisting?.requiresSecretDescription ?? "",
-                homepage: options.homepage ?? targetExisting?.homepage ?? "",
+                requiresSecret: options.requiresSecret ?? false,
+                requiresSecretDescription: options.requiresSecretDescription ?? "",
+                homepage: options.homepage ?? "",
                 selected: options.selected,
                 scripts: options.scripts,
                 assets: options.assets,

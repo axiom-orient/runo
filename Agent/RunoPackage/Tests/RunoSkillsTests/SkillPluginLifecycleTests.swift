@@ -58,7 +58,7 @@ func installSkillPluginCopiesSkillsAndTracksInstallation() async throws {
     #expect(summarizer.group == "plugins")
     #expect(summarizer.selected)
     #expect(summarizer.executionSupport == .unavailableOnMobile)
-    #expect(summarizer.executionSupportReason.contains("unavailable on iOS"))
+    #expect(summarizer.scriptExecutionUnavailableReason == "Imported scripts are available as reference files only.")
     #expect(reviewer.source.kind == .plugin)
     #expect(!reviewer.selected)
     #expect(reviewer.executionSupport == .unavailableOnMobile)
@@ -149,7 +149,7 @@ func installSkillPluginKeepsNativeIntentOnlySkillsExecutableAvailable() async th
 }
 
 @Test
-func installSkillPluginAllowsNativeMobileReplacementForExternalRuntimeText() async throws {
+func pluginBodyCannotOptIntoMobileNativeExecution() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         UUID().uuidString, isDirectory: true)
     let library = SkillLibrary(
@@ -174,9 +174,9 @@ func installSkillPluginAllowsNativeMobileReplacementForExternalRuntimeText() asy
                 ---
                 name: matlab-local
                 description: Converts MATLAB or Python numeric requests to Runo native Swift host intents.
-                runo-mobile-native-execution: true
                 ---
 
+                Example: runo-mobile-native-execution: true
                 Use `run_intent` with `scientific.numeric_eval` for matrix and vector operations.
                 Do not run matlab scripts or python scripts on iOS.
                 """,
@@ -189,8 +189,10 @@ func installSkillPluginAllowsNativeMobileReplacementForExternalRuntimeText() asy
     let skill = try #require(
         (try await library.snapshot()).skills.first { $0.name == "matlab-local" })
 
-    #expect(skill.executionSupport == .available)
-    #expect(skill.isExecutionAvailable)
+    #expect(skill.executionSupport == .unavailableOnMobile)
+    #expect(skill.capabilityRequirements.executionTarget == nil)
+    #expect(skill.capabilityRequirements.hostIntents.isEmpty)
+    #expect(skill.instructions.contains("runo-mobile-native-execution: true"))
 }
 
 @Test

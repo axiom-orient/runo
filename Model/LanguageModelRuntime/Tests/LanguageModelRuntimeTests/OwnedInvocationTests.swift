@@ -5,6 +5,79 @@ import Testing
 
 @Suite("Provider producer and native drain ownership")
 struct OwnedInvocationTests {
+  @Test func connectorAcquisitionDoesNotShareInvocationAdmission() async throws {
+    let sharedScope = UUID()
+    let independentScope = UUID()
+    let sharedDrain = DrainProbe()
+    let independentDrain = DrainProbe()
+    let sharedStarts = CancellationSignal()
+    let independentStarts = CancellationSignal()
+    let acquisitions = RuntimeAcquisitionOrdinal()
+    let descriptor = try ModelProviderDescriptor(id: "test.owned", displayName: "Fixture", kind: .remote)
+    let connector = ClosureModelProviderConnector(
+      descriptor: descriptor, availability: { .available }, models: { [] },
+      acquireRuntime: { _ in
+        let ordinal = await acquisitions.next()
+        let sharesService = ordinal < 2
+        let client = OwnedClient(
+          native: sharesService ? sharedDrain : independentDrain,
+          signal: CancellationSignal(), malformed: false,
+          starts: sharesService ? sharedStarts : independentStarts)
+        return .owned(try ModelRuntime(
+          id: .init(rawValue: "test.scoped.runtime"), client: client,
+          conversationScope: sharesService ? sharedScope : independentScope))
+      }
+    )
+    let registry = try ModelProviderRegistry([connector])
+    let selection = try ModelProviderSelection(providerID: descriptor.id)
+    let first = try await registry.acquireRuntime(selection)
+    let second = try await registry.acquireRuntime(selection)
+    let independent = try await registry.acquireRuntime(selection)
+    try #require([first, second, independent].allSatisfy { $0.ownership == .owned })
+    #expect(first.runtime.conversationScope == sharedScope)
+    #expect(second.runtime.conversationScope == sharedScope)
+    #expect(independent.runtime.conversationScope == independentScope)
+    #expect(first.runtime.modelDescriptor == independent.runtime.modelDescriptor)
+    defer {
+      Task {
+        await sharedDrain.release()
+        await independentDrain.release()
+      }
+    }
+
+    let firstReservation = try await first.runtime.reserve(request(sessionID: "test.scope.first"))
+    let secondReservation = try await second.runtime.reserve(request(sessionID: "test.scope.second"))
+    let independentReservation = try await independent.runtime.reserve(request(sessionID: "test.scope.independent"))
+    #expect(sharedStarts.count == 0)
+    #expect(independentStarts.count == 0)
+    let firstRun = try await first.runtime.start(firstReservation)
+    let secondRun = try await second.runtime.start(secondReservation)
+    let independentRun = try await independent.runtime.start(independentReservation)
+    try await until {
+      let sameService = await sharedDrain.joinCount
+      let otherService = await independentDrain.joinCount
+      return sameService == 2 && otherService == 1
+    }
+    #expect(sharedStarts.count == 2)
+    #expect(independentStarts.count == 1)
+    #expect(await first.runtime.status().phase == .running)
+    #expect(await second.runtime.status().phase == .running)
+    #expect(await independent.runtime.status().phase == .running)
+    do {
+      _ = try await first.runtime.reserve(request(sessionID: "test.scope.same-runtime"))
+      Issue.record("One runtime admitted a second call before its drain.")
+    } catch let failure as ModelRuntimeFailure {
+      #expect(failure.code == .busy)
+    }
+
+    await sharedDrain.release()
+    await independentDrain.release()
+    for run in [firstRun, secondRun, independentRun] {
+      #expect(try await collect(run).last == .completed(ModelTurn(content: "ok")))
+    }
+    for access in [first, second, independent] { try await access.release() }
+  }
+
   @Test(arguments: [false, true]) func bufferedStartCannotBeMisreportedAsNoEffectAfterCancellation(
     throughModel: Bool
   ) async throws {
@@ -205,11 +278,19 @@ private final class CancellationSignal: @unchecked Sendable {
   var count: Int { lock.withLock { value } }
   func increment() { lock.withLock { value += 1 } }
 }
+private actor RuntimeAcquisitionOrdinal {
+  private var value = 0
+  func next() -> Int {
+    defer { value += 1 }
+    return value
+  }
+}
 private enum DrainTestError: Error { case nativeFailure, timeout }
 private struct OwnedClient: ModelClientWithOwnedInvocation {
   let native: DrainProbe
   let signal: CancellationSignal
   let malformed: Bool
+  var starts: CancellationSignal? = nil
   let providerID = "test.owned"
   var modelDescriptor: ModelDescriptor? {
     ModelDescriptor(id: "test.model", providerID: providerID, capabilities: .textOnly)
@@ -225,6 +306,7 @@ private struct OwnedClient: ModelClientWithOwnedInvocation {
   {
     let pair = AsyncThrowingStream<ModelEvent, any Error>.makeStream()
     if !malformed {
+      starts?.increment()
       pair.continuation.yield(.started(descriptor: modelDescriptor))
       onStarted()
     }
@@ -251,9 +333,9 @@ private func runtime(
     id: .init(rawValue: "test.runtime"),
     client: client, policy: policy, cleanup: cleanup)
 }
-private func request(deadline: Duration = .seconds(5)) -> ModelRequest {
+private func request(deadline: Duration = .seconds(5), sessionID: String = "test.session") -> ModelRequest {
   ModelRequest(
-    sessionID: "test.session", messages: [.init(role: .user, content: "hello")],
+    sessionID: sessionID, messages: [.init(role: .user, content: "hello")],
     tools: [], deadline: deadline)
 }
 private func collect(_ run: ModelRun) async throws -> [ModelEvent] {

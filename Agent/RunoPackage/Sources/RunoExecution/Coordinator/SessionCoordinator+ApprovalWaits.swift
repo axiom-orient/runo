@@ -74,11 +74,16 @@ extension SessionCoordinator {
                     "Approval resolution does not match the pending request."
                 )
             }
-            if decision.isApproved,
-               try await registry.invocationExecutor(for: request.toolCall)?.definition != request.definition {
-                throw AgentError.invariantViolation(
-                    "The tool definition changed after approval was requested. Execution was blocked."
-                )
+            if decision.isApproved {
+                let pending = try PendingToolCallIndex.entry(id: request.toolCall.id, in: snapshot)
+                if let rejection = pending.rejection {
+                    throw AgentError.invariantViolation(rejection.detail)
+                }
+                guard try await registry.invocationExecutor(for: request.toolCall)?.definition == request.definition else {
+                    throw AgentError.invariantViolation(
+                        "The tool definition changed after approval was requested. Execution was blocked."
+                    )
+                }
             }
             let hostIssued = isHostIssuedToolCall(
                 id: request.toolCall.id,
@@ -130,7 +135,7 @@ extension SessionCoordinator {
 
     func isHostIssuedToolCall(id callID: String, in messages: [AgentMessage]) -> Bool {
         messages.contains { message in
-            message.metadata["hostIssuedToolCall"]?.boolValue == true
+            message.metadata[TurnOrigin.hostToolKey]?.boolValue == true
                 && message.toolCalls.contains(where: { $0.id == callID })
         }
     }

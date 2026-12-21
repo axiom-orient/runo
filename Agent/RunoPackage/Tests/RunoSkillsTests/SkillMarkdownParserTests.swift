@@ -65,6 +65,7 @@ func parserAcceptsTopLevelMetadataFieldsWithoutMetadataBlock() throws {
   )
 
   #expect(skill.capabilityRequirements.requiresNetwork)
+  #expect(skill.capabilityRequirements.executionTarget == nil)
   #expect(skill.defaultSelected == true)
 }
 
@@ -139,7 +140,8 @@ func customSkillRoundTripsCapabilityRequirementsIntoSkillMarkdown() async throws
   let requirements = SkillCapabilityRequirements(
     requiresNetwork: true,
     allowedDomains: ["chatgpt.com"],
-    hostIntents: ["chatgpt.images.effect.sticker-cutout"]
+    hostIntents: ["chatgpt.images.effect.sticker-cutout"],
+    executionTarget: .desktopHost
   )
   let result = try await library.upsertCustomTextSkill(
     name: "image-sticker-cutout",
@@ -160,8 +162,46 @@ func customSkillRoundTripsCapabilityRequirementsIntoSkillMarkdown() async throws
   #expect(markdown.contains("- chatgpt.com"))
   #expect(markdown.contains("- chatgpt.images.effect.sticker-cutout"))
   #expect(markdown.contains("default-selected: true"))
+  #expect(markdown.contains("runo-execution-target: desktop-host"))
   #expect(reloaded.capabilityRequirements == requirements)
   #expect(reloaded.defaultSelected == true)
+}
+
+@Test
+func executionTargetRejectsInvalidDeclarationsWithoutRestrictingOrdinaryDocuments() throws {
+  func parse(_ metadata: String, body: String = "Read the instructions.") throws -> ManagedSkill {
+    let markdown = "---\nname: targeted\ndescription: Fixture.\n\(metadata)\n---\n\(body)\n"
+    return try SkillMarkdownParser.parse(
+      markdown, builtIn: false, selected: true, group: "custom", relativePath: "targeted/SKILL.md",
+      source: .init(kind: .imported, location: "tests"))
+  }
+
+  for malformed in [
+    "metadata:\n  runo-execution-target: watch",
+    "metadata:\n  runo-execution-target:",
+    "metadata:\n  runo-execution-target: [mobile-app, desktop-host]",
+    "metadata:\n  runo-execution-target: mobile-app\n  runo-execution-target: desktop-host",
+    "metadata:\n  unrelated:\n    runo-execution-target: mobile-app",
+    "runo-execution-target: mobile-app",
+    "metadata: {runo-execution-target: desktop-host}",
+  ] {
+    #expect(throws: AgentError.self) { try parse(malformed) }
+  }
+  let bytes = try JSONEncoder().encode(SkillCapabilityRequirements.none)
+  let oldFields = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+  #expect(oldFields["executionTarget"] == nil)
+  #expect(try JSONDecoder().decode(SkillCapabilityRequirements.self, from: bytes) == .none)
+  for value in ["watch" as Any, NSNull() as Any] {
+    var fields = oldFields
+    fields["executionTarget"] = value
+    let invalid = try JSONSerialization.data(withJSONObject: fields)
+    #expect(throws: DecodingError.self) {
+      try JSONDecoder().decode(SkillCapabilityRequirements.self, from: invalid)
+    }
+  }
+  let imported = try parse("", body: "Example text: runo-execution-target: mobile-app")
+  #expect(imported.capabilityRequirements == .none)
+  #expect(imported.instructions.contains("runo-execution-target: mobile-app"))
 }
 
 @Test

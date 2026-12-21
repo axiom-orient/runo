@@ -1,4 +1,13 @@
+import Foundation
 import RunoSkills
+
+/// Choice issued by the managed owner of an exact selected Skill snapshot.
+public struct ManagedAgentSkillChoice: Sendable, Equatable {
+  public let name: String
+  let agentID: String
+  let issuer: UUID
+  let skillDigest: String
+}
 
 struct AgentSkillSnapshot: Sendable {
   static var emptyDigest: String { SkillExecutionSnapshot.emptyDigest }
@@ -8,11 +17,17 @@ struct AgentSkillSnapshot: Sendable {
   var selectedSkills: [ManagedSkill] { executionSnapshot.selectedSkills }
   var digest: String { executionSnapshot.digest }
 
-  static func make(library: SkillLibrary) async throws -> AgentSkillSnapshot {
+  static func make(library: SkillLibrary, requiring name: String? = nil,
+                   expectedDigest: String? = nil) async throws -> AgentSkillSnapshot {
     do {
-      return AgentSkillSnapshot(executionSnapshot: try await SkillExecutionSnapshot.capture(library: library))
+      return AgentSkillSnapshot(executionSnapshot: try await library.captureExecutionSnapshot(
+        requiring: name, matching: expectedDigest))
     } catch SkillExecutionSnapshotError.unpinnedRemoteSkill(let name) {
       throw ManagedAgentError.unpinnedRemoteSkill(name)
+    } catch SkillExecutionSnapshotError.requiredSkillUnavailable {
+      throw ManagedAgentError.selectedSkillUnavailable
+    } catch SkillExecutionSnapshotError.requiredSnapshotChanged {
+      throw ManagedAgentError.skillSnapshotChanged
     }
   }
 

@@ -3,7 +3,7 @@ import RunoDomain
 import LanguageModelRuntime
 
 public actor SessionCoordinator {
-    let modelRuntime: ModelRuntime
+    let modelRuntime: ModelRuntimeExecution
     let approvalRouter: any ApprovalRouter
     let store: any SessionRuntimeStore
     let registry: ToolRegistry
@@ -23,7 +23,7 @@ public actor SessionCoordinator {
 
     /// Canonical construction. The caller passes a SessionRuntimeStore directly.
     public init(
-        modelRuntime: ModelRuntime,
+        modelRuntime: any ModelRuntimeExecutionSource,
         approvalRouter: any ApprovalRouter,
         runtimeStore: any SessionRuntimeStore,
         executionClaimStore: (any SessionExecutionClaimStore)? = nil,
@@ -56,7 +56,7 @@ public actor SessionCoordinator {
     /// Package construction used by `AgentStorage` so separately assembled `Agent` facades share
     /// execution admission and pending claim-release state without moving durable session authority into the manager.
     package init(
-        modelRuntime: ModelRuntime,
+        modelRuntime: any ModelRuntimeExecutionSource,
         approvalRouter: any ApprovalRouter,
         runtimeStore: any SessionRuntimeStore,
         executionClaimStore: (any SessionExecutionClaimStore)? = nil,
@@ -70,11 +70,10 @@ public actor SessionCoordinator {
         now: @escaping @Sendable () -> Date = { Date() },
         idGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
     ) throws {
+        let execution = modelRuntime.execution
         let registry = try ToolRegistry(toolPacks: toolPacks)
-        if !registry.definitions.isEmpty, !modelRuntime.capabilities.contains(.toolCalls) {
-            throw AgentError.invalidConfiguration(
-                "Registered tools require a model runtime that advertises toolCalls capability."
-            )
+        if !registry.definitions.isEmpty, !execution.capabilities.contains(.toolCalls) {
+            throw AgentError.missingToolCapability
         }
         let resolvedExecutionClaimStore =
             executionClaimStore ?? (runtimeStore as? any SessionExecutionClaimStore)
@@ -85,7 +84,7 @@ public actor SessionCoordinator {
 
         let persistedClock = PersistedTimestamp.clock(now)
 
-        self.modelRuntime = modelRuntime
+        self.modelRuntime = execution
         self.approvalRouter = approvalRouter
         self.store = runtimeStore
         self.registry = registry
@@ -130,14 +129,6 @@ public actor SessionCoordinator {
     /// Returns the durable receipt for one mutating tool operation identity.
     /// Read-only tools intentionally have no effect-ledger record.
     public func toolEffect(sessionID: String, callID: String) async throws -> EffectRecord? {
-        let normalized = callID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard normalized.isEmpty == false else {
-            throw AgentError.invalidToolCall("Tool effect callID must not be empty.")
-        }
-        return try await store.loadEffect(
-            sessionID: sessionID,
-            scope: .toolCall,
-            key: normalized
-        )
+        try await store.loadToolReceipt(sessionID: sessionID, callID: callID)
     }
 }

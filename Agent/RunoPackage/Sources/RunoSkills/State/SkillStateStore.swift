@@ -94,6 +94,10 @@ public actor SkillStateStore {
         try persistence.load(fileManager: fileManager)
     }
 
+    func readExisting() throws -> SkillState? {
+        try persistence.readExisting(fileManager: fileManager)
+    }
+
     public func save(_ state: SkillState) throws {
         try persistence.save(state, fileManager: fileManager)
     }

@@ -70,10 +70,13 @@ struct AgentUISkillsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(skill.title).font(style.headline).foregroundStyle(palette.ink)
                 Text(skill.description).font(style.subheadline).foregroundStyle(palette.secondary).lineLimit(2)
-                Text("SKILL.md").font(style.caption).foregroundStyle(palette.secondary)
-                if controller.loadedSkillNames.contains(skill.name) {
-                    Label(l("이 대화에서 불러옴"), systemImage: "checkmark").font(style.caption)
-                }
+                Group {
+                    switch skill.capabilityRequirements.executionTarget {
+                    case .some(.mobileApp): Label(l("모바일 앱 동작 필요"), systemImage: "iphone")
+                    case .some(.desktopHost): Label(l("Mac/Linux 호스트 필요"), systemImage: "desktopcomputer")
+                    case nil: Text("SKILL.md")
+                    }
+                }.font(style.caption).foregroundStyle(palette.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right").font(style.caption).padding(.top, 5)
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -112,8 +115,8 @@ private struct AgentUISkillPackageView: View {
                         Button(l("다시 확인")) { Task { await loadFiles() } }
                     }
                 }
-                if !skill.isExecutionAvailable {
-                    Section { Label(skill.executionSupportReason, systemImage: "exclamationmark.circle").font(style.caption) }
+                if let reason = skill.scriptExecutionUnavailableReason {
+                    Section { Label(reason, systemImage: "exclamationmark.circle").font(style.caption) }
                 }
                 if skill.requiresSecret { Section(l("연결 정보")) { SkillSecretInput(controller: controller, skill: skill) } }
                 Section(l("출처")) {

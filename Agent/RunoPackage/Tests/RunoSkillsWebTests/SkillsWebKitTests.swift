@@ -130,6 +130,22 @@ struct RunoSkillsWebTests {
 
     @Test
     @MainActor
+    func cancelledBeforeAdmissionDoesNotStartScript() async {
+        let recorder = CancellationRecorder()
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await WebKitExecutor.withTimeout(
+                .seconds(30),
+                cancelOperation: { _ in },
+                operation: { await recorder.record() }
+            )
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(await recorder.recordedCount() == 0)
+    }
+
+    @Test
+    @MainActor
     func timeoutPropagatesTaskCancellation() async throws {
         let operation = CancellableSuspendedOperation()
         let task = Task {
@@ -206,6 +222,42 @@ struct RunoSkillsWebTests {
         }
     }
 
+    @Test @MainActor
+    func directExecutionEnforcesTheSameRestrictionsAsDiscovery() async throws {
+        let runner = WebKitSkillRunner()
+        let other: SkillExecutionTarget = SkillExecutionTarget.currentLocal == .mobileApp ? .desktopHost : .mobileApp
+        for skill in [sampleSkill(selected: false), sampleSkill(requiresSecret: true),
+                      sampleSkill(executionSupport: .unavailableOnMobile),
+                      sampleSkill(capabilityRequirements: .init(executionTarget: other))] {
+            #expect(await runner.supportsManagedScriptExecution(for: skill) == false)
+            do {
+                _ = try await runner.run(skill: skill, scriptURL: URL(fileURLWithPath: "/unused"),
+                    readAccessURL: nil, inputJSON: "{}", secret: nil, context: noopContext())
+                Issue.record("Blocked skill reached the executor")
+            } catch WebKitSkillRunnerError.policyViolation { }
+        }
+    }
+
+    @Test @MainActor
+    func entryResolvesOnlyBoundedLocalScriptOrDocument() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = "window.runoRun = () => ({result: '</script>'})"
+        let js = fixture.root.appendingPathComponent("action.JS")
+        try Data(source.utf8).write(to: js)
+        #expect(try WebKitNavigationBox.entry(scriptURL: js, readAccessURL: fixture.root) == .javaScript(source))
+        let html = try writeHTML(source, in: fixture.root)
+        #expect(try WebKitNavigationBox.entry(scriptURL: html, readAccessURL: fixture.root) ==
+                .document(html.resolvingSymlinksInPath(), root: fixture.root.resolvingSymlinksInPath()))
+        try Data([0xff]).write(to: js)
+        #expect(throws: AgentError.self) { try WebKitNavigationBox.entry(scriptURL: js, readAccessURL: fixture.root) }
+        let other = fixture.root.appendingPathComponent("data.txt")
+        try Data(source.utf8).write(to: other)
+        #expect(throws: WebKitSkillRunnerError.self) {
+            try WebKitNavigationBox.entry(scriptURL: other, readAccessURL: fixture.root)
+        }
+    }
+
     @Test
     @MainActor
     func configurationUsesNonPersistentWebsiteDataAndBoundNavigation() async throws {
@@ -215,6 +267,109 @@ struct RunoSkillsWebTests {
     }
 
     #if !os(iOS)
+    @Test
+    @MainActor
+    func contentProcessTerminationIsStickyAndCannotRestartNavigation() async throws {
+        let box = WebKitNavigationBox()
+        let view = WKWebView(frame: .zero, configuration: try await WebKitExecutor.makeConfiguration())
+        box.webViewWebContentProcessDidTerminate(view)
+        box.webViewWebContentProcessDidTerminate(view)
+        #expect(throws: WKError(.webContentProcessTerminated)) { try box.throwIfPolicyViolated() }
+        await #expect(throws: WKError(.webContentProcessTerminated)) {
+            try await box.load(scriptURL: URL(fileURLWithPath: "/unused"), readAccessURL: nil, into: view)
+        }
+    }
+
+    @Test @MainActor
+    func runsStandaloneJavaScriptWithoutParsingSourceAsHTML() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let js = fixture.root.appendingPathComponent("compute.js")
+        let source = "window.runoRun = async data => ({result: JSON.parse(data).name + '</script>'});"
+        try Data(source.utf8).write(to: js)
+        let response = try await WebKitSkillRunner().run(
+            skill: sampleSkill(), scriptURL: js, readAccessURL: fixture.root,
+            inputJSON: #"{"name":"확인"}"#, secret: nil, context: noopContext())
+        #expect(response.result == "확인</script>")
+    }
+
+    @Test
+    @MainActor
+    func scriptCancellationIgnoresLateAndDuplicateCallbacks() async throws {
+        let evaluation = WebKitScriptEvaluation()
+        var late: WebKitScriptEvaluation.Completion?
+        do {
+            _ = try await evaluation.run({ completion in
+                late = completion
+                evaluation.cancel(CancellationError())
+                evaluation.cancel(WebKitSkillRunnerError.timeout)
+            }, decode: { _ in false })
+            Issue.record("Expected cancellation.")
+        } catch is CancellationError {}
+        let previous = try #require(late)
+        let value = try await evaluation.run({ completion in
+            previous(.success("late"))
+            completion(.success("current"))
+            completion(.success("duplicate"))
+        }, decode: { $0 as? String })
+        #expect(value == "current")
+    }
+
+    @Test
+    @MainActor
+    func timeoutReleasesUnansweredScriptWait() async throws {
+        let evaluation = WebKitScriptEvaluation()
+        let submitted = ScriptSubmission()
+        await #expect(throws: WebKitSkillRunnerError.timeout) {
+            try await WebKitExecutor.withTimeout(
+                .milliseconds(100),
+                cancelOperation: { error in await evaluation.cancel(error) }
+            ) {
+                try await evaluation.run({ _ in submitted.started = true }, decode: { _ in () })
+            }
+        }
+        #expect(submitted.started)
+    }
+
+    @MainActor
+    private final class ScriptSubmission: NSObject, WKScriptMessageHandler {
+        var started = false
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            started = true
+        }
+    }
+
+    @Test
+    @MainActor
+    func unresolvedSkillPromiseTimesOut() async throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let script = try writeHTML(
+            """
+            window.runoRun = () => new Promise(resolve => {
+              window.keepAlive = resolve;
+              window.webkit.messageHandlers.entered.postMessage(true);
+            });
+            """, in: fixture.root
+        )
+        let submitted = ScriptSubmission()
+        let config = try await WebKitExecutor.makeConfiguration()
+        config.userContentController.add(submitted, name: "entered")
+        let view = WKWebView(frame: .zero, configuration: config)
+        let box = WebKitNavigationBox()
+        view.navigationDelegate = box
+        try await box.load(scriptURL: script, readAccessURL: fixture.root, into: view)
+        try await box.requirePolicy(in: view)
+        await #expect(throws: WebKitSkillRunnerError.timeout) {
+            try await WebKitExecutor.withTimeout(
+                .seconds(3), cancelOperation: { error in await box.cancel(in: view, with: error) }
+            ) {
+                try await box.call("return await window.runoRun()", in: view) { _ in () }
+            }
+        }
+        #expect(submitted.started)
+    }
+
     @Test
     @MainActor
     func runsLocalPureHTMLWithInjectedJSON() async throws {
@@ -320,15 +475,18 @@ struct RunoSkillsWebTests {
     #endif
 
     private func sampleSkill(
-        capabilityRequirements: SkillCapabilityRequirements = .init()
+        capabilityRequirements: SkillCapabilityRequirements = .init(),
+        selected: Bool = true,
+        requiresSecret: Bool = false,
+        executionSupport: SkillExecutionSupport = .available
     ) -> ManagedSkill {
         ManagedSkill(
             name: "sample-skill",
             description: "sample",
             instructions: "Use run_js.",
             builtIn: true,
-            selected: true,
-            requiresSecret: false,
+            selected: selected,
+            requiresSecret: requiresSecret,
             requiresSecretDescription: "",
             homepage: "",
             capabilityRequirements: capabilityRequirements,
@@ -338,7 +496,8 @@ struct RunoSkillsWebTests {
             source: ManagedSkillSource(
                 kind: .bundled,
                 location: "built-in/sample-skill"
-            )
+            ),
+            executionSupport: executionSupport
         )
     }
 

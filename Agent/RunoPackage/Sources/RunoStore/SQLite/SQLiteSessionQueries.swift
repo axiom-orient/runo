@@ -91,6 +91,48 @@ extension SQLiteSessionStore {
     return try rows.map(sessionSummary(from:))
   }
 
+  func latestSessionInScope(_ scope: SessionMetadataScope) async throws -> SessionScopeLookup {
+    try ensurePrepared()
+    guard let ownerPath = Self.scopeMetadataPath(scope.ownerKey),
+          let attachmentPath = Self.scopeMetadataPath(scope.attachmentKey) else { return .unconfirmed }
+    let limit = SessionReadLimits.maximumQueryLimit
+    var inspected = 0
+    let rows = try requiredDatabase.query(
+      """
+      SELECT session_id,
+          CASE WHEN json_type(CAST(metadata AS TEXT), ?1) = 'text'
+               THEN CAST(metadata AS TEXT) -> ?1 END,
+          CASE WHEN json_type(CAST(metadata AS TEXT), ?2) = 'text'
+               THEN CAST(metadata AS TEXT) -> ?2 END
+      FROM sessions
+      ORDER BY updated_at DESC, session_id ASC
+      LIMIT ?3
+      """,
+      parameters: [.text(ownerPath), .text(attachmentPath + ".id"), .integer(Int64(limit + 1))],
+      firstMatching: { row in
+        try Task.checkCancellation()
+        inspected += 1
+        guard inspected <= limit else { return false }
+
+        // Keep text as JSON on the SQLite side so escaped characters survive the row bridge.
+        func string(_ index: Int) throws -> String? {
+          guard let encoded = try row.optionalText(index) else { return nil }
+          return try StoreCodecs.decode(String.self, from: Data(encoded.utf8))
+        }
+        return scope.matches(owner: try string(1), attachment: try string(2))
+      }
+    )
+    if let first = rows.first { return .found(try first.text(0)) }
+    return inspected > limit ? .unconfirmed : .confirmedEmpty
+  }
+
+  private static func scopeMetadataPath(_ key: String) -> String? {
+    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+    guard !key.isEmpty, key.utf8.count <= 128,
+          key.unicodeScalars.allSatisfy({ $0.value < 128 && allowed.contains($0) }) else { return nil }
+    return "$.\"\(key)\""
+  }
+
   func querySessionList(_ query: SessionListQuery) async throws -> [SessionListItem] {
     let validated = try ValidatedSessionQuery(
       sessionIDs: query.sessionIDs,

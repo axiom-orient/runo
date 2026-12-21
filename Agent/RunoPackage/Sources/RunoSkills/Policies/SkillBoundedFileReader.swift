@@ -22,7 +22,12 @@ enum SkillLocalFileLimits {
     static let maximumDirectoryEntries = 1_024
 }
 
-enum SkillBoundedFileReader {
+package enum SkillBoundedFileReader {
+    package static func scriptSource(at url: URL) throws -> String {
+        try readUTF8(from: url, maximumByteCount: SkillLocalFileLimits.maximumSkillFileBytes,
+                     label: "Skill JavaScript")
+    }
+
     // I/O chunk size is a mechanism constant, not an accepted payload limit.
     private static let readChunkByteCount = 64 * 1_024
 

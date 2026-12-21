@@ -110,7 +110,10 @@ enum ResponseContinuationMetadata {
   }
 }
 
-struct ResponseContinuationController: Sendable {
+package struct ResponseContinuationController: Sendable {
+  private static let legacyFinishReasonKey = "finishReason"
+  private static let legacyStopReasonKey = "stopReason"
+
   let policy: ResponseContinuationPolicy
 
   func shouldContinue(
@@ -118,7 +121,7 @@ struct ResponseContinuationController: Sendable {
     snapshot: SessionSnapshot
   ) -> Bool {
     guard policy.isEnabled,
-      stopReason(from: turn).map(isContinuationReason(_:)) == true
+      Self.normalizedStopReason(turn.stopReason, metadata: turn.metadata).map(isContinuationReason(_:)) == true
     else {
       return false
     }
@@ -135,16 +138,15 @@ struct ResponseContinuationController: Sendable {
     return count
   }
 
-  private func stopReason(from turn: ModelTurn) -> ModelStopReason? {
-    turn.stopReason ?? stopReason(from: turn.metadata)
-  }
-
-  private func stopReason(from metadata: [String: JSONValue]) -> ModelStopReason? {
+  static func normalizedStopReason(
+    _ typed: ModelStopReason?, metadata: [String: JSONValue]
+  ) -> ModelStopReason? {
+    if let typed { return typed }
     if let normalized = ModelStopReasonMetadata.stopReason(from: metadata) {
       return normalized
     }
 
-    let raw = metadata["finishReason"]?.stringValue ?? metadata["stopReason"]?.stringValue
+    let raw = metadata[legacyFinishReasonKey]?.stringValue ?? metadata[legacyStopReasonKey]?.stringValue
     guard let raw else {
       return nil
     }
@@ -172,6 +174,17 @@ struct ResponseContinuationController: Sendable {
     default:
       return .other
     }
+  }
+
+  /// A reported incomplete or unknown outcome is not a usable final response.
+  /// Some adapters, including Foundation Models, omit the reason on normal text replies.
+  package static func stopAllowsFinalTextValidation(_ message: AgentMessage) -> Bool {
+    if let reason = normalizedStopReason(message.stopReason, metadata: message.metadata) {
+      return reason == .stop
+    }
+    return message.metadata[ModelStopReasonMetadata.key] == nil
+      && message.metadata[legacyFinishReasonKey] == nil
+      && message.metadata[legacyStopReasonKey] == nil
   }
 
   private func isContinuationReason(_ stopReason: ModelStopReason) -> Bool {

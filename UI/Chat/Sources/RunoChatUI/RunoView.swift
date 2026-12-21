@@ -38,31 +38,41 @@ public struct RunoView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         if controller.isOpening { ProgressView(l("대화 준비 중")) }
-                        if controller.snapshot == nil, controller.pendingPrompt == nil, !controller.isOpening {
+                        if controller.conversationReadback == nil, controller.snapshot == nil, controller.pendingPrompt == nil, !controller.isOpening {
                             if controller.availability == .available { emptyConversation }
                             else { AgentUIOnboardingView(controller: controller) { present(.settings(.connections)) } }
                         }
                         ForEach(messages) { message in messageContent(message) }
                         if let prompt = controller.pendingPrompt { userBubble(prompt, pending: true) }
-                        if let approval = controller.approval { approvalContent(approval) }
+                        if controller.conversationReadback == nil, let approval = controller.approval { approvalContent(approval) }
                         if controller.isBusy {
                             HStack(spacing: 12) {
                                 ProgressView()
-                                Text(l(controller.isStopping ? "중단 확인 중" : "답변 작성 중")).font(style.subheadline)
+                                let status = controller.isStopping ? "중단 확인 중"
+                                    : controller.isRestoringInterruptedModelWait ? "recovery.model_wait_restoring" : "답변 작성 중"
+                                Text(l(status)).font(style.subheadline)
                             }.accessibilityIdentifier("runo.working")
                         }
                         recoveryContent
-                        if controller.isContextStale {
-                            WorkspaceFeedback(error: nil, notice: "첨부 자료가 바뀌었어요. 다음 메시지는 새 대화로 보내요.")
+                        if controller.isContextStale, controller.conversationReadback == nil,
+                           controller.interruptedModelWait == nil, controller.snapshot?.waitState?.kind != .modelInvocation {
+                            WorkspaceFeedback(error: nil, notice:
+                                controller.snapshot?.status == .running && !controller.needsOutcomeCheck
+                                ? "recovery.resume_original_attachment"
+                                : "첨부 자료가 바뀌었어요. 다음 메시지는 새 대화로 보내요.")
                         }
                         WorkspaceFeedback(error: controller.errorMessage, notice: nil)
                         if let error = controller.releaseError {
                             WorkspaceFeedback(error: error, notice: nil)
-                            Button(l("다시 확인")) { Task { await controller.releaseLocalModels() } }
+                            Button(l("model.release_retry")) { Task { await controller.releaseLocalModels(retryingFailure: true) } }
                                 .disabled(controller.isReleasingLocalModels)
                         }
-                        if controller.snapshot?.status == .failed, controller.errorMessage == nil {
+                        if controller.conversationReadback == nil, controller.snapshot?.status == .failed, controller.errorMessage == nil {
                             WorkspaceFeedback(error: nil, notice: controller.statusText)
+                        }
+                        if controller.showsInterruptedMutationNotice {
+                            WorkspaceFeedback(error: nil, notice: "recovery.interrupted_mutation_recorded")
+                                .accessibilityIdentifier("runo.interruptedMutationNotice")
                         }
                         if controller.snapshot?.status == .failed, !controller.needsOutcomeCheck {
                             Button(l("새 대화"), action: controller.newTask).buttonStyle(WorkspaceSecondaryStyle())
@@ -78,7 +88,7 @@ public struct RunoView: View {
         }
         .background(palette.canvas).foregroundStyle(palette.ink).tint(palette.accent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if controller.approval == nil || controller.isBusy { composer }
+            if !controller.isConversationReadOnly && (controller.approval == nil || controller.isBusy) { composer }
         }
         .task { await controller.open() }
         .onChange(of: scenePhase) { _, phase in
@@ -125,6 +135,7 @@ public struct RunoView: View {
                     Button { present(.conversations) } label: {
                         Image(systemName: "clock").frame(width: 44, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(l("대화 기록")).accessibilityIdentifier("runo.history")
+                        .disabled(controller.conversationReadback != nil)
                 }
                 if controller.snapshot != nil {
                     Button { promptFocused = false; controller.newTask() } label: {
@@ -174,8 +185,14 @@ public struct RunoView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier(message.id == lastAssistantID ? "runo.answer" : "runo.previousAnswer")
                 if message.id == lastAssistantID, controller.approval == nil {
-                    ShareLink(item: message.content) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }
-                        .buttonStyle(.plain).accessibilityLabel(l("답변 공유"))
+                    HStack(spacing: 8) {
+                        ShareLink(item: message.content) {
+                            Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                        }.buttonStyle(.plain).accessibilityLabel(l("답변 공유"))
+                        if let activity = controller.skillActivity(for: message.id) {
+                            AgentUIAnswerSkillActivityButton(activity: activity)
+                        }
+                    }
                 }
             }.padding(.vertical, 8)
         }
@@ -194,18 +211,26 @@ public struct RunoView: View {
     private var composer: some View {
         let palette = WorkspacePalette(scheme, style: style)
         return VStack(alignment: .leading, spacing: 10) {
-            if controller.snapshot == nil, controller.pendingPrompt == nil, controller.availability != .available, !controller.isOpening {
+            if controller.conversationReadback == nil, controller.snapshot == nil, controller.pendingPrompt == nil,
+               controller.availability != .available, !controller.isOpening {
                 AgentUIPreparationAction(controller: controller) { present(.settings(.connections)) }
             }
             if let provider = controller.rejectedRequestRetryProvider {
                 Button(l("provider.retry_request", provider.kind == .onDevice ? l("온디바이스") : l(provider.displayName)),
                        action: controller.retryRejectedRequest)
                     .buttonStyle(WorkspacePrimaryStyle()).accessibilityIdentifier("runo.retryRejected")
+            } else if controller.requiresOriginalModelForRetry && !controller.isBusy && !controller.isConnecting {
+                WorkspaceFeedback(error: nil,
+                    notice: "Retry this request with the original model. Start a new conversation to choose another model.")
             }
             if let context = controller.context {
                 DisclosureGroup { Text(context.content).font(style.body).lineLimit(8).textSelection(.enabled) } label: {
                     Label(context.title, systemImage: "paperclip").font(style.caption)
                 }
+            }
+            if controller.canChooseFirstTextSkill,
+               !controller.firstTextSkillOptions.isEmpty || controller.firstTextSkillName != nil {
+                firstTextSkillMenu
             }
             HStack(alignment: .bottom, spacing: 10) {
                 TextField(l("메시지"), text: $controller.draft, prompt: Text(l("메시지를 입력하세요")).foregroundStyle(palette.secondary), axis: .vertical)
@@ -229,6 +254,29 @@ public struct RunoView: View {
             .background(palette.canvas)
     }
 
+    private var firstTextSkillMenu: some View {
+        let selected = controller.firstTextSkillName
+        return Menu {
+            Button { controller.chooseFirstTextSkill(nil) } label: {
+                if selected == nil { Label(l("composer.first_skill_none"), systemImage: "checkmark") }
+                else { Text(l("composer.first_skill_none")) }
+            }
+            ForEach(controller.firstTextSkillOptions, id: \.self) { name in
+                Button { controller.chooseFirstTextSkill(name) } label: {
+                    if name == selected { Label(name, systemImage: "checkmark") }
+                    else { Text(name) }
+                }
+            }
+        } label: {
+            Label(selected.map { l("composer.first_skill_named", $0) } ?? l("composer.first_skill"),
+                  systemImage: "doc.text")
+                .font(style.caption).lineLimit(1).frame(minHeight: 44, alignment: .leading)
+        }
+        .accessibilityLabel(l("composer.first_skill"))
+        .accessibilityValue(selected ?? l("composer.first_skill_none"))
+        .accessibilityIdentifier("runo.firstTextSkill")
+    }
+
     private var processingText: String {
         guard controller.availability == .available else { return l(controller.isOpening ? "준비 상태 확인 중" : "AI 연결 필요") }
         return controller.currentProvider?.kind == .remote
@@ -250,20 +298,50 @@ public struct RunoView: View {
                 Text(l("실행할 내용을 확인해 주세요")).font(style.headline)
                 Text(approval.definition.metadata["native-agent.ui.title"]?.stringValue ?? approval.definition.description).font(style.subheadline)
                 Text(AgentUIApprovalPreview.text(approval.toolCall.arguments, schema: approval.definition.inputSchema, strings: l)).font(style.body).textSelection(.enabled)
-                Button(l("승인하고 실행")) { controller.decideApproval(approved: true) }
+                Button(l("승인하고 실행")) { controller.decideApproval(approval, approved: true) }
                     .buttonStyle(WorkspacePrimaryStyle()).disabled(!controller.canApprove).accessibilityIdentifier("runo.approve")
-                Button(l("거절")) { controller.decideApproval(approved: false) }.buttonStyle(WorkspaceSecondaryStyle()).disabled(controller.isBusy)
+                Button(l("거절")) { controller.decideApproval(approval, approved: false) }.buttonStyle(WorkspaceSecondaryStyle()).disabled(controller.isBusy)
             }
         }
     }
     @ViewBuilder private var recoveryContent: some View {
-        if controller.recovery?.requiresHostReconciliation == true {
+        if let pending = controller.conversationReadback {
+            let copy = switch pending {
+            case .history(_, nil): ("recovery.history_absence_unconfirmed", "recovery.history_readback_retry", "runo.historyReadbackRetry")
+            case .history: ("recovery.history_readback_required", "recovery.history_readback_retry", "runo.historyReadbackRetry")
+            case .session: ("recovery.session_readback_required", "recovery.session_readback_retry", "runo.sessionReadbackRetry")
+            }
+            WorkspaceFeedback(error: nil, notice: copy.0)
+            Button(l(copy.1)) { Task { await controller.retryConversationReadback() } }
+                .buttonStyle(WorkspaceSecondaryStyle())
+                .disabled(controller.isBusy || controller.isOpening || controller.isConnecting)
+                .accessibilityIdentifier(copy.2)
+        } else if let reason = controller.recovery?.readOnlyReason {
+            WorkspaceFeedback(error: nil, notice: reason.localizedDescription)
+        } else if controller.recovery?.requiresHostReconciliation == true {
             WorkspaceFeedback(error: nil, notice: "이미 실행됐을 수 있어요. 결과를 먼저 확인해 주세요.")
             if controller.reconcileEffect != nil { Button(l("결과 확인"), action: controller.checkEffectOutcome).buttonStyle(WorkspaceSecondaryStyle()).disabled(controller.isBusy) }
-        } else if controller.snapshot?.waitState?.kind == .modelInvocation, !controller.isBusy {
+        } else if let reviewed = controller.interruptedModelWait {
             Text(l("응답 결과를 확인하지 못했어요.")).font(style.subheadline)
-            Button(l("응답 대기 종료"), action: controller.endInterruptedModelRequest).buttonStyle(WorkspaceSecondaryStyle())
-        } else if controller.snapshot?.status == .running, !controller.isBusy {
+            if controller.isContextStale {
+                Text(l("recovery.model_wait_restore_original")).font(style.subheadline)
+            }
+            Button(l("recovery.model_wait_restore")) {
+                controller.restoreInterruptedModelWait(reviewed)
+            }.buttonStyle(WorkspaceSecondaryStyle())
+                .disabled(!controller.canRestoreInterruptedModelWait(reviewed))
+                .accessibilityIdentifier("runo.restoreInterruptedModelWait")
+        } else if let snapshot = controller.snapshot, let wait = snapshot.waitState,
+                  wait.kind == .modelInvocation, !controller.isBusy {
+            let sessionID = snapshot.sessionID, invocationID = wait.identifier
+            Text(l("응답 결과를 확인하지 못했어요.")).font(style.subheadline)
+            if controller.isContextStale {
+                Text(l("recovery.model_wait_end_original")).font(style.subheadline)
+            }
+            Button(l("응답 대기 종료")) {
+                controller.endInterruptedModelRequest(sessionID: sessionID, invocationID: invocationID)
+            }.buttonStyle(WorkspaceSecondaryStyle())
+        } else if controller.canResumeInterruptedTask {
             Button(l("대화 계속"), action: controller.resumeInterruptedTask).buttonStyle(WorkspaceSecondaryStyle())
         }
     }

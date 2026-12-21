@@ -26,6 +26,7 @@ struct TurnPromptProjection {
     var metadata = users.count == 1 ? snapshot.metadata : [:]
     metadata.merge(user.metadata) { _, new in new }
     metadata.removeValue(forKey: ConversationScope.key)
+    TurnOrigin.removeToolProvenance(from: &metadata)
     let request = PromptAugmentationRequest(
       sessionID: snapshot.sessionID,
       basePrompt: prefix.map(\.content).joined(separator: "\n\n"),

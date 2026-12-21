@@ -125,6 +125,7 @@ public enum ManagedAgentError: Error, Equatable, Sendable, LocalizedError {
   case sessionMissingProviderIdentity
   case soulSnapshotChanged
   case skillSnapshotChanged
+  case selectedSkillUnavailable
   case selectedProviderCannotUseSkills(String)
   case unpinnedRemoteSkill(String)
   case invalidSkillSnapshot
@@ -157,6 +158,8 @@ public enum ManagedAgentError: Error, Equatable, Sendable, LocalizedError {
     case .skillSnapshotChanged:
       return
         "The selected skill execution snapshot changed. Start a new session to adopt the new skill revision."
+    case .selectedSkillUnavailable:
+      return "The requested skill is not selected or is unavailable."
     case .selectedProviderCannotUseSkills(let providerID):
       return
         "Provider \(providerID) cannot execute the selected Agent skills because its adapter does not support tool calls."

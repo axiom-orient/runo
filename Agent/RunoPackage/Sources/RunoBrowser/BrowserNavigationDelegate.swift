@@ -25,12 +25,11 @@ final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate, WKDownloa
     private let downloadDirectory: URL
     private var canAcceptDownload: @MainActor @Sendable (Int64) -> Bool
     private var onDownload: @MainActor @Sendable (BrowserDownload) -> Bool
-    private weak var activeWebView: WKWebView?
-    private var activeNavigation: WKNavigation?
-    private var continuation: CheckedContinuation<Void, any Error>?
-    private var timeoutTimer: Timer?
+    private var pending: BrowserNavigationWait?
     private var pendingDownload: DownloadContext?
     private var downloads: [ObjectIdentifier: DownloadContext] = [:]
+    var onMainDocumentBoundary: (@MainActor @Sendable () -> Void)?
+    var onContentProcessTermination: (@MainActor @Sendable () -> Void)?
 
     init(
         policy: BrowserPolicy,
@@ -62,9 +61,8 @@ final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate, WKDownloa
         try await self.start(in: webView, navigation: start)
     }
 
-    func cancel() {
-        activeWebView?.stopLoading()
-        finish(throwing: CancellationError())
+    func cancelWait() {
+        pending?.finish(.failure(CancellationError()))
     }
 
     func setDownloadPreflight(_ handler: @escaping @MainActor @Sendable (Int64) -> Bool) {
@@ -76,27 +74,11 @@ final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate, WKDownloa
     }
 
     private func start(in webView: WKWebView, navigation: () -> WKNavigation?) async throws {
-        guard continuation == nil else { throw BrowserError.operationInProgress }
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                self.continuation = continuation
-                self.activeWebView = webView
-                guard let activeNavigation = navigation() else {
-                    finish(throwing: BrowserError.navigationFailed("WebKit did not create a navigation."))
-                    return
-                }
-                self.activeNavigation = activeNavigation
-                timeoutTimer = Timer.scheduledTimer(withTimeInterval: BrowserTiming.timeInterval(timeout), repeats: false) { [weak self] _ in
-                    DispatchQueue.main.async {
-                        guard let self else { return }
-                        self.activeWebView?.stopLoading()
-                        self.finish(throwing: BrowserError.operationTimedOut)
-                    }
-                }
-            }
-        } onCancel: {
-            DispatchQueue.main.async { self.cancel() }
-        }
+        guard pending == nil else { throw BrowserError.operationInProgress }
+        let wait = BrowserNavigationWait(in: webView)
+        pending = wait
+        defer { pending = nil }
+        try await wait.run(timeout: timeout, submit: navigation)
     }
 
     func webView(
@@ -265,23 +247,35 @@ final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate, WKDownloa
         decisionHandler(policy.allows(navigationAction.request.url ?? URL(string: "about:blank")!) ? .allow : .cancel)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        onMainDocumentBoundary?()
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        onMainDocumentBoundary?()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard navigation === activeNavigation else { return }
+        // Page-initiated navigations do not have a host-owned wait.
+        onMainDocumentBoundary?()
+        guard let navigation, navigation === pending?.navigation else { return }
         finish(returning: ())
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        guard navigation === activeNavigation else { return }
+        guard let navigation, navigation === pending?.navigation else { return }
         finish(throwing: BrowserError.navigationFailed(error.localizedDescription))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        guard navigation === activeNavigation else { return }
+        guard let navigation, navigation === pending?.navigation else { return }
         finish(throwing: BrowserError.navigationFailed(error.localizedDescription))
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        onMainDocumentBoundary?()
         finish(throwing: BrowserError.navigationFailed("WebKit content process terminated."))
+        onContentProcessTermination?()
     }
 
     func webView(
@@ -327,23 +321,11 @@ final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate, WKDownloa
     }
 
     private func finish(returning value: Void) {
-        guard let continuation else { return }
-        reset()
-        continuation.resume(returning: value)
+        pending?.finish(.success(value))
     }
 
     private func finish(throwing error: any Error) {
-        guard let continuation else { return }
-        reset()
-        continuation.resume(throwing: error)
-    }
-
-    private func reset() {
-        timeoutTimer?.invalidate()
-        timeoutTimer = nil
-        continuation = nil
-        activeNavigation = nil
-        activeWebView = nil
+        pending?.finish(.failure(error))
     }
 
     private static func origin(for host: String, protocol scheme: String?, port: Int) -> BrowserOrigin? {

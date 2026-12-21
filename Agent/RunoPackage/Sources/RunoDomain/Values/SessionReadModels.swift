@@ -119,6 +119,37 @@ public enum SessionReadLimits {
     }
 }
 
+/// An owner and attachment pair from durable host metadata, using Swift string equality.
+public struct SessionMetadataScope: Sendable {
+    public let ownerKey: String
+    public let ownerID: String
+    public let attachmentKey: String
+    public let attachmentID: String?
+
+    public init(ownerKey: String, ownerID: String, attachmentKey: String, attachmentID: String?) {
+        self.ownerKey = ownerKey
+        self.ownerID = ownerID
+        self.attachmentKey = attachmentKey
+        self.attachmentID = attachmentID
+    }
+
+    public func matches(_ metadata: [String: JSONValue]) -> Bool {
+        matches(owner: metadata[ownerKey]?.stringValue,
+                attachment: metadata[attachmentKey]?.objectValue?["id"]?.stringValue)
+    }
+
+    public func matches(owner: String?, attachment: String?) -> Bool {
+        owner == ownerID && attachment == attachmentID
+    }
+}
+
+/// Proof from one scoped storage read. Unsupported or bounded-out reads are not absence.
+public enum SessionScopeLookup: Sendable, Equatable {
+    case found(String)
+    case confirmedEmpty
+    case unconfirmed
+}
+
 public struct SessionListQuery: Sendable, Equatable {
     public let sessionIDs: [String]?
     public let keywords: [String]

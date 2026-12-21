@@ -1,12 +1,16 @@
 # Runo 구현 상태
 
+## SwiftPM 0.3.0
+
+[공개 태그의 SDK](https://github.com/axiom-orient/runo/releases/tag/v0.3.0)를 `main`에 통합했다. 스킬·도구·브라우저 제품 선택과 원래 ID를 보존하는 영수증 조회를 포함한다. [배포 기준](PACKAGING.md#version-and-release-boundary) · [독립 소비 범위](production/QUALIFICATION.md)
+
 ## 2026-12-14 · SwiftPM 0.2.3
 
-[RunoPersona](../Agent/RunoPersona/README.md#관계와-회상)가 두 사람의 공동 이력을 요약한다. 지금 제안한 주제에 맞는 사건만 회상할 수 있다. [검사 기록](verification/current/shared-history-20261214/results.json)은 소스 패키지와 로컬 실행에 한정한다. 전체 출시 상태는 **BLOCKED**다.
+[RunoPersona](../Agent/RunoPersona/README.md#관계와-회상)가 두 사람의 공동 이력을 요약한다. 지금 제안한 주제에 맞는 사건만 회상할 수 있다. 검사 기록은 소스 패키지와 로컬 실행에 한정한다. 전체 출시 상태는 **BLOCKED**다.
 
 ## 2026-12-14 · SwiftPM 0.2.2
 
-[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.2`이다. 분기에서 복사한 과거 발화의 기억 저장을 막고, 자동 이어쓰기와 대기 해제 시 새 장면을 적용하는 조건을 명확히 했다. [검사 기록](verification/current/turn-origin-20261214/results.json)은 해당 소스와 검사 범위에만 적용한다. [전체 출시 판단](production/QUALIFICATION.md)은 **BLOCKED**다.
+[소스 배포](PACKAGING.md#version-and-release-boundary) 대상은 `v0.2.2`이다. 분기에서 복사한 과거 발화의 기억 저장을 막고, 자동 이어쓰기와 대기 해제 시 새 장면을 적용하는 조건을 명확히 했다. 검사 기록은 해당 소스와 검사 범위에만 적용한다. [전체 출시 판단](production/QUALIFICATION.md)은 **BLOCKED**다.
 
 | 영역 | 현재 구현 | 확인할 소스 |
 | --- | --- | --- |

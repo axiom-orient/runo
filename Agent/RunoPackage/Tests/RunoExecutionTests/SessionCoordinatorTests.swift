@@ -672,6 +672,102 @@ func compactionRetainsToolIdentityArgumentsAndSafeMetadata() throws {
 }
 
 @Test
+func compactionProjectionPreservesExactUnicodeBoundaries() throws {
+  let compactor = ContextWindowCompactor()
+  let now = Date(timeIntervalSince1970: 1_700_000_000)
+  let padding = ["localScratch": JSONValue.string(String(repeating: "unpasted ", count: 140))]
+  let firstText = "A\u{301} 가 👩🏽‍💻 " + String(repeating: "x", count: 40) + "\r"
+  let secondText = "B\u{301} 가족 👨‍👩‍👧‍👦 " + String(repeating: "y", count: 44)
+  let firstLine = "user: " + firstText
+  let secondLine = "assistant: " + secondText
+  let full = firstLine + "\n" + secondLine
+  let preamble = "Bounded extract of earlier context (not a complete summary):\n"
+  let tail = AgentMessage(id: "retained", role: .user, content: "Keep the newest message.", createdAt: now)
+  let messages = [
+    AgentMessage(id: "first", role: .user, content: firstText, createdAt: now, metadata: padding),
+    AgentMessage(id: "second", role: .assistant, content: secondText, createdAt: now, metadata: padding),
+    tail,
+  ]
+  func policy(maximum: Int) -> ContextBudgetPolicy {
+    ContextBudgetPolicy(
+      windowTokens: 1_000, reservedOutputTokens: 100, triggerRatio: 0.70,
+      targetRatio: 0.50, keepRecentMessages: 1, maxSummaryCharacters: maximum)
+  }
+
+  // The separator joins the preceding CR as one Swift Character.
+  #expect(full.count == firstLine.count + secondLine.count)
+  let fit = try #require(try compactor.compactIfNeeded(
+    messages: messages, tools: [], policy: policy(maximum: full.count), now: now))
+  let fitProjection = try #require(fit.checkpoint?.summaryMessage)
+  #expect(Data(fitProjection.content.utf8) == Data((preamble + full).utf8))
+  #expect(fit.checkpoint?.coveredMessageCount == 2)
+  #expect(fit.messages == [fitProjection, tail])
+
+  let over = try #require(try compactor.compactIfNeeded(
+    messages: messages, tools: [], policy: policy(maximum: full.count - 1), now: now))
+  let overProjection = try #require(over.checkpoint?.summaryMessage)
+  let secondBudget = (full.count - 2) / 2
+  try #require(firstLine.count <= secondBudget && secondBudget >= 25 && secondLine.count > secondBudget)
+  let expectedSecond = String(secondLine.prefix(24)) + "…" + String(secondLine.suffix(secondBudget - 25))
+  #expect(Data(overProjection.content.utf8) == Data((preamble + firstLine + "\n" + expectedSecond).utf8))
+  #expect(over.checkpoint?.coveredMessageCount == 2)
+  #expect(over.messages == [overProjection, tail])
+
+  let mustKeep = ToolCall(
+    id: "original-tool-id", name: "profile.read",
+    arguments: ["receipt": .string(String(repeating: "不可分割 👩🏽‍💻 receipt ", count: 30))])
+  let evidence = AgentMessage(
+    id: "evidence", role: .assistant, content: "Receipt evidence.", createdAt: now,
+    toolCalls: [mustKeep], metadata: padding)
+  #expect(try compactor.compactIfNeeded(
+    messages: [messages[0], evidence, tail], tools: [], policy: policy(maximum: 64), now: now) == nil)
+
+  if ProcessInfo.processInfo.environment["RUNO_COMPACTION_PROFILE"] == "1" {
+    try profileCompactionProjection(compactor, now: now)
+  }
+}
+
+private func profileCompactionProjection(_ compactor: ContextWindowCompactor, now: Date) throws {
+  let unicode = String(repeating: "값Cafe\u{301}👩🏽‍💻 ", count: 48)
+  let ascii = String(repeating: "archive work log verification digest and notes ", count: 28)
+  let clock = ContinuousClock()
+  let warmups = 3
+  let sampleCount = 21
+  for (name, count, body) in [
+    ("unicode-short", 32, unicode), ("unicode-mid", 256, unicode),
+    ("unicode-long", 2_048, unicode), ("ascii-long", 2_048, ascii),
+  ] {
+    let messages = (0..<count).map { index in
+      AgentMessage(
+        id: "profile-\(index)", role: index.isMultiple(of: 2) ? .user : .assistant,
+        content: "#\(index) " + body, createdAt: now)
+    }
+    func compact() throws -> CompactionResult? {
+      try compactor.compactIfNeeded(messages: messages, tools: [], policy: .mobileDefault, now: now)
+    }
+    let expected = try compact()
+    #expect((expected != nil) == (name != "unicode-short"))
+    for _ in 1..<warmups { #expect(try compact() == expected) }
+    var times: [Double] = []
+    for _ in 0..<sampleCount {
+      let start = clock.now
+      let result = try compact()
+      let elapsed = start.duration(to: clock.now).components
+      times.append(Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15)
+      #expect(result == expected)
+    }
+    times.sort()
+    let median = times[sampleCount / 2]
+    let p95 = times[Int((Double(sampleCount) * 0.95).rounded(.up)) - 1]
+    let bytes = messages.reduce(0) { $0 + $1.content.utf8.count }
+    let output = expected.map {
+      "\($0.checkpoint?.summaryMessage.id ?? "missing"):\($0.approxTokensBefore):\($0.approxTokensAfter):\($0.compactedMessageCount)"
+    } ?? "no-compaction"
+    print("RUNO_COMPACTION_PROFILE \(name) n=\(count) bytes=\(bytes) samples=\(sampleCount) p50_ms=\(median) p95_ms=\(p95) result=\(output)")
+  }
+}
+
+@Test
 func uncompactableOverBudgetTranscriptIsReportedAsNoCompactionNotAsFailure() throws {
   let compactor = ContextWindowCompactor()
   // One oversized message: nothing outside the retained tail can be summarized,
@@ -942,6 +1038,7 @@ func hostIssuedToolCallUsesCanonicalExecutionPolicyWithoutModelInvocation() asyn
   )
   #expect(effect.status == .completed)
   #expect(effect.key == call.id)
+  #expect(try await coordinator.toolEffect(sessionID: original.sessionID, callID: " " + call.id + " ") == nil)
   #expect(
     try String(contentsOf: filesRoot.appendingPathComponent("host.txt"), encoding: .utf8)
       == "written by host"

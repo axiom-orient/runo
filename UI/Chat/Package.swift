@@ -23,6 +23,15 @@ let package = Package(
             .product(name: "LanguageModelCore", package: "LanguageModelCore"),
             .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime"),
         ]),
+        .testTarget(name: "RunoChatUITests", dependencies: [
+            "RunoChatUI",
+            .product(name: "RunoSkills", package: "RunoPackage"),
+            .product(name: "RunoSkillsWeb", package: "RunoPackage"),
+            .product(name: "RunoDomain", package: "RunoPackage"),
+            .product(name: "Runo", package: "RunoPackage"),
+            .product(name: "LanguageModelCore", package: "LanguageModelCore"),
+            .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime"),
+        ]),
     ],
     swiftLanguageModes: [.v6]
 )

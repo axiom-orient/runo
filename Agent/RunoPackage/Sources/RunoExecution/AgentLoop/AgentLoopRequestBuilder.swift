@@ -22,6 +22,7 @@ struct AgentLoopRequestBuilder: Sendable {
         metadata.removeValue(forKey: TurnOrigin.forkKey)
         metadata.removeValue(forKey: TurnOrigin.forkIntentsKey)
         metadata.removeValue(forKey: TurnOrigin.inheritedCountKey)
+        TurnOrigin.removeToolProvenance(from: &metadata)
         return metadata
     }
 
@@ -139,14 +140,16 @@ struct AgentLoopRequestBuilder: Sendable {
 extension AgentMessage {
     /// Keep the projection identical for live requests and durable request hydration.
     var providerMessage: AgentMessage {
-        guard role == .user,
-            metadata[PromptAugmentationRequest.localContextKey] != nil
-                || metadata[ConversationScope.key] != nil
-        else { return self }
+        let hasInitialReadReference = metadata[TurnOrigin.initialReadKey] != nil
+        let hasPrivateUserContext = role == .user
+            && (metadata[PromptAugmentationRequest.localContextKey] != nil || metadata[ConversationScope.key] != nil)
+        guard hasInitialReadReference || hasPrivateUserContext else { return self }
         var fields = metadata
         fields.removeValue(forKey: PromptAugmentationRequest.localContextKey)
         fields.removeValue(forKey: ConversationScope.key)
+        TurnOrigin.removeToolProvenance(from: &fields)
         return AgentMessage(id: id, role: role, contentParts: contentParts, createdAt: createdAt,
-                            toolCallID: toolCallID, toolName: toolName, toolCalls: toolCalls, metadata: fields)
+                            toolCallID: toolCallID, toolName: toolName, toolCalls: toolCalls, metadata: fields,
+                            usage: usage, responseID: responseID, reasoningSummary: reasoningSummary, stopReason: stopReason)
     }
 }

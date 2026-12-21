@@ -68,7 +68,7 @@ struct AgentUIConnectionsView: View {
                                 HStack {
                                     Text(model.displayName ?? model.id).foregroundStyle(.primary)
                                     Spacer(minLength: 8)
-                                    if controller.definition?.provider.modelID == model.id { Image(systemName: "checkmark") }
+                                    if controller.activeModelID == model.id { Image(systemName: "checkmark") }
                                 }.frame(minHeight: 36)
                             }.disabled(choosingDisabled).accessibilityIdentifier("runo.model.\(model.id)")
                         }

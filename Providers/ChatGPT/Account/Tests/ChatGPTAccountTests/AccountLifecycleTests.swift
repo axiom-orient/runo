@@ -168,3 +168,14 @@ import Testing
   _ = await task.result
   #expect(receipt.calls == 0)
 }
+
+@Test func connectionFailuresRemainTransportFailuresWithoutRequestDetails() {
+  for code in [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost,
+               NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut] {
+    let failure = chatGPTTaskFailure(NSError(domain: NSURLErrorDomain, code: code,
+                                            userInfo: [NSLocalizedDescriptionKey: "private request"]))
+    #expect(failure as? ChatGPTFailure == ChatGPTFailure(.transportFailure))
+  }
+  #expect(chatGPTTaskFailure(URLError(.cancelled)) is CancellationError)
+  #expect(chatGPTTaskFailure(URLError(.badServerResponse)) as? ChatGPTTransportError == .invalidResponse)
+}

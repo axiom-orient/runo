@@ -437,3 +437,70 @@ func skillRuntimeRunJSPreservesUnclassifiedCancellationForEffectReconciliation()
     }
     #expect(await runner.invocationCount == 1)
 }
+
+@Test
+func runoRejectsMalformedSkillArgumentsBeforeDispatch() async throws {
+    let executor = try #require(SkillToolPack(runtime: FakeSkillRuntime()).executors()
+        .first { $0.definition.name == "run_js" })
+    let invalid: [JSONValue] = [
+        ["skill_name": "demo"],
+        ["skill_name": "demo", "script_name": false],
+        ["skill_name": "demo", "script_name": "  "],
+        ["skill_name": "demo", "script_name": "main.js", "data": "{broken"],
+    ]
+    for arguments in invalid {
+        await #expect(throws: AgentError.self) {
+            try await executor.execute(
+                call: ToolCall(id: "invalid", name: "run_js", arguments: arguments),
+                context: noopContext())
+        }
+    }
+}
+
+@Test
+func runoStopsCancelledSkillDispatchBeforeHostEffects() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = SkillLibrary(workspace: SkillWorkspace(
+        supportRootURL: root.appendingPathComponent("Support"),
+        userSkillsRootURL: root.appendingPathComponent("Skills")), secretStore: RecordingSecretStore())
+    _ = try await library.addCustomTextSkill(
+        name: "demo", description: "Demo", instructions: "Run the script.",
+        requiresSecret: false, requiresSecretDescription: "", homepage: "",
+        scripts: ["main.js": "window.runoRun = () => ({result: 'ok'})"])
+    let runner = RecordingScriptRunner(response: SkillScriptResponse(result: "ok"))
+    actor Calls {
+        var count = 0
+        func record() { count += 1 }
+    }
+    let calls = Calls()
+    let router = SkillIntentRouterService(handlers: ["save": SkillIntentHandler { _, _ in
+        await calls.record()
+        return .text(callID: "save", toolName: "save", content: "saved")
+    }])
+    let runtime = SkillRuntime(library: library, scriptRunner: runner, intentService: router)
+    let script = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await runtime.runJS(skillName: "demo", scriptName: "main.js",
+            dataJSONString: "{}", callID: "run", context: noopContext())
+    }
+    let action = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await router.execute(intent: "save", parametersJSON: "{}", context: noopContext())
+    }
+    await #expect(throws: CancellationError.self) { try await script.value }
+    await #expect(throws: CancellationError.self) { try await action.value }
+    #expect(await runner.recordedInvocations().isEmpty)
+    #expect(await calls.count == 0)
+    await #expect(throws: AgentError.self) {
+        try await runtime.runJS(skillName: "demo", scriptName: "main.js",
+            dataJSONString: "{broken", callID: "bad", context: noopContext())
+    }
+    #expect(await runner.recordedInvocations().isEmpty)
+
+    _ = try await runtime.runJS(skillName: "demo", scriptName: "main.js",
+        dataJSONString: " [1, 2] ", callID: "valid", context: noopContext())
+    #expect(await runner.recordedInvocations().map(\.inputJSON) == ["[1, 2]"])
+    _ = try await router.execute(intent: "save", parametersJSON: "{}", context: noopContext())
+    #expect(await calls.count == 1)
+}

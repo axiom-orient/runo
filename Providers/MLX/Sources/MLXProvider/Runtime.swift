@@ -124,9 +124,6 @@ public actor MLXTextRuntime {
     self.specificationsPersistenceURL = specificationsPersistenceURL
   }
 
-  nonisolated func modelClient(for model: MLXModel) -> MLXTextModelClient {
-    MLXTextModelClient(runtime: self, model: model)
-  }
 
   public func readiness(for model: MLXModel) async throws -> MLXReadiness {
     try loadPersistedSpecificationsIfNeeded()

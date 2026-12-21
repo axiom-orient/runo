@@ -1,6 +1,7 @@
 #if canImport(Network) && canImport(Darwin)
 import Darwin
 import Foundation
+import Network
 import Testing
 @testable import ChatGPTAccount
 
@@ -54,20 +55,34 @@ struct CallbackNativeTests {
     }
   }
 
-  @Test("Cancellation during startup and callback wait is observable and cleaned up")
+  @Test("Pre-cancelled startup never needs a listening socket")
+  func cancelledBeforeStart() async throws {
+    let port = try #require(ChatGPTLocalhostCallbackServer.registeredPorts.first)
+    let starting = try ChatGPTLocalhostCallbackServer(port: port)
+    let startTask = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      try await starting.start()
+    }
+    await #expect(throws: CancellationError.self) { try await startTask.value }
+    try await starting.cancel()
+    try await starting.cancel()
+  }
+
+  @Test("Startup cancellation races readiness and callback cancellation drains the listener")
   func cancellationDuringStartAndWait() async throws {
     let port = try await availableTestPort()
     let starting = try ChatGPTLocalhostCallbackServer(port: port)
     let startTask = Task { try await starting.start() }
     startTask.cancel()
+    // Readiness can win before cancellation. Both outcomes must allow immediate reuse.
+    do { try await startTask.value } catch is CancellationError {}
     try await starting.cancel()
-    await #expect(throws: (any Error).self) { try await startTask.value }
 
     let waiting = try ChatGPTLocalhostCallbackServer(port: port)
     try await waiting.start()
     let callbackTask = Task { try await waiting.waitForCallback(until: Date().addingTimeInterval(30)) }
     callbackTask.cancel()
-    await #expect(throws: (any Error).self) { try await callbackTask.value }
+    await #expect(throws: CancellationError.self) { try await callbackTask.value }
     try await waiting.cancel()
 
     let rebound = try ChatGPTLocalhostCallbackServer(port: port)
@@ -107,6 +122,25 @@ struct CallbackNativeTests {
     }
     try await second?.cancel()
     try await first?.cancel()
+  }
+
+  @Test("Permission failures identify the listener and never scan the fallback")
+  func permissionDenialStopsAtFirstPort() async throws {
+    for code in [POSIXErrorCode.EPERM, .EACCES] {
+      for failure in [NWError.posix(code), POSIXError(code)] as [any Error] {
+        var attempted: [UInt16] = []
+        do {
+          _ = try await ChatGPTLocalhostCallbackServer.bindAndStart { port in
+            attempted.append(port)
+            throw failure
+          }
+          Issue.record("Unexpected callback listener")
+        } catch {
+          #expect(error as? ChatGPTLocalhostCallbackError == .listenerPermissionDenied(code))
+        }
+        #expect(attempted == [1_455])
+      }
+    }
   }
 
   @Test("A non-EADDRINUSE construction error never scans the fallback")

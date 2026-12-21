@@ -9,10 +9,11 @@ extension SessionCoordinator {
         requestedModelID: String?, identity: AgentCommandIdentity) async throws -> AgentCommandReceipt {
         try validateCommand(identity)
         return try await withSessionExecution(sessionID: sessionID) {
-            let snapshot = try await loadExistingSnapshotForAdvancement(sessionID: sessionID)
+            let snapshot = try await loadAdmissionCheckedSnapshot(sessionID: sessionID)
             let key = AgentCommandIdentity.providerTransitionMetadataKey
             var transitions = snapshot.metadata[key]?.objectValue ?? [:]
             if let old = transitions[identity.operationID]?.objectValue {
+                try resourceValidator.validate(snapshot: snapshot)
                 guard old["expectedRevision"] == .integer(identity.expectedRevision),
                       old["providerID"] == .string(providerID),
                       old["requestedModelID"] == (requestedModelID.map(JSONValue.string) ?? .null),
@@ -21,10 +22,12 @@ extension SessionCoordinator {
                 }
                 return AgentCommandReceipt(operationID: identity.operationID, sessionID: sessionID, revision: revision)
             }
+            try await snapshotWriter.registerLoadedSnapshotForAdvancement(snapshot)
             try validate(identity, for: snapshot)
             guard snapshot.permitsProviderTransition, snapshot.waitState == nil else {
                 throw AgentError.invariantViolation("Only a completed conversation can change provider.")
             }
+            try InitialTurnRead.requireProviderTransitionAllowed(in: snapshot)
             let inspection = try await inspectRecovery(snapshot: snapshot)
             guard !inspection.requiresHostReconciliation, inspection.pendingToolEffects.isEmpty else {
                 throw AgentError.invariantViolation("Pending effects must settle before changing provider.")

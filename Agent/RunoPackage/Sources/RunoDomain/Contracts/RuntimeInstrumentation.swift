@@ -41,6 +41,7 @@ public struct ToolExecutionDurationEvent: Codable, Sendable, Equatable {
     public let toolName: String
     public let capabilityID: CapabilityID
     public let durationSeconds: TimeInterval
+    /// False for both thrown errors and returned tool errors. Independent of effect settlement.
     public let succeeded: Bool
     public let createdAt: Date
 

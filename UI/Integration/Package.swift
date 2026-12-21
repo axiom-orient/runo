@@ -28,6 +28,7 @@ let package = Package(
             .product(name: "Runo", package: "RunoPackage"),
             .product(name: "RunoDomain", package: "RunoPackage"),
             .product(name: "RunoManager", package: "RunoPackage"),
+            .product(name: "RunoSkills", package: "RunoPackage"),
             .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime"),
             .product(name: "LinoProvider", package: "LinoProvider"),
             .product(name: "MLXProvider", package: "MLXProvider"),

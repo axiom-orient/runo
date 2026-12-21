@@ -66,7 +66,7 @@ ASK 변경은 실제 ASKAgentTools 테스트, Apple 변경은 SDK 26/27 compile/
 미실행은 NOT_RUN, 환경으로 실패한 명령은 exit/log와 SKIPPED_ENV를 함께 남긴다.
 verification/current의 source hash와 실제 명령 결과만 이번 증거다. 이전 입력의 검증 기록을 현재 PASS로 승계하지 않는다.
 게시 소스와 로컬 작업 트리의 해시는 [패키지 출처 기준](docs/production/QUALIFICATION.md#source-package-identity)에 따라 대조한다.
-배포는 검증한 source revision을 수동으로 게시한다. 이전 release script와 nested LEAP dylib 서명 도구는 제거했다.
+버전 태그는 검증한 원격 `main` 커밋에만 붙인다. 공개 태그를 이동하거나 별도 배포 커밋을 만들지 않는다. [배포 기준](docs/PACKAGING.md#version-and-release-boundary)에 따라 게시한다. `docs/verification/current`의 원본 기록은 로컬에만 보존한다. 이전 release script와 nested LEAP dylib 서명 도구는 제거했다.
 
 README=승인 안내·저작권, AGENTS=시작/탐색·운영 규칙, IDENTITY=목적/불변/발전, ARCHITECTURE=경계/owner,
 SPEC=규범, IMPLEMENTATION_STATUS=현재 사실, PLAN=남은 작업,

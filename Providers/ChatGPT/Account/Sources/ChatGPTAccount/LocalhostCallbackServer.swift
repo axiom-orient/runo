@@ -161,10 +161,22 @@ final class ChatGPTLocalhostCallbackServer: @unchecked Sendable {
     }
   }
 
+  private static func posixCode(_ error: any Error) -> POSIXErrorCode? {
+    if let networkError = error as? NWError, case .posix(let code) = networkError { return code }
+    return (error as? POSIXError)?.code
+  }
+
   static func isAddressInUse(_ error: any Error) -> Bool {
-    if let networkError = error as? NWError, case .posix(let code) = networkError { return code == .EADDRINUSE }
-    if let posixError = error as? POSIXError { return posixError.code == .EADDRINUSE }
-    return false
+    posixCode(error) == .EADDRINUSE
+  }
+
+  private static func requirePortConflict(_ error: any Error) throws {
+    switch posixCode(error) {
+    case .EADDRINUSE: return
+    case .EPERM: throw ChatGPTLocalhostCallbackError.listenerPermissionDenied(.EPERM)
+    case .EACCES: throw ChatGPTLocalhostCallbackError.listenerPermissionDenied(.EACCES)
+    default: throw error
+    }
   }
 
   static func bindAndStart() async throws -> ChatGPTLocalhostCallbackServer {
@@ -181,7 +193,7 @@ final class ChatGPTLocalhostCallbackServer: @unchecked Sendable {
       let server: ChatGPTLocalhostCallbackServer
       do { server = try makeServer(port) }
       catch {
-        guard isAddressInUse(error) else { throw error }
+        try requirePortConflict(error)
         continue
       }
       do {
@@ -191,7 +203,7 @@ final class ChatGPTLocalhostCallbackServer: @unchecked Sendable {
         let startupFailure = error
         do { try await server.cancel() }
         catch { throw ChatGPTSignInDrainFailure(cancel: { try await server.cancel() }) }
-        guard isAddressInUse(startupFailure) else { throw startupFailure }
+        try requirePortConflict(startupFailure)
       }
     }
     throw ChatGPTLocalhostCallbackError.callbackPortsOccupied

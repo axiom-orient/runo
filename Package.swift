@@ -24,6 +24,12 @@ let package = Package(
         .library(name: "Runo", targets: ["Runo"]),
         .library(name: "RunoDomain", targets: ["RunoDomain"]),
         .library(name: "RunoManager", targets: ["RunoManager"]),
+        .library(name: "RunoSkills", targets: ["RunoSkills"]),
+        .library(name: "RunoTools", targets: ["RunoTools"]),
+        .library(name: "RunoSkillsWeb", targets: ["RunoSkillsWeb"]),
+        .library(name: "RunoBrowser", targets: ["RunoBrowser"]),
+        .library(name: "RunoHTML", targets: ["RunoHTML"]),
+        .library(name: "RunoWeb", targets: ["RunoWeb"]),
         .library(name: "RunoMemory", targets: ["RunoMemory"]),
         .library(name: "RunoPersona", targets: ["RunoPersona"]),
         .library(name: "LanguageModelCore", targets: ["LanguageModelCore"]),
@@ -310,6 +316,7 @@ let package = Package(
         .target(
             name: "RunoExecution",
             dependencies: [
+                .target(name: "LanguageModelCore"),
                 .target(name: "RunoDomain"),
                 .target(name: "LanguageModelRuntime")
             ],
@@ -353,6 +360,40 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
         ),
         .target(
+            name: "RunoTools",
+            dependencies: [.target(name: "RunoDomain")],
+            path: "Agent/RunoPackage/Sources/RunoTools",
+            swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
+        ),
+        .target(
+            name: "RunoWebKitRules",
+            path: "Agent/RunoPackage/Sources/RunoWebKitRules"
+        ),
+        .target(
+            name: "RunoSkillsWeb",
+            dependencies: [.target(name: "RunoDomain"), .target(name: "RunoSkills"), .target(name: "RunoWebKitRules")],
+            path: "Agent/RunoPackage/Sources/RunoSkillsWeb",
+            swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
+        ),
+        .target(
+            name: "RunoBrowser",
+            dependencies: [.target(name: "RunoDomain"), .target(name: "RunoWebKitRules")],
+            path: "Agent/RunoPackage/Sources/RunoBrowser",
+            swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
+        ),
+        .target(
+            name: "RunoHTML",
+            dependencies: [.target(name: "RunoDomain"), .target(name: "RunoBrowser")],
+            path: "Agent/RunoPackage/Sources/RunoHTML",
+            swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
+        ),
+        .target(
+            name: "RunoWeb",
+            dependencies: [.target(name: "RunoDomain")],
+            path: "Agent/RunoPackage/Sources/RunoWeb",
+            swiftSettings: [.swiftLanguageMode(.v6), .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("MemberImportVisibility"), .enableUpcomingFeature("ImmutableWeakCaptures")]
+        ),
+        .target(
             name: "RunoStore",
             dependencies: [
                 .target(name: "RunoDomain"),
@@ -388,6 +429,7 @@ let package = Package(
             dependencies: [
                 "RunoChatUI",
                 "RunoManager",
+                "RunoSkills",
                 "Runo",
                 "RunoDomain",
                 "LanguageModelRuntime",

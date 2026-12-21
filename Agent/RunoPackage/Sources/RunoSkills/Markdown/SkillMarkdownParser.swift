@@ -76,13 +76,38 @@ enum SkillMarkdownFrontmatterParser {
         var requiresExternalNavigation = false
         var bridgeIntents = Set<String>()
         var hostIntents = Set<String>()
+        var executionTarget: SkillExecutionTarget?
         var defaultSelected: Bool?
 
         var inMetadata = false
+        var metadataIndent: Int?
         var activeListKey: String?
 
         for line in headerLines {
             guard line.trimmed.isEmpty == false, line.trimmed.hasPrefix("#") == false else { continue }
+
+            if line.indent == 0 { metadataIndent = nil }
+            else if inMetadata, metadataIndent == nil { metadataIndent = line.indent }
+
+            let key = scalarValue(line.trimmed.prefix { $0 != ":" }.trimmingCharacters(in: .whitespaces))
+            if key.lowercased() == "runo-execution-target" {
+                guard inMetadata, line.indent == metadataIndent, executionTarget == nil,
+                      let colon = line.trimmed.firstIndex(of: ":"),
+                      let target = SkillExecutionTarget(rawValue: scalarValue(
+                        line.trimmed[line.trimmed.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                      )) else {
+                    throw AgentError.invalidToolCall(
+                        "SKILL.md must declare runo-execution-target once in metadata as mobile-app or desktop-host."
+                    )
+                }
+                executionTarget = target
+                activeListKey = nil
+                continue
+            }
+            if line.indent == 0, key == "metadata", line.trimmed != "metadata:",
+               line.trimmed.contains("runo-execution-target") {
+                throw AgentError.invalidToolCall("SKILL.md runo-execution-target requires a block metadata entry.")
+            }
 
             if line.indent == 0 {
                 activeListKey = nil
@@ -170,7 +195,8 @@ enum SkillMarkdownFrontmatterParser {
                     requiresCameraOrMicrophone: requiresCameraOrMicrophone,
                     requiresExternalNavigation: requiresExternalNavigation,
                     bridgeIntents: bridgeIntents,
-                    hostIntents: hostIntents
+                    hostIntents: hostIntents,
+                    executionTarget: executionTarget
                 ),
                 defaultSelected: defaultSelected
             ),
@@ -426,6 +452,9 @@ public enum SkillMarkdownParser {
             }
             appendList("bridge-intents", values: requirements.sortedBridgeIntents, to: &lines)
             appendList("host-intents", values: requirements.sortedHostIntents, to: &lines)
+            if let target = requirements.executionTarget {
+                lines.append("  runo-execution-target: \(target.rawValue)")
+            }
             if let defaultSelected = document.defaultSelected {
                 lines.append("  default-selected: \(defaultSelected ? "true" : "false")")
             }

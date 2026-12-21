@@ -18,11 +18,14 @@ struct SkillStatePersistence: Sendable {
 
     func load(fileManager: FileManager) throws -> SkillState {
         try prepare(fileManager: fileManager)
-        guard fileManager.fileExists(atPath: fileURL.path) else {
-            let data = try JSONEncoder.runo().encode(SkillState())
-            try data.write(to: fileURL, options: .atomic)
-            return try JSONDecoder.runo().decode(SkillState.self, from: data)
-        }
+        if let state = try readExisting(fileManager: fileManager) { return state }
+        let data = try JSONEncoder.runo().encode(SkillState())
+        try data.write(to: fileURL, options: .atomic)
+        return try JSONDecoder.runo().decode(SkillState.self, from: data)
+    }
+
+    func readExisting(fileManager: FileManager) throws -> SkillState? {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
         let data = try SkillBoundedFileReader.read(
             from: fileURL,
             maximumByteCount: SkillLocalFileLimits.maximumStateBytes,

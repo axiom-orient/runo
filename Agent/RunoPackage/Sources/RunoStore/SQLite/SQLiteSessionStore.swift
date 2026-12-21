@@ -145,6 +145,17 @@ actor SQLiteSessionStore:
         let validated = try ValidatedSessionID(sessionID)
         let rows = try requiredDatabase.query(
             """
+            WITH unsettled_models AS (
+                SELECT COUNT(*) AS count,
+                       CASE WHEN COUNT(*) = 1
+                            THEN MIN(CASE WHEN status = ?5 THEN effect_key END)
+                       END AS exact_key
+                FROM (
+                    SELECT effect_key, status FROM session_effects
+                    WHERE session_id = ?1 AND scope = ?2 AND status NOT IN (?3, ?4)
+                    LIMIT 2
+                )
+            )
             SELECT
                 s.schema_version,
                 s.revision,
@@ -164,13 +175,34 @@ actor SQLiteSessionStore:
                     FROM session_artifacts a
                     WHERE a.session_id = s.session_id
                 ), 0),
-                s.artifact_count
-            FROM sessions s
-            WHERE s.session_id = ?
+                s.artifact_count,
+                m.count,
+                m.exact_key
+            FROM sessions s CROSS JOIN unsettled_models m
+            WHERE s.session_id = ?1
             """,
-            parameters: [.text(validated.rawValue)]
+            parameters: [
+                .text(validated.rawValue),
+                .text(EffectScope.modelInvocation.rawValue),
+                .text(EffectStatus.completed.rawValue),
+                .text(EffectStatus.failed.rawValue),
+                .text(EffectStatus.started.rawValue),
+            ]
         )
         guard let row = rows.first else { return nil }
+        let modelInvocation: ModelInvocationAdmission
+        switch try row.integer(5) {
+        case 0:
+            modelInvocation = .clear
+        case 1:
+            if let key = try row.optionalText(6), !key.isEmpty {
+                modelInvocation = .unsettled(key: key)
+            } else {
+                modelInvocation = .unverified
+            }
+        default:
+            modelInvocation = .unverified
+        }
         return SessionRuntimeAdmission(
             schemaVersion: try row.text(0),
             revision: try row.integer(1),
@@ -179,7 +211,8 @@ actor SQLiteSessionStore:
                 row.integer(3),
                 field: "session hydration payload byte"
             ),
-            artifactCount: try integerCount(row.integer(4), field: "artifact")
+            artifactCount: try integerCount(row.integer(4), field: "artifact"),
+            modelInvocationAdmission: modelInvocation
         )
     }
 
@@ -230,32 +263,10 @@ actor SQLiteSessionStore:
         key: String
     ) throws -> EffectRecord? {
         try ensurePrepared()
-        let validatedSessionID = try ValidatedSessionID(sessionID)
-        let validatedScope = try ValidatedEffectScope(scope.rawValue)
-        let validatedKey = try ValidatedEffectKey(key)
-        let rows = try requiredDatabase.query(
-            """
-            SELECT payload
-            FROM session_effects
-            WHERE session_id = ? AND scope = ? AND effect_key = ?
-            """,
-            parameters: [
-                .text(validatedSessionID.rawValue),
-                .text(validatedScope.rawValue),
-                .text(validatedKey.rawValue),
-            ]
-        )
-        guard let row = rows.first else { return nil }
-        let record = try StoreCodecs.decode(EffectRecord.self, from: row.blob(0))
-        guard record.sessionID == validatedSessionID.rawValue,
-              record.scope.rawValue == validatedScope.rawValue,
-              record.key == validatedKey.rawValue else {
-            throw AgentError.persistenceFailure(
-                "SQLite effect record does not match its primary key."
-            )
-        }
-        try record.validateState()
-        return record
+        _ = try ValidatedSessionID(sessionID)
+        _ = try ValidatedEffectScope(scope.rawValue)
+        _ = try ValidatedEffectKey(key)
+        return try persistedEffect(sessionID: sessionID, scope: scope, key: key)
     }
 
     var requiredDatabase: StoreSQLiteConnection {

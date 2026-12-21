@@ -1,5 +1,7 @@
 # SwiftPM distribution
 
+[Runo 0.3.0](https://github.com/axiom-orient/runo/releases/tag/v0.3.0)의 [제품 선택](../SDK.md)과 [도구 연결](API.md#스킬-실행과-도구-연결)을 참고한다. 아래 RemoteText 전용 예제 ZIP은 이전 버전의 자료다.
+
 ## 지원 버전과 기능
 
 [루트 매니페스트](../Package.swift)의 배포 하한은 **iOS·iPadOS 17, macOS 26**이다. Swift tools 6.3을 사용한다. [모델 코어](../Model/LanguageModelCore/Sources/LanguageModelCore/Platform.swift)는 Intel Mac 빌드를 거부한다. 하위 패키지가 선언한 더 낮은 macOS 버전은 루트 제품의 지원 버전을 바꾸지 않는다.
@@ -28,7 +30,7 @@ no provider routing, credential state, storage, or runtime lifecycle.
 
 Add the repository once as an SPM dependency and select only the products needed
 by each consumer target. Products include `Runo`, `RunoDomain`,
-`RunoManager`, `RunoMemory`, `RunoPersona`, `LanguageModelCore`, `LanguageModelRuntime`,
+`RunoManager`, `RunoSkills`, `RunoTools`, `RunoSkillsWeb`, `RunoBrowser`, `RunoHTML`, `RunoWeb`, `RunoMemory`, `RunoPersona`, `LanguageModelCore`, `LanguageModelRuntime`,
 `ModelArtifactStore`, `ModelHub`, `LinoProvider`, `EmbeddingCore`, `LiteRTProvider`, `LiteRTEmbeddingProvider`, `MLXProvider`, `MLXModelRegistry`, `LEAPProvider`, `ChatGPTAccount`, `ChatGPTText`,
 `ChatGPTTextProvider`, `ChatGPTImage`, `ChatGPTImageCapability`,
 `GoogleInteractionsProvider`, `ClaudeMessagesProvider`,
@@ -44,10 +46,11 @@ products with source copies of the same leaf packages.
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.2.3")
+.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.3.0")
 
-// Target dependencies for a rule-based conversation
-.product(name: "RunoPersona", package: "runo")
+// Target dependencies for a managed agent
+.product(name: "Runo", package: "runo"),
+.product(name: "RunoManager", package: "runo")
 ```
 
 Core keeps request/event/schema values. Runtime owns invocation lifecycle, Agent
@@ -66,7 +69,7 @@ For Google Interactions or Claude Messages, select `LanguageModelCore` for reque
 types, `LanguageModelRuntime` for execution, and the matching provider product. The two adapters
 share validation code and have no dependency on each other, the Agent, UI or a network SDK.
 The [separate example](../Examples/RemoteTextExample/README.md) uses fixed local replies.
-[Download the example source](https://github.com/axiom-orient/runo/releases/download/v0.2.3/Runo-0.2.3-RemoteText.zip)
+[Download the historical v0.2.3 example source](https://github.com/axiom-orient/runo/releases/download/v0.2.3/Runo-0.2.3-RemoteText.zip)
 to try both adapters without resolving the root package's external dependencies.
 The archive contains the example, `Providers/RemoteText`, `LanguageModelCore` and `LanguageModelRuntime`.
 No library product links the example.
@@ -99,7 +102,7 @@ python3 tools/package-closure.py \
 # The self-contained text example with both adapters and the model runtime.
 python3 tools/package-closure.py \
   --entry Examples/RemoteTextExample \
-  --output ../Runo-0.2.3-RemoteText.zip
+  --output ../Runo-RemoteText.zip
 
 # Runo with the Apple system model.
 python3 tools/package-closure.py \
@@ -137,6 +140,16 @@ ChatGPT Account package and one host-owned account session.
 
 ## Version and release boundary
 
+**버전 태그는 원격 `main`에 반영된 커밋에만 붙인다.** 개발과 배포의 기준을 하나로 유지한다.
+
+1. 공개할 코드·테스트·문서·고지를 선별한다. 원본 실행 기록, 개발자 경로, 계정 식별자, 자격 증명, 개인 자료와 빌드 출력은 제외한다. 이미 추적 중인 파일도 확인한다. 태그로 공개되는 전체 Git 트리와 GitHub 자동 소스 압축 파일에는 첨부 ZIP의 필터가 적용되지 않는다.
+2. 게시할 파일의 경로·크기·SHA-256으로 루트 `SOURCE_MANIFEST.json`을 갱신한다. 목록 자체만 해시에서 제외한다. 검토한 변경을 `main`에 통합해 푸시한다. 별도 작업 브랜치가 필요했다면 병합 후 `main`의 최종 커밋을 후보로 삼는다.
+3. 원격 `main`의 커밋 ID와 검증한 후보가 같은지 확인한다. 해당 리비전을 독립 SwiftPM 소비 패키지에서 확인하고 [판정 범위](production/QUALIFICATION.md)를 검토한다. 후보가 바뀌면 영향을 받는 근거를 다시 확인한다.
+4. 그 커밋에 사용하지 않은 새 버전 태그를 붙이고 같은 태그로 GitHub Release를 게시한다. SDK 전용 ZIP이 필요하면 그 커밋에서 추출해 별도 파일 목록과 해시를 제공한다. ZIP을 위해 별도 커밋이나 상시 배포 브랜치를 만들지 않는다.
+5. 게시 후 원격 태그가 가리키는 커밋과 소비자의 `Package.resolved`를 대조하고 약속한 제품의 빌드·링크를 확인한다. 게시된 태그를 이동하거나 재사용하지 않는다. 수정이 필요하면 다음 버전으로 배포한다.
+
+**기존 태그 예외**　[v0.3.0](https://github.com/axiom-orient/runo/tree/v0.3.0)은 SDK 파일만 담은 [독립 스냅샷](https://github.com/axiom-orient/runo/commit/f6644804e6830a3cc1971cb6fb265d405abb3621)으로 게시됐다. 해당 구현을 기존 `main` 이력에 통합했으며 태그는 원래 커밋에 유지한다. 이 태그와 `main`은 제품 소스가 같았던 통합 시점에도 테스트·문서·발행 목록의 범위가 다르다. 이후 버전부터 위 절차를 따른다.
+
 Runo `v0.2.3` separates shared history from the episode selected for a response.
 Choose `recall: .sameTopic` to avoid recalling an unrelated episode. Existing calls retain their behavior.
 Runo `v0.2.2` protects original user messages in branches and rejects turn options without new input.
@@ -166,8 +179,7 @@ revision as the archive. Record the commit and source hashes using the [source i
 Apple SDK compilation, native callbacks, Keychain, device lifecycle, account
 access, and live provider effects have separate gates in
 [`production/QUALIFICATION.md`](production/QUALIFICATION.md). A source release
-does not convert a remaining native/live gate into PASS. No CI workflow or
-automated GitHub release is part of this package.
+does not convert a remaining native/live gate into PASS. A check workflow does not grant permission to publish.
 
 ## Current dependencies · 2026-12-04
 

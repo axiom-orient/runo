@@ -71,6 +71,12 @@ struct SkillWorkspaceTransactionExecutor {
         }
     }
 
+    func requireSettledForRead() throws {
+        guard !fileManager.fileExists(atPath: transactionRootURL.path) else {
+            throw AgentError.persistenceFailure("An unsettled Skill workspace cannot confirm a selected Skill.")
+        }
+    }
+
     nonisolated(nonsending)
     func recoverIfNeeded() async throws {
         guard fileManager.fileExists(atPath: transactionRootURL.path) else { return }

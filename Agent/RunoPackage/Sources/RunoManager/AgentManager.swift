@@ -28,6 +28,7 @@ public actor AgentManager {
   public let providers: ModelProviderRegistry
   public nonisolated let requiresPrivateKnowledge: Bool
   private let workspace: AgentWorkspace
+  private let skillChoiceIssuer = UUID()
 
   private let assembler: ManagedAgentAssembler
 
@@ -216,6 +217,29 @@ public actor AgentManager {
                   title: title, metadata: metadata)
   }
 
+  /// Issues a choice for one new text run. Does not modify the selected Skills.
+  public func skillForNextRun(agentID: String, named name: String) async throws -> ManagedAgentSkillChoice {
+    let library = try await skillLibrary(agentID: agentID)
+    let snapshot = try await AgentSkillSnapshot.make(library: library, requiring: name)
+    return ManagedAgentSkillChoice(name: name, agentID: agentID, issuer: skillChoiceIssuer,
+                                   skillDigest: snapshot.digest)
+  }
+
+  /// Uses an exact selected Skill before the first provider request. The standard
+  /// read-only load is part of the new turn, not a global selection or a model choice.
+  @discardableResult
+  public func run(
+    agentID: String, input: String, using skill: ManagedAgentSkillChoice,
+    expectedProvider: ModelProviderSelection? = nil, sessionID: String? = nil,
+    title: String? = nil, metadata: [String: JSONValue] = [:]
+  ) async throws -> AgentRun {
+    guard skill.agentID == agentID, skill.issuer == skillChoiceIssuer else {
+      throw ManagedAgentError.selectedSkillUnavailable
+    }
+    return try await runText(agentID: agentID, input: input, expectedProvider: expectedProvider,
+                             sessionID: sessionID, title: title, metadata: metadata, initialSkill: skill)
+  }
+
   /// Reject a changed destination before acquiring a runtime for a new conversation.
   @discardableResult
   public func run(
@@ -226,8 +250,17 @@ public actor AgentManager {
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
+    try await runText(agentID: agentID, input: input, expectedProvider: expectedProvider, sessionID: sessionID,
+                      title: title, metadata: metadata, initialSkill: nil)
+  }
+
+  private func runText(
+    agentID: String, input: String, expectedProvider: ModelProviderSelection?, sessionID: String?,
+    title: String?, metadata: [String: JSONValue], initialSkill: ManagedAgentSkillChoice?
+  ) async throws -> AgentRun {
     let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID)
-    let assembly = try await currentAssembly(agentID: agentID, expectedProvider: expectedProvider, turn: metadata)
+    let assembly = try await currentAssembly(agentID: agentID, expectedProvider: expectedProvider,
+                                             turn: metadata, initialSkill: initialSkill)
     return try await withAssembly(assembly) { assembly in
       let prepared = try ManagedRunMetadata(
         caller: metadata,
@@ -238,6 +271,12 @@ public actor AgentManager {
         executionSnapshotID: assembly.executionSnapshotID,
         knowledgeScope: assembler.knowledge.scope
       )
+      if let initialSkill {
+        let read = ToolCall(id: UUID().uuidString, name: "load_skill",
+                            arguments: .object(["skill_name": .string(initialSkill.name)]))
+        return try await assembly.agent.run(input, sessionID: sessionID, title: title, metadata: prepared.session,
+                                            requestMetadata: prepared.request, initialRead: read)
+      }
       return try await assembly.agent.run(
         input,
         sessionID: sessionID,
@@ -299,8 +338,10 @@ public actor AgentManager {
       snapshot.waitState == nil else {
       throw AgentError.invariantViolation("Provider transition requires the current completed conversation.")
     }
+    try AgentRun(snapshot: snapshot).requireProviderTransitionAllowed()
     let recovery = try await assembler.effectRecoveryAccess(for: snapshot, agentID: agentID)
     let inspection = try await recovery.inspectRecovery(snapshot: snapshot)
+    if let reason = inspection.readOnlyReason { throw reason }
     guard !inspection.requiresHostReconciliation, inspection.pendingToolEffects.isEmpty else {
       throw AgentError.invariantViolation("Pending effects cannot move to another provider.")
     }
@@ -495,6 +536,38 @@ public actor AgentManager {
     }
   }
 
+  /// Resume the displayed revision only. Both host callbacks run under the
+  /// session's execution claim. confirmTarget accepts the target for execution.
+  @discardableResult
+  public func resume(
+    agentID: String, sessionID: String, expectedRevision: Int64,
+    prepareProvider: @Sendable (String) async throws -> Void,
+    confirmTarget: @escaping @Sendable () async throws -> Void
+  ) async throws -> AgentRun {
+    let access = try assembler.recoveryAccess()
+    return try await access.resumeReviewed(
+      sessionID: sessionID, expectedRevision: expectedRevision, confirmTarget: confirmTarget
+    ) { snapshot, advance in
+      try await self.resumeReviewed(
+        agentID: agentID, snapshot: snapshot, prepareProvider: prepareProvider, advance: advance
+      )
+    }
+  }
+
+  private func resumeReviewed(
+    agentID: String, snapshot: SessionSnapshot,
+    prepareProvider: @Sendable (String) async throws -> Void,
+    advance: @Sendable (Agent) async throws -> SessionSnapshot
+  ) async throws -> SessionSnapshot {
+    try validateSessionOwner(metadata: snapshot.metadata, agentID: agentID)
+    let selection = try pinnedSelection(in: snapshot)
+    try Task.checkCancellation()
+    try await prepareProvider(selection.providerID)
+    try Task.checkCancellation()
+    let assembly = try await assembler.make(agentID: agentID, selection: selection, pinnedTo: snapshot)
+    return try await withAssembly(assembly) { try await advance($0.agent) }
+  }
+
   public func pendingApproval(
     agentID: String,
     sessionID: String
@@ -608,6 +681,36 @@ public actor AgentManager {
     return try await assembler.recoveryAccess().pendingModelInvocation(sessionID: sessionID)
   }
 
+  /// Reads an interrupted invocation whose recovery wait has not been written.
+  /// Pin the displayed revision when a nil result would enable normal continuation.
+  /// Read an already-established wait with `pendingModelInvocation` instead.
+  public func discoverInterruptedModelInvocation(
+    agentID: String, sessionID: String, expectedRevision: Int64? = nil
+  ) async throws -> AgentPendingModelInvocation? {
+    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    if let expectedRevision, snapshot.revision != expectedRevision {
+      throw AgentError.invariantViolation("The conversation changed. Refresh before checking model recovery.")
+    }
+    return try await assembler.recoveryAccess().discoverInterruptedModelInvocation(
+      sessionID: sessionID, expectedRevision: snapshot.revision
+    )
+  }
+
+  /// Restores the discovered revision's wait without settling or retrying the call.
+  /// Resolve the wait separately using `resolveModelInvocation`.
+  @discardableResult
+  public func prepareModelInvocationRecovery(
+    agentID: String, sessionID: String, invocationID: String, expectedRevision: Int64
+  ) async throws -> AgentRun {
+    let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
+    guard snapshot.revision == expectedRevision else {
+      throw AgentError.invariantViolation("The conversation changed. Refresh before preparing model recovery.")
+    }
+    return try await assembler.recoveryAccess().prepareModelInvocationRecovery(
+      sessionID: sessionID, invocationID: invocationID, expectedRevision: expectedRevision
+    )
+  }
+
   @discardableResult
   public func resolveModelInvocation(
     agentID: String,
@@ -639,7 +742,13 @@ public actor AgentManager {
     sessionID: String
   ) async throws -> AgentRecoveryInspection {
     let snapshot = try await ownedSessionSnapshot(agentID: agentID, sessionID: sessionID)
-    let recovery = try await assembler.effectRecoveryAccess(for: snapshot, agentID: agentID)
+    let recovery: AgentRecoveryAccess
+    do {
+      recovery = try await assembler.effectRecoveryAccess(for: snapshot, agentID: agentID)
+    } catch AgentError.ambiguousToolCallHistory {
+      // Validate this exact transcript for inspection without binding execution contracts.
+      recovery = try assembler.recoveryAccess()
+    }
     return try await recovery.inspectRecovery(snapshot: snapshot)
   }
 
@@ -795,12 +904,15 @@ public actor AgentManager {
     )
   }
 
-  private func currentAssembly(agentID: String, expectedProvider: ModelProviderSelection? = nil, turn: [String: JSONValue] = [:]) async throws -> ManagedAgentAssembly {
+  private func currentAssembly(
+    agentID: String, expectedProvider: ModelProviderSelection? = nil, turn: [String: JSONValue] = [:],
+    initialSkill: ManagedAgentSkillChoice? = nil
+  ) async throws -> ManagedAgentAssembly {
     let definition = try await workspace.definition(id: agentID)
     if let expectedProvider, definition.provider != expectedProvider {
       throw AgentError.invariantViolation("The selected model changed. Refresh before sending.")
     }
-    return try await assembler.make(agentID: agentID, selection: definition.provider, turn: turn)
+    return try await assembler.make(agentID: agentID, selection: definition.provider, turn: turn, initialSkill: initialSkill)
   }
 
   private func ownedSessionSnapshot(
@@ -828,11 +940,16 @@ public actor AgentManager {
     if let expectedRevision, snapshot.revision != expectedRevision {
       throw AgentError.invariantViolation("The conversation changed. Refresh before sending.")
     }
+    let selection = try pinnedSelection(in: snapshot)
+    return try await assembler.make(agentID: agentID, selection: selection, pinnedTo: snapshot, turn: turn)
+  }
+
+  private func pinnedSelection(in snapshot: SessionSnapshot) throws -> ModelProviderSelection {
+    try ToolCallIdentityPolicy.requireUnambiguousHistory(snapshot.messages)
     guard let providerID = snapshot.providerID, let modelID = snapshot.modelID else {
       throw ManagedAgentError.sessionMissingProviderIdentity
     }
-    let selection = try ModelProviderSelection(providerID: providerID, modelID: modelID)
-    return try await assembler.make(agentID: agentID, selection: selection, pinnedTo: snapshot, turn: turn)
+    return try ModelProviderSelection(providerID: providerID, modelID: modelID)
   }
 
 

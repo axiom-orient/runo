@@ -64,30 +64,56 @@ func approvedEvolutionProposalImportsCustomSkill() async throws {
 }
 
 @Test
-func approvedEvolutionProposalUpdatesExistingImportedSkill() async throws {
+func approvedInstructionsCannotReplaceAnExistingSkillPackage() async throws {
     let root = adapterTempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
     let library = makeLibrary(root: root)
-    _ = try await library.addCustomTextSkill(
-        name: "Mobile Skill",
-        description: "Existing",
-        instructions: "old instructions",
-        requiresSecret: false,
-        requiresSecretDescription: "",
-        homepage: ""
-    )
+    let source = root.appendingPathComponent("mobile-skill", isDirectory: true)
+    let references = source.appendingPathComponent("references", isDirectory: true)
+    try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
+    let markdown = """
+        ---
+        name: mobile-skill
+        description: Existing package.
+        compatibility: Requires the mobile host.
+        metadata:
+          runo-execution-target: mobile-app
+          default-selected: false
+        ---
+        old instructions
+        """
+    let referencePath = "references/guide.md"
+    try Data(markdown.utf8).write(to: source.appendingPathComponent("SKILL.md"))
+    try Data("Original reference".utf8).write(to: source.appendingPathComponent(referencePath))
+
+    let imported = try await library.importSkill(fromDirectoryURL: source, selected: false)
+    let original = try await library.packageDocument(skillName: imported.name, relativePath: "SKILL.md")
+    let reference = try await library.packageDocument(skillName: imported.name, relativePath: referencePath)
+    try #require(imported.instructions == "old instructions" && !imported.selected)
+    try #require(imported.capabilityRequirements.executionTarget == .mobileApp && imported.defaultSelected == false)
+    try #require(original.content == markdown && reference.content == "Original reference")
     let adapter = EvolutionSkillApplyAdapter(library: library)
 
-    let result = try await adapter.applyApprovedProposal(
-        makeProposal(sourceID: "mobile-skill", after: "updated instructions"),
-        approval: EvolutionSkillApplyApproval(
-            approvalID: "approval-2",
-            reviewerID: "host-user",
-            approved: true
+    do {
+        _ = try await adapter.applyApprovedProposal(
+            makeProposal(sourceID: imported.name, after: "updated instructions"),
+            approval: EvolutionSkillApplyApproval(
+                approvalID: "approval-2",
+                reviewerID: "host-user",
+                approved: true
+            )
         )
-    )
+        Issue.record("An instruction-only proposal must not replace the whole package.")
+    } catch let error as EvolutionSkillApplyError {
+        guard case let .invalidProposal(message) = error else { throw error }
+        #expect(message.contains("SKILL.md editor") && message.contains("execution requirements"))
+    }
 
-    #expect(result.operation == .updated)
-    #expect(try await library.skill(named: "mobile-skill")?.instructions == "updated instructions")
+    #expect(try await library.packageDocument(skillName: imported.name, relativePath: "SKILL.md") == original)
+    #expect(try await library.packageDocument(skillName: imported.name, relativePath: referencePath) == reference)
+    let unchanged = try #require(try await library.skill(named: imported.name))
+    #expect(unchanged.capabilityRequirements == imported.capabilityRequirements)
+    #expect(unchanged.defaultSelected == imported.defaultSelected && unchanged.selected == imported.selected)
 }
 
 @Test

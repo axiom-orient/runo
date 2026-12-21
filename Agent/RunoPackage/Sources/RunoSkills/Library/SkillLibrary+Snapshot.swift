@@ -20,7 +20,11 @@ extension SkillLibrary {
     }
 
     public func selectedSkills() async throws -> [ManagedSkill] {
-        try await snapshot().skills.filter(\.selected)
+        try await prepare()
+        return try await withLibraryAccess(kind: .read) {
+            let state = try await stateStore.load()
+            return try snapshotSkills(from: state).filter(\.selected)
+        }
     }
 
     private func snapshot(from state: SkillState) async throws -> SkillLibrarySnapshot {

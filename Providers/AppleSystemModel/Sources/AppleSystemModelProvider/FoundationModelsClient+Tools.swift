@@ -154,7 +154,7 @@
       var entries: [Transcript.Entry] = []
       for message in history {
         let text = Transcript.Segment.text(
-          .init(id: "\(message.id)-text", content: message.content))
+          .init(id: "\(message.id)-text", content: try message.modelVisibleContent()))
         switch message.role {
         case .user: entries.append(.prompt(.init(id: message.id, segments: [text])))
         case .assistant:

@@ -74,9 +74,137 @@ private struct PreflightFailureToolPack: ToolPack {
     }
 }
 
+enum RejectedToolOriginFixture: CaseIterable, Equatable, Sendable {
+    case typedLimit, metadataLimit, malformed, unexpected, tooMany, filtered
+
+    var stopReason: ModelStopReason? {
+        switch self {
+        case .typedLimit: .maxTokens
+        case .metadataLimit: nil
+        case .malformed: .malformedToolCall
+        case .unexpected: .unexpectedToolCall
+        case .tooMany: .tooManyToolCalls
+        case .filtered: .contentFilter
+        }
+    }
+
+    var metadata: [String: JSONValue] {
+        self == .metadataLimit ? ["finishReason": .string("length")] : [:]
+    }
+
+    var expectedModelFailure: ModelGenerationFailure {
+        switch self {
+        case .typedLimit, .metadataLimit:
+            .init(.limitExceeded, "Model generation reached the token limit with tool calls.")
+        case .malformed:
+            .init(.malformedEvent, "Model reported unusable tool calls (malformedToolCall).")
+        case .unexpected:
+            .init(.malformedEvent, "Model reported unusable tool calls (unexpectedToolCall).")
+        case .tooMany:
+            .init(.limitExceeded, "Model generation exceeded the tool-call limit.")
+        case .filtered:
+            .init(.policyViolation, "Model stopped tool generation (contentFilter).")
+        }
+    }
+
+    var expectedRestoredRejection: String {
+        let name: String
+        switch self {
+        case .typedLimit, .metadataLimit:
+            return "A tool call from a model response cut off at the token limit cannot be approved or started."
+        case .malformed: name = "malformedToolCall"
+        case .unexpected: name = "unexpectedToolCall"
+        case .tooMany: name = "tooManyToolCalls"
+        case .filtered: name = "contentFilter"
+        }
+        return "A tool call from a failed model response (\(name)) cannot be approved or started."
+    }
+}
+
+@Test(arguments: RejectedToolOriginFixture.allCases)
+func failedModelToolOriginCannotCommitToolCallOrRequestApproval(
+    origin: RejectedToolOriginFixture
+) async throws {
+    let root = makeEffectLedgerRuntimeTempRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let approvalCount = ExecutionCounter()
+    let executionCount = ExecutionCounter()
+    let definition = ToolDefinition(
+        name: "notes.apply", description: "Apply a synthetic note.", capabilityID: .files,
+        inputSchema: ToolSchema.object(
+            properties: ["content": ToolSchema.string(description: "Content")], required: ["content"]),
+        approvalPolicy: .requireApproval)
+    let call = ToolCall(id: "tool-terminal", name: definition.name, arguments: ["content": "alpha"])
+    let failed = ModelTurn(content: "partial", toolCalls: [call], metadata: origin.metadata,
+                           stopReason: origin.stopReason)
+    let provider = ScriptedModelClient(scriptedTurns: [
+        failed,
+        ModelTurn(content: "Unsafe continuation would reach this provider turn.", stopReason: .stop),
+    ])
+    let coordinator = try SessionCoordinator(
+        modelClient: provider,
+        approvalRouter: ClosureApprovalRouter { _ in
+            _ = await approvalCount.increment()
+            return .approved(reason: "synthetic fixture")
+        },
+        runtimeStore: store,
+        toolPacks: [CountingToolPack(definition: definition, counter: executionCount, includeArtifact: false)],
+        configuration: .agentDefault)
+
+    let rejected = "failed-tool-origin"
+    await #expect(throws: origin.expectedModelFailure) {
+        _ = try await coordinator.startSession(sessionID: rejected, userPrompt: "Apply a note.")
+    }
+    let snapshot = try #require(try await store.loadSnapshot(sessionID: rejected))
+    let events = try await store.loadEvents(sessionID: rejected)
+    #expect(snapshot.status == .failed && snapshot.failure?.code == origin.expectedModelFailure.code.rawValue)
+    #expect(snapshot.waitState == nil)
+    #expect(snapshot.messages.allSatisfy { $0.role != .assistant && $0.role != .tool })
+    #expect(events.filter { $0.kind == .sessionFailed }.count == 1)
+    #expect(!events.contains { [.assistantTurnAppended, .waitEntered, .approvalResolved, .toolResultAppended].contains($0.kind) })
+    #expect(try await store.loadEffect(sessionID: rejected, scope: .approval, key: call.id) == nil)
+    #expect(try await store.loadEffect(sessionID: rejected, scope: .toolCall, key: call.id) == nil)
+    #expect(try await coordinator.pendingModelInvocation(sessionID: rejected) == nil)
+    #expect(await approvalCount.value() == 0)
+    #expect(await executionCount.value() == 0)
+    #expect(await provider.recordedRequests().count == 1)
+
+    let accepted = "tool-complete"
+    let acceptedApprovals = ExecutionCounter()
+    let acceptedExecutions = ExecutionCounter()
+    let acceptedProvider = ScriptedModelClient(scriptedTurns: [
+        // An authoritative typed outcome wins over conflicting metadata.
+        ModelTurn(content: "tool", toolCalls: [call],
+                  metadata: ModelStopReasonMetadata.applying(origin.stopReason ?? .maxTokens,
+                                                            to: ["finishReason": .string("length")]),
+                  stopReason: .toolUse),
+        ModelTurn(content: "done", stopReason: .stop),
+    ])
+    let acceptedCoordinator = try SessionCoordinator(
+        modelClient: acceptedProvider,
+        approvalRouter: ClosureApprovalRouter { _ in
+            _ = await acceptedApprovals.increment()
+            return .approved(reason: "synthetic fixture")
+        },
+        runtimeStore: store,
+        toolPacks: [CountingToolPack(definition: definition, counter: acceptedExecutions, includeArtifact: false)],
+        configuration: .agentDefault)
+    let complete = try await acceptedCoordinator.startSession(sessionID: accepted, userPrompt: "Apply a note.")
+    #expect(complete.status == .completed)
+    #expect(complete.messages.filter { $0.role == .tool }.map(\.content) == ["applied-run-1"])
+    #expect(try await store.loadEffect(sessionID: accepted, scope: .approval, key: call.id)?.status == .completed)
+    #expect(try await store.loadEffect(sessionID: accepted, scope: .toolCall, key: call.id)?.status == .completed)
+    #expect(await acceptedApprovals.value() == 1)
+    #expect(await acceptedExecutions.value() == 1)
+    #expect(await acceptedProvider.recordedRequests().count == 2)
+}
+
 @Test
-func mutatingToolDedupesCompletedEffectsAndReplaysPersistedArtifacts() async throws {
+func mutatingToolRejectsReusedIDAndPreservesOriginalArtifact() async throws {
     let tempRoot = makeEffectLedgerRuntimeTempRoot()
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    let sessionID = "rejected-duplicate-call"
     let store = ApplicationSupportSessionStore(rootURL: tempRoot)
     let counter = ExecutionCounter()
     let definition = ToolDefinition(
@@ -117,16 +245,27 @@ func mutatingToolDedupesCompletedEffectsAndReplaysPersistedArtifacts() async thr
         ]
     )
 
-    let snapshot = try await coordinator.startSession(userPrompt: "apply")
-    let executionCount = await counter.value()
-    let effect = try await store.loadEffect(sessionID: snapshot.sessionID, scope: .toolCall, key: repeatedCall.id)
+    await #expect(throws: ModelGenerationFailure(
+        .malformedEvent, "Tool call identifier \(repeatedCall.id) is already used in this session."
+    )) {
+        _ = try await coordinator.startSession(sessionID: sessionID, userPrompt: "apply")
+    }
+    let snapshot = try #require(try await store.loadSnapshot(sessionID: sessionID))
+    let effect = try #require(try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: repeatedCall.id))
     let toolMessages = snapshot.messages.filter { $0.role == .tool }
+    let events = try await store.loadEvents(sessionID: sessionID)
 
-    #expect(executionCount == 1)
-    #expect(toolMessages.map(\.content) == ["applied-run-1", "applied-run-1"])
-    #expect(toolMessages.last?.metadata["effectReplayed"]?.boolValue == true)
+    #expect(snapshot.status == .failed)
+    #expect(await counter.value() == 1)
+    #expect(await provider.recordedRequests().count == 2)
+    #expect(snapshot.messages.flatMap(\.toolCalls) == [repeatedCall])
+    #expect(toolMessages.map(\.content) == ["applied-run-1"])
+    #expect(toolMessages.first?.metadata["effectReplayed"]?.boolValue != true)
+    #expect(events.filter { $0.kind == .toolResultAppended }.count == 1)
     #expect(snapshot.artifacts.count == 1)
-    #expect(effect?.status == .completed)
+    #expect(effect.status == .completed)
+    let originalResult = try #require(toolMessages.first)
+    #expect(effect.result?.objectValue?["message"] == (try JSONValue.encode(originalResult)))
 
     let artifactID = try #require(snapshot.artifacts.first?.id)
     let artifactData = try await coordinator.loadArtifact(sessionID: snapshot.sessionID, artifactID: artifactID)
@@ -231,6 +370,7 @@ func mutatingToolRequiresReconciliationWhenStartedEffectAlreadyExists() async th
 @Test
 func readOnlyToolsDoNotPersistEffectLedgerRecords() async throws {
     let tempRoot = makeEffectLedgerRuntimeTempRoot()
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
     let store = ApplicationSupportSessionStore(rootURL: tempRoot)
     let counter = ExecutionCounter()
     let definition = ToolDefinition(
@@ -246,16 +386,11 @@ func readOnlyToolsDoNotPersistEffectLedgerRecords() async throws {
         approvalPolicy: .automatic,
         effect: .readOnly
     )
-    let repeatedCall = ToolCall(id: "call-1", name: definition.name, arguments: ["content": "alpha"])
+    let first = ToolCall(id: "preview-1", name: definition.name, arguments: ["content": "alpha"])
+    let second = ToolCall(id: "preview-2", name: definition.name, arguments: first.arguments)
     let provider = ScriptedModelClient(scriptedTurns: [
-        ModelTurn(
-            content: "preview once",
-            toolCalls: [repeatedCall]
-        ),
-        ModelTurn(
-            content: "preview again",
-            toolCalls: [repeatedCall]
-        ),
+        ModelTurn(content: "preview once", toolCalls: [first]),
+        ModelTurn(content: "preview again", toolCalls: [second]),
         ModelTurn(content: "done")
     ])
 
@@ -273,14 +408,15 @@ func readOnlyToolsDoNotPersistEffectLedgerRecords() async throws {
     )
 
     let snapshot = try await coordinator.startSession(userPrompt: "preview")
-    let executionCount = await counter.value()
-    let effect = try await store.loadEffect(sessionID: snapshot.sessionID, scope: .toolCall, key: repeatedCall.id)
     let toolMessages = snapshot.messages.filter { $0.role == .tool }
 
-    #expect(executionCount == 2)
+    #expect(await counter.value() == 2)
+    #expect(toolMessages.compactMap(\.toolCallID) == [first.id, second.id])
     #expect(toolMessages.map(\.content) == ["applied-run-1", "applied-run-2"])
     #expect(toolMessages.contains(where: { $0.metadata["effectReplayed"]?.boolValue == true }) == false)
-    #expect(effect == nil)
+    for call in [first, second] {
+        #expect(try await store.loadEffect(sessionID: snapshot.sessionID, scope: .toolCall, key: call.id) == nil)
+    }
 }
 
 private struct MismatchedResultToolPack: ToolPack {

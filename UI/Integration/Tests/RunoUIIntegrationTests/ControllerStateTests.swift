@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import Runo
 import RunoManager
@@ -51,6 +52,50 @@ struct ControllerStateTests {
     private func downloadPreset() -> AgentUILocalModel {
         .init(id: "download-test", title: "Download test", providerID: "downloadable", repositoryID: "acme/model",
               revision: String(repeating: "a", count: 40), downloadBytes: 128, minimumMemoryBytes: 4_000_000_000)
+    }
+
+    @Test func explicitProviderChangePreservesAutomaticAdmission() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let first = ControlledClient(turns: [])
+        let second = ControlledClient(turns: [], providerID: "second")
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "second", displayName: "Second", kind: .onDevice),
+            availability: { .available }, models: { [second.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: second,
+                    descriptor: second.modelDescriptor, cleanup: {}))
+            })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(first, extra: [connector]))
+        _ = try await controller.manager.createAgent(
+            id: "primary", name: "Runo", provider: .init(providerID: "local", modelID: "controlled"),
+            allowsAutomaticProviderSelection: true)
+        await controller.open()
+        #expect(controller.definition?.allowsAutomaticProviderSelection == true)
+        #expect(await controller.useProvider(try .init(providerID: "second", modelID: "controlled"), openURL: { _ in false }))
+        #expect(controller.definition?.provider.providerID == "second")
+        #expect(controller.definition?.allowsAutomaticProviderSelection == true)
+        #expect(try await controller.manager.definition(agentID: "primary").allowsAutomaticProviderSelection == true)
+    }
+
+    @Test func activeModelReadsTheConversationSnapshotNotTheDefinition() async throws {
+        let root = directory(); defer { try? FileManager.default.removeItem(at: root) }
+        let remote = ControlledClient(turns: [ModelTurn(content: "Remote answer")], providerID: "remote", modelID: "remote-model")
+        let local = ControlledClient(turns: [], modelID: "local-model")
+        let connector = ClosureModelProviderConnector(
+            descriptor: try ModelProviderDescriptor(id: "remote", displayName: "Remote", kind: .onDevice),
+            availability: { .available }, models: { [remote.modelDescriptor!] }, acquireRuntime: { _ in
+                .owned(try ModelRuntime(id: ModelRuntimeID(rawValue: UUID().uuidString), client: remote,
+                    descriptor: remote.modelDescriptor, cleanup: {}))
+            })
+        let controller = AgentUIController(dataStore: .directory(root), providers: try registry(local, extra: [connector]))
+        _ = try await controller.manager.createAgent(
+            id: "primary", name: "Runo", provider: .init(providerID: "remote", modelID: "remote-model"))
+        _ = try await controller.manager.run(agentID: "primary", input: "Hello")
+        _ = try await controller.manager.selectProvider(
+            agentID: "primary", .init(providerID: "local", modelID: "local-model"))
+        await controller.open()
+        #expect(controller.snapshot?.providerID == "remote")
+        #expect(controller.definition?.provider.modelID == "local-model")
+        #expect(controller.activeModelID == "remote-model")
     }
 
     @Test func providerSelectionReturnsOnlyTheVerifiedSelection() async throws {
@@ -230,6 +275,141 @@ struct ControllerStateTests {
         await general.open()
         #expect(general.settings?.response == .standard)
         #expect(general.settings?.memory == "")
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_HISTORY_PROFILE"] == "1"))
+    func profileDurableResponseAndHistoryControls() async throws {
+        let warmup = 3, samples = 21
+        let prompt = "Profile one response", answer = "Synthetic reply."
+        let current = source("2")
+        let different = AgentUIContext(id: "other-doc", revision: "2", title: "Other", content: "Synthetic context.")
+        for seedCount in [0, 10, 52] {
+            let root = directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            let store = AgentDataStore.directory(root)
+            let client = ControlledClient(turns: Array(repeating: ModelTurn(content: answer),
+                                                         count: seedCount + warmup + samples))
+            let providers = try registry(client)
+            let controller = AgentUIController(dataStore: store, providers: providers, context: current)
+            let selection = try ModelProviderSelection(providerID: "local", modelID: "controlled")
+            for id in ["primary", "other"] {
+                _ = try await controller.manager.createAgent(id: id, name: id, provider: selection,
+                                                              knowledgeOwnership: .conversationOnly)
+            }
+
+            // Build the raw page through the same Manager/SQLite path as real conversations.
+            // Keep the expected membership independent of the history read under measurement.
+            let activeID = "0-profile-active"
+            var visibleIDs: Set<String> = []
+            for index in 0..<seedCount {
+                let active = index == seedCount - 1
+                let id = active ? activeID : String(format: "profile-row-%03d", index)
+                let scope: AgentUIContext? = active ? current : [source("1"), different, current, nil][index % 4]
+                let agent = !active && index % 4 == 2 ? "other" : "primary"
+                let metadata = scope.map { [AgentUIController.contextMetadataKey: $0.identity] } ?? [:]
+                _ = try await controller.manager.run(agentID: agent, input: prompt, sessionID: id,
+                                                     title: id, metadata: metadata)
+                if active || index % 4 == 0 { visibleIDs.insert(id) }
+            }
+            let initialPage = try await store.storage.sessions(limit: 50, offset: 0)
+            try #require(initialPage.count == min(seedCount, 50))
+            let expectedInitial = initialPage.filter { visibleIDs.contains($0.sessionID) }
+
+            // Reopen new controllers over the same store, without onboarding or file copies.
+            var opening: [Duration] = []
+            for index in 0..<(warmup + samples) {
+                let reopened = AgentUIController(dataStore: store, providers: providers, context: current)
+                let start = ContinuousClock.now
+                await reopened.open()
+                let elapsed = start.duration(to: ContinuousClock.now)
+                try #require(!reopened.isOpening && reopened.errorMessage == nil && reopened.settingsError == nil)
+                try #require(reopened.snapshot?.sessionID == (seedCount == 0 ? nil : activeID))
+                try #require(reopened.recentSessions == expectedInitial)
+                try #require(reopened.hasMoreHistory == (initialPage.count == 50))
+                if index >= warmup { opening.append(elapsed) }
+            }
+
+            await controller.open()
+            var visible: [Duration] = [], controls: [Duration] = [], historyTail: [Duration] = []
+            for index in 0..<(warmup + samples) {
+                controller.draft = prompt
+                try #require(controller.canSubmit)
+                let previous = controller.snapshot
+                let start = ContinuousClock.now
+                controller.submit()
+                try #require(controller.isBusy)
+
+                // The MainActor task cannot run until this caller suspends. Capture willSet
+                // time, not when this test task next gets scheduled (no sleep polling).
+                let response = observeNextHistoryChange { _ = controller.snapshot }
+                let ready = observeNextHistoryChange { _ = controller.isBusy }
+                let deadline = Task {
+                    do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                    response.continuation.finish()
+                    ready.continuation.finish()
+                }
+                defer { deadline.cancel() }
+                var responses = response.stream.makeAsyncIterator(), controlsReady = ready.stream.makeAsyncIterator()
+                let observedResponse = await responses.next(), observedReady = await controlsReady.next()
+                let responseAt = try #require(observedResponse), readyAt = try #require(observedReady)
+                try #require(start <= responseAt && responseAt <= readyAt)
+                try #require(!controller.isBusy && controller.pendingPrompt == nil && controller.errorMessage == nil)
+                let snapshot = try #require(controller.snapshot)
+                try #require(snapshot.status == .completed && controller.output == answer)
+                try #require(snapshot.messages.last?.role == .assistant)
+                if let previous {
+                    try #require(snapshot.sessionID == previous.sessionID && snapshot.revision > previous.revision)
+                    try #require(snapshot.messages.count == previous.messages.count + 2)
+                }
+                controller.draft = prompt
+                try #require(controller.canSubmit)
+                if index >= warmup {
+                    visible.append(start.duration(to: responseAt))
+                    controls.append(start.duration(to: readyAt))
+                    historyTail.append(responseAt.duration(to: readyAt))
+                }
+            }
+            let selected = try #require(controller.snapshot?.sessionID)
+            if seedCount == 0 { visibleIDs.insert(selected) }
+            else { try #require(selected == activeID) }
+            let finalPage = try await store.storage.sessions(limit: 50, offset: 0)
+            try #require(finalPage.count == max(1, initialPage.count))
+            try #require(controller.recentSessions == finalPage.filter { visibleIDs.contains($0.sessionID) })
+            if controller.hasMoreHistory {
+                let next = try await store.storage.sessions(limit: 50, offset: 50)
+                try #require(next.count == 2)
+                await controller.loadMoreHistory()
+                try #require(!controller.hasMoreHistory && controller.settingsError == nil)
+                try #require(controller.recentSessions == (finalPage + next).filter { visibleIDs.contains($0.sessionID) })
+            }
+            let count = await client.requests.count
+            try #require(count == seedCount + warmup + samples)
+            print("RUNO_HISTORY open_rows=\(initialPage.count) submit_rows=\(finalPage.count) n=\(samples) " +
+                  "p50/p95_ms open=\(historyQuantiles(opening)) response=\(historyQuantiles(visible)) " +
+                  "controls=\(historyQuantiles(controls)) history_tail=\(historyQuantiles(historyTail))")
+        }
+    }
+
+    private func observeNextHistoryChange(_ read: () -> Void) -> (
+        stream: AsyncStream<ContinuousClock.Instant>, continuation: AsyncStream<ContinuousClock.Instant>.Continuation
+    ) {
+        let pair = AsyncStream<ContinuousClock.Instant>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        withObservationTracking(read) {
+            pair.continuation.yield(ContinuousClock.now)
+            pair.continuation.finish()
+        }
+        return pair
+    }
+
+    private func historyQuantiles(_ samples: [Duration]) -> String {
+        let ascending = samples.sorted()
+        return [0.50, 0.95].map { quantile in
+            let index = Int((Double(ascending.count) * quantile).rounded(.up)) - 1
+            let time = ascending[index].components
+            return String(format: "%.3f", Double(time.seconds) * 1_000 + Double(time.attoseconds) / 1e15)
+        }.joined(separator: "/")
     }
 
     @Test func generalChatKeepsBothTurnsAndDoesNotRestoreDocumentTasks() async throws {
@@ -531,9 +711,9 @@ private actor ControlledClient: ModelClientWithOwnedInvocation {
     nonisolated let modelDescriptor: ModelDescriptor?
     private var turns: [ModelTurn]
     private(set) var requests: [ModelRequest] = []
-    init(turns: [ModelTurn], providerID: String = "local") {
+    init(turns: [ModelTurn], providerID: String = "local", modelID: String = "controlled") {
         self.turns = turns; self.providerID = providerID
-        self.modelDescriptor = .init(id: "controlled", providerID: providerID, capabilities: .allKnown, contextWindowTokens: 100_000)
+        self.modelDescriptor = .init(id: modelID, providerID: providerID, capabilities: .allKnown, contextWindowTokens: 100_000)
     }
     func generate(request: ModelRequest) async throws -> ModelTurn {
         requests.append(request)
@@ -584,6 +764,7 @@ private actor DelayedClient: ModelClientWithOwnedInvocation {
         return .init(events: pair.stream, cancel: { task.cancel() }, waitForCompletion: { await task.value })
     }
 }
+
 
 private actor PreparationProbe {
     private(set) var ready = false

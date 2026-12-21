@@ -258,6 +258,16 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
     if let failure = error as? any ModelClientFailure { return failure }
     #if canImport(FoundationModels, _version: 2)
       if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+        // Availability can succeed before the OS service rejects generation. Never
+        // expose arbitrary userInfo, prompts or localized error descriptions.
+        let native = error as NSError
+        let managerDomain = "ModelManagerServices.ModelManagerError"
+        let causes = native.domain == "FoundationModels.LanguageModelError"
+          ? native.underlyingErrors.map { $0 as NSError } : [native]
+        if let service = causes.first(where: { $0.domain == managerDomain }) {
+          return ModelGenerationFailure(.transportFailure,
+            "Apple on-device generation failed (ModelManager error \(service.code)).")
+        }
         if let failure = error as? FoundationModels.LanguageModelError {
           switch failure {
           case .contextSizeExceeded:
@@ -294,9 +304,9 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
     #endif
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
-        let failure = error as? LanguageModelSession.GenerationError
+        let failure = mapGenerationError(error)
       {
-        return mapGenerationError(failure)
+        return failure
       }
     #endif
     return ModelGenerationFailure(.transportFailure, "Apple on-device model generation failed.")
@@ -484,10 +494,12 @@ struct FoundationModelsClient: ModelClientWithOwnedInvocation, Sendable {
     }
 
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
-    private static func mapGenerationError(
-      _ error: LanguageModelSession.GenerationError
-    ) -> ModelGenerationFailure {
-      switch error {
+    private static func mapGenerationError(_ error: any Error) -> ModelGenerationFailure? {
+      #if canImport(FoundationModels, _version: 2)
+        guard #unavailable(iOS 27.0, macOS 27.0, visionOS 27.0) else { return nil }
+      #endif
+      guard let failure = error as? LanguageModelSession.GenerationError else { return nil }
+      return switch failure {
       case .exceededContextWindowSize:
         ModelGenerationFailure(.limitExceeded, "Apple model context window was exceeded.")
       case .assetsUnavailable:

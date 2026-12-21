@@ -46,6 +46,50 @@ private struct CancellationRecoveryToolPack: ToolPack {
     }
 }
 
+private struct CancelAtMutationDecision: RuntimeObserver {
+    let callID: String
+
+    func record(effectDecision event: ToolEffectDecisionEvent) async {
+        if event.callID == callID, event.decision == .execute {
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+    }
+
+    func record(toolExecutionDuration event: ToolExecutionDurationEvent) async {}
+}
+
+@Test
+func cancellationBeforeMutationStartLeavesNoUncertainReceipt() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sessionID = "cancel-before-start"
+    let call = ToolCall(id: "not-started", name: "notes.commit", arguments: .object([:]))
+    let definition = ToolDefinition(
+        name: call.name, description: "Commit a note.", capabilityID: .files,
+        inputSchema: ToolSchema.object(properties: [:]), approvalPolicy: .requireApproval
+    )
+    let store = ApplicationSupportSessionStore(rootURL: root)
+    let state = CancellationRecoveryExecutionState()
+    let coordinator = try SessionCoordinator(
+        modelClient: ScriptedModelClient(scriptedTurns: [ModelTurn(content: "", toolCalls: [call])]),
+        approvalRouter: AllowAllApprovalRouter(), runtimeStore: store,
+        toolPacks: [CancellationRecoveryToolPack(definition: definition, state: state)],
+        observer: CancelAtMutationDecision(callID: call.id)
+    )
+
+    let run = Task { try await coordinator.startSession(sessionID: sessionID, userPrompt: "Commit.") }
+    await #expect(throws: CancellationError.self) { _ = try await run.value }
+    #expect(await state.invocationCount() == 0)
+    let effect = try await store.loadEffect(sessionID: sessionID, scope: .toolCall, key: call.id)
+    #expect(effect == nil)
+    let recovery = try await coordinator.inspectRecovery(sessionID: sessionID)
+    #expect(recovery.pendingToolEffects.isEmpty)
+    #expect(!recovery.requiresHostReconciliation)
+    let interrupted = recovery.snapshot.messages.filter { $0.role == .tool && $0.toolCallID == call.id }
+    #expect(interrupted.count == 1)
+    #expect(interrupted.first?.metadata["isError"]?.boolValue == true)
+}
+
 @Test
 func cancellationAfterApprovedMutationStartsPreservesExplicitRecoveryState() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(

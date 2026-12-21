@@ -6,8 +6,16 @@ import WebKit
 
 @MainActor
 final class BrowserJavaScriptRunner {
-    private var continuation: CheckedContinuation<String, any Error>?
-    private var timeoutTimer: Timer?
+    typealias Completion = @MainActor @Sendable (Result<Any, any Error>) -> Void
+
+    private struct Evaluation {
+        let id: UUID
+        let continuation: CheckedContinuation<String, any Error>
+        let timeoutTimer: Timer
+    }
+
+    private var pending: Evaluation?
+    var onInterrupted: (@MainActor () -> Void)?
 
     func runJSON(
         source: String,
@@ -17,7 +25,6 @@ final class BrowserJavaScriptRunner {
         maximumResultBytes: Int,
         timeout: Duration
     ) async throws -> JSONValue {
-        guard continuation == nil else { throw BrowserError.operationInProgress }
         let wrappedSource = """
         const __runoValue = await (async () => {
         \(source)
@@ -31,13 +38,15 @@ final class BrowserJavaScriptRunner {
         """
         var webArguments = arguments
         webArguments["__runoMaximumResultBytes"] = maximumResultBytes
-        let encoded = try await evaluate(
-            wrappedSource,
-            arguments: webArguments,
-            in: webView,
-            contentWorld: contentWorld,
-            timeout: timeout
-        )
+        let encoded = try await evaluate(timeout: timeout) { completion in
+            webView.callAsyncJavaScript(
+                wrappedSource,
+                arguments: webArguments,
+                in: nil,
+                in: contentWorld,
+                completionHandler: completion
+            )
+        }
 
         guard encoded.utf8.count <= maximumResultBytes,
               let data = encoded.data(using: .utf8) else {
@@ -51,54 +60,66 @@ final class BrowserJavaScriptRunner {
     }
 
     func cancel() {
-        finish(throwing: CancellationError())
+        guard let id = pending?.id else { return }
+        finish(.failure(CancellationError()), id: id)
     }
 
-    private func evaluate(
-        _ source: String,
-        arguments: [String: any Sendable],
-        in webView: WKWebView,
-        contentWorld: WKContentWorld,
-        timeout: Duration
+    func contentProcessDidTerminate() {
+        // With no active JavaScript continuation, a navigation may still recover normally.
+        guard let id = pending?.id else { return }
+        finish(.failure(BrowserError.sessionRequiresReplacement), id: id)
+    }
+
+    func evaluate(
+        timeout: Duration,
+        start: @MainActor (@escaping Completion) -> Void
     ) async throws -> String {
-        try await withTaskCancellationHandler {
+        let id = UUID()
+        return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                self.continuation = continuation
-                timeoutTimer = Timer.scheduledTimer(
+                guard !Task.isCancelled else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                guard pending == nil else {
+                    continuation.resume(throwing: BrowserError.operationInProgress)
+                    return
+                }
+                let timer = Timer.scheduledTimer(
                     withTimeInterval: BrowserTiming.timeInterval(timeout),
                     repeats: false
                 ) { [weak self] _ in
                     DispatchQueue.main.async {
-                        self?.finish(throwing: BrowserError.operationTimedOut)
+                        self?.finish(.failure(BrowserError.operationTimedOut), id: id)
                     }
                 }
-                webView.callAsyncJavaScript(
-                    source,
-                    arguments: arguments,
-                    in: nil,
-                    in: contentWorld
-                ) { [weak self] result in
-                    guard let self else { return }
+                pending = Evaluation(id: id, continuation: continuation, timeoutTimer: timer)
+                start { [weak self] result in
+                    guard let self, self.pending?.id == id else { return }
                     switch result {
                     case let .success(value):
                         guard let encoded = value as? String else {
-                            self.finish(throwing: BrowserError.invalidJavaScriptResult)
+                            self.finish(.failure(BrowserError.invalidJavaScriptResult), id: id)
                             return
                         }
-                        self.finish(returning: encoded)
+                        self.finish(.success(encoded), id: id)
                     case let .failure(error):
-                        self.finish(throwing: Self.browserError(from: error))
+                        self.finish(.failure(Self.browserError(from: error)), id: id)
                     }
                 }
             }
         } onCancel: { [weak self] in
             DispatchQueue.main.async {
-                self?.cancel()
+                self?.finish(.failure(CancellationError()), id: id)
             }
         }
     }
 
     private static func browserError(from error: any Error) -> BrowserError {
+        // The JavaScript completion may arrive before the navigation delegate.
+        if (error as? WKError)?.code == .webContentProcessTerminated {
+            return .sessionRequiresReplacement
+        }
         let message = error.localizedDescription
         let details = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
         let diagnostic = details ?? message
@@ -127,22 +148,18 @@ final class BrowserJavaScriptRunner {
         return .navigationFailed(details.map { "\(message): \($0)" } ?? message)
     }
 
-    private func finish(returning value: String) {
-        guard let continuation else { return }
-        reset()
-        continuation.resume(returning: value)
-    }
-
-    private func finish(throwing error: any Error) {
-        guard let continuation else { return }
-        reset()
-        continuation.resume(throwing: error)
-    }
-
-    private func reset() {
-        timeoutTimer?.invalidate()
-        timeoutTimer = nil
-        continuation = nil
+    private func finish(_ result: Result<String, any Error>, id: UUID) {
+        guard let evaluation = pending, evaluation.id == id else { return }
+        pending = nil
+        evaluation.timeoutTimer.invalidate()
+        // Only an admitted evaluation can invalidate its session. Disarm it
+        // before notifying the owner, which may synchronously cancel again.
+        if case let .failure(error) = result,
+           error is CancellationError || (error as? BrowserError) == .operationTimedOut
+                || (error as? BrowserError) == .sessionRequiresReplacement {
+            onInterrupted?()
+        }
+        evaluation.continuation.resume(with: result)
     }
 
 }

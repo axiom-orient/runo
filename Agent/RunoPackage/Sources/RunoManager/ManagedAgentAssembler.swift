@@ -65,11 +65,12 @@ struct ManagedAgentAssembler: Sendable {
     let skillWorkspace = try await workspace.skillWorkspace(agentID: agentID)
     let library = SkillLibrary(workspace: skillWorkspace)
     let skillSnapshot = try await AgentSkillSnapshot.make(library: library)
+    let scope = try await makeSkillToolScope(skillSnapshot)
     let catalog = try AgentToolCatalog(
       capabilities: capabilities,
       toolPacks: toolPacks,
       tools: tools,
-      contractOnlyDefinitions: skillSnapshot.selectedSkills.isEmpty ? [] : SkillToolPack.contractDefinitions,
+      contractOnlyDefinitions: SkillToolPack.contractDefinitions(for: scope),
       configuration: configuration
     )
     try knowledge.validateCatalog(catalog.definitions)
@@ -85,8 +86,21 @@ struct ManagedAgentAssembler: Sendable {
     agentID: String,
     selection: ModelProviderSelection,
     pinnedTo session: SessionSnapshot? = nil,
-    turn: [String: JSONValue] = [:]
+    turn: [String: JSONValue] = [:],
+    initialSkill: ManagedAgentSkillChoice? = nil
   ) async throws -> ManagedAgentAssembly {
+    guard session == nil || initialSkill == nil else {
+      throw AgentError.invalidConfiguration("An initial Skill choice requires a new session.")
+    }
+    let acceptedSkill: (library: SkillLibrary, snapshot: AgentSkillSnapshot)?
+    if let initialSkill {
+      let library = SkillLibrary(workspace: try await workspace.skillWorkspace(agentID: agentID))
+      let snapshot = try await AgentSkillSnapshot.make(
+        library: library, requiring: initialSkill.name, expectedDigest: initialSkill.skillDigest)
+      acceptedSkill = (library, snapshot)
+    } else {
+      acceptedSkill = nil
+    }
     let pinned: (id: String, value: ManagedExecutionSnapshot)?
     let promptSnapshot: AgentPromptSnapshot
     let response: AgentResponseConfiguration
@@ -111,24 +125,30 @@ struct ManagedAgentAssembler: Sendable {
     let responseAugmentors: [any PromptAugmentor] = [
       try AgentResponsePromptAugmentor(configuration: response, agentID: agentID)
     ]
-    let skillWorkspace = try await workspace.skillWorkspace(agentID: agentID)
-    let library = SkillLibrary(workspace: skillWorkspace)
+    let library: SkillLibrary
     let skillSnapshot: AgentSkillSnapshot
-    if let pinned {
-      skillSnapshot = try await AgentSkillSnapshot.restore(library: library, snapshot: pinned.value)
+    if let acceptedSkill {
+      (library, skillSnapshot) = (acceptedSkill.library, acceptedSkill.snapshot)
     } else {
-      skillSnapshot = try await AgentSkillSnapshot.make(library: library)
+      library = SkillLibrary(workspace: try await workspace.skillWorkspace(agentID: agentID))
+      if let pinned {
+        skillSnapshot = try await AgentSkillSnapshot.restore(library: library, snapshot: pinned.value)
+      } else {
+        skillSnapshot = try await AgentSkillSnapshot.make(library: library)
+      }
     }
 
+    let scope = try await makeSkillToolScope(skillSnapshot)
     let catalog = try AgentToolCatalog(
       capabilities: capabilities, toolPacks: toolPacks, tools: tools,
-      contractOnlyDefinitions: skillSnapshot.selectedSkills.isEmpty ? [] : SkillToolPack.contractDefinitions,
+      contractOnlyDefinitions: SkillToolPack.contractDefinitions(for: scope),
       configuration: configuration
     )
     if let pinned, pinned.value.tools != catalog.definitions { throw ManagedAgentError.toolSnapshotChanged }
     try knowledge.validateCatalog(catalog.definitions)
-    let needsToolCalls = requiresPrivateKnowledge || !skillSnapshot.selectedSkills.isEmpty
-    if needsToolCalls { try await preflightToolProvider(selection) }
+    let hasSkills = !skillSnapshot.selectedSkills.isEmpty
+    let needsToolCalls = requiresPrivateKnowledge || hasSkills || !catalog.definitions.isEmpty
+    if needsToolCalls { try await preflightToolProvider(selection, hasSkills: hasSkills) }
     let snapshotID: String
     if let pinned { snapshotID = pinned.id }
     else {
@@ -143,11 +163,12 @@ struct ManagedAgentAssembler: Sendable {
     let runtime = access.runtime
     do {
       var resolvedCapabilities = capabilities
-      if needsToolCalls && !runtime.capabilities.contains(.toolCalls) { throw missingTools(runtime.providerID) }
+      if needsToolCalls && !runtime.capabilities.contains(.toolCalls) { throw missingTools(runtime.providerID, hasSkills: hasSkills) }
       if !skillSnapshot.selectedSkills.isEmpty {
         resolvedCapabilities.append(
           SkillAgentIntegration(
             snapshot: skillSnapshot.executionSnapshot,
+            scope: scope,
             secretLibrary: library,
             scriptRunner: skillScriptRunner,
             intentService: skillIntentService
@@ -195,14 +216,20 @@ struct ManagedAgentAssembler: Sendable {
     }
   }
 
-  private func missingTools(_ providerID: String) -> any Error {
+  private func makeSkillToolScope(_ snapshot: AgentSkillSnapshot) async throws -> ManagedSkillToolScope {
+    try await ManagedSkillToolScope.make(
+      snapshot: snapshot.executionSnapshot, scriptRunner: skillScriptRunner, intentService: skillIntentService)
+  }
+
+  private func missingTools(_ providerID: String, hasSkills: Bool) -> any Error {
     if requiresPrivateKnowledge {
       return AgentError.unavailableProvider("기기에서 도구를 호출할 수 있는 모델이 필요합니다.")
     }
+    guard hasSkills else { return AgentError.missingToolCapability }
     return ManagedAgentError.selectedProviderCannotUseSkills(providerID)
   }
 
-  private func preflightToolProvider(_ selection: ModelProviderSelection) async throws {
+  private func preflightToolProvider(_ selection: ModelProviderSelection, hasSkills: Bool) async throws {
     if !requiresPrivateKnowledge {
       guard await providers.providers().contains(where: { $0.id == selection.providerID && $0.kind == .onDevice })
       else { return }
@@ -214,13 +241,13 @@ struct ManagedAgentAssembler: Sendable {
         throw ModelGenerationFailure(.invalidRequest, "Unknown model: \(modelID)")
       }
       guard model.capabilities.contains(.toolCalls) else {
-        throw missingTools(selection.providerID)
+        throw missingTools(selection.providerID, hasSkills: hasSkills)
       }
       return
     }
 
     if requiresPrivateKnowledge || !catalog.isEmpty, catalog.allSatisfy({ !$0.capabilities.contains(.toolCalls) }) {
-      throw missingTools(selection.providerID)
+      throw missingTools(selection.providerID, hasSkills: hasSkills)
     }
   }
 

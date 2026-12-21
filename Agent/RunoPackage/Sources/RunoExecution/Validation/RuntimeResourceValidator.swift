@@ -426,6 +426,14 @@ struct RuntimeResourceValidator: Sendable {
     }
 
     func validate(turn: ModelTurn) throws {
+        guard !TurnOrigin.hasToolProvenance(in: turn.metadata) else {
+            throw ModelGenerationFailure(.malformedEvent, "Model output cannot set host tool-call provenance.")
+        }
+        if !turn.toolCalls.isEmpty, let rejection = PendingToolCallOriginPolicy.rejection(
+            stopReason: turn.stopReason, metadata: turn.metadata
+        ) {
+            throw rejection.modelFailure
+        }
         try validateText(turn.content, field: "model turn content")
         try validateContentParts(turn.contentParts, field: "model turn content")
         try validateMetadata(turn.metadata, field: "model turn metadata")

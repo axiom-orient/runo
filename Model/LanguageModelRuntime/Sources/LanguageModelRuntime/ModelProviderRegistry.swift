@@ -150,33 +150,38 @@ public struct ClosureModelProviderConnector: ModelProviderConnector {
 /// The registry deliberately has no fallback, ranking or automatic routing. A caller selects a
 /// provider; the resulting `ModelRuntime` remains the sole invocation lifecycle authority.
 public actor ModelProviderRegistry {
-  private var connectors: [String: any ModelProviderConnector] = [:]
+  private struct Registration: Sendable {
+    let identity = UUID()
+    let connector: any ModelProviderConnector
+  }
+
+  private var registrations: [String: Registration] = [:]
 
   public init(_ connectors: [any ModelProviderConnector] = []) throws {
     for connector in connectors {
       let id = connector.descriptor.id
-      guard self.connectors[id] == nil else {
+      guard registrations[id] == nil else {
         throw ModelGenerationFailure(.invalidRequest, "Duplicate model provider: \(id)")
       }
-      self.connectors[id] = connector
+      registrations[id] = Registration(connector: connector)
     }
   }
 
   public func register(_ connector: any ModelProviderConnector) throws {
     let id = connector.descriptor.id
-    guard connectors[id] == nil else {
+    guard registrations[id] == nil else {
       throw ModelGenerationFailure(.invalidRequest, "Duplicate model provider: \(id)")
     }
-    connectors[id] = connector
+    registrations[id] = Registration(connector: connector)
   }
 
   @discardableResult
   public func unregister(providerID: String) -> Bool {
-    connectors.removeValue(forKey: providerID) != nil
+    registrations.removeValue(forKey: providerID) != nil
   }
 
   public func providers() -> [ModelProviderDescriptor] {
-    connectors.values.map(\.descriptor).sorted { $0.id < $1.id }
+    registrations.values.map(\.connector.descriptor).sorted { $0.id < $1.id }
   }
 
   public func availability(providerID: String) async throws -> ModelProviderAvailability {
@@ -185,8 +190,9 @@ public actor ModelProviderRegistry {
 
   public func availability(providerID: String, requiring kind: ModelProviderKind?) async throws -> ModelProviderAvailability {
     try Task.checkCancellation()
-    let result = try await connector(providerID: providerID, requiring: kind).availability()
-    try Task.checkCancellation()
+    let registration = try registration(for: providerID, requiring: kind)
+    let result = try await registration.connector.availability()
+    try requireCurrent(registration, for: providerID)
     return result
   }
 
@@ -196,9 +202,9 @@ public actor ModelProviderRegistry {
 
   public func models(providerID: String, requiring kind: ModelProviderKind?) async throws -> [ModelDescriptor] {
     try Task.checkCancellation()
-    let connector = try connector(providerID: providerID, requiring: kind)
-    let models = try await connector.models()
-    try Task.checkCancellation()
+    let registration = try registration(for: providerID, requiring: kind)
+    let models = try await registration.connector.models()
+    try requireCurrent(registration, for: providerID)
     try Self.validate(models: models, providerID: providerID)
     return models
   }
@@ -213,9 +219,9 @@ public actor ModelProviderRegistry {
     async throws -> ModelRuntimeAccess
   {
     try Task.checkCancellation()
-    let connector = try connector(providerID: selection.providerID, requiring: kind)
-    let availability = try await connector.availability()
-    try Task.checkCancellation()
+    let registration = try registration(for: selection.providerID, requiring: kind)
+    let availability = try await registration.connector.availability()
+    try requireCurrent(registration, for: selection.providerID)
     switch availability {
     case .available:
       break
@@ -231,13 +237,12 @@ public actor ModelProviderRegistry {
       )
     }
 
-    let access = try await connector.acquireRuntime(modelID: selection.modelID)
+    let access = try await registration.connector.acquireRuntime(modelID: selection.modelID)
     do {
-      try Task.checkCancellation()
+      try requireCurrent(registration, for: selection.providerID)
     } catch {
-      // A noncooperative connector may return after caller cancellation. Until
-      // delivery, this boundary owns that access: release owned resources but
-      // never shut down a borrowed host. Cleanup failure outranks cancellation.
+      // The caller may cancel or this registration may be replaced while the
+      // connector is suspended. Release only owned access before rejecting it.
       try await access.release()
       throw error
     }
@@ -269,14 +274,21 @@ public actor ModelProviderRegistry {
     throw ModelGenerationFailure(.sourceUnavailable, reason)
   }
 
-  private func connector(providerID: String, requiring kind: ModelProviderKind? = nil) throws -> any ModelProviderConnector {
-    guard let connector = connectors[providerID] else {
+  private func registration(for providerID: String, requiring kind: ModelProviderKind?) throws -> Registration {
+    guard let registration = registrations[providerID] else {
       throw ModelGenerationFailure(.sourceUnavailable, "Unknown model provider: \(providerID)")
     }
-    if let kind, connector.descriptor.kind != kind {
+    if let kind, registration.connector.descriptor.kind != kind {
       throw ModelGenerationFailure(.policyViolation, "The selected provider does not meet the required execution locality.")
     }
-    return connector
+    return registration
+  }
+
+  private func requireCurrent(_ registration: Registration, for providerID: String) throws {
+    try Task.checkCancellation()
+    guard registrations[providerID]?.identity == registration.identity else {
+      throw ModelGenerationFailure(.sourceUnavailable, "Model provider registration changed: \(providerID)")
+    }
   }
 
   private static func validate(models: [ModelDescriptor], providerID: String) throws {

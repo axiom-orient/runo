@@ -229,6 +229,7 @@ package enum SessionReducer {
                 "assistant outcome requires a running session or pending model invocation"
             )
             try require(message.role == .assistant, current, "model outcome must be an assistant message")
+            try ToolCallIdentityPolicy.validate(message.toolCalls, against: current.messages)
             try require(
                 !completesSession || (message.toolCalls.isEmpty && continuationPrompt == nil),
                 current,

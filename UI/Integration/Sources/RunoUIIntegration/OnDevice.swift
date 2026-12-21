@@ -3,6 +3,7 @@ import Foundation
 import Runo
 import RunoDomain
 import RunoManager
+import RunoSkills
 import LanguageModelRuntime
 import AppleSystemModelProvider
 import ChatGPTAccount
@@ -27,6 +28,8 @@ extension AgentUIController {
         tools: [any ToolExecutor] = [],
         capabilities: [any AgentCapability] = [],
         toolPacks: [any ToolPack] = [],
+        skillScriptRunner: (any SkillScriptRunner)? = nil,
+        skillIntentRouter: SkillIntentRouterService? = nil,
         reconcileEffect: (@MainActor @Sendable (AgentToolEffectRecoveryItem) async throws -> AgentToolEffectResolution)? = nil
     ) throws -> AgentUIController {
         var connectors: [any ModelProviderConnector] = []
@@ -80,7 +83,8 @@ extension AgentUIController {
         let controller = Self(dataStore: .directory(dataDirectory), providers: try ModelProviderRegistry(connectors),
                     initialProvider: try ModelProviderSelection(providerID: initialID),
                     knowledgeOwnership: knowledgeOwnership, initialResponse: initialResponse, agentID: agentID, context: context, tools: tools, capabilities: capabilities,
-                    toolPacks: toolPacks, providerActions: actions,
+                    toolPacks: toolPacks, skillScriptRunner: skillScriptRunner,
+                    skillIntentRouter: skillIntentRouter, providerActions: actions,
                     localModels: AgentUILocalModel.defaults(memoryBytes: ProcessInfo.processInfo.physicalMemory),
                     modelInstaller: try HubModelInstaller(backends: [qad, mlx, liteRT]),
                     residentReleases: [

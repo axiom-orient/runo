@@ -2,6 +2,14 @@
 
 이 문서는 확정 계약과 수용 기준이다. 실제 충족 여부는 [Current](IMPLEMENTATION_STATUS.md), 세부 public 이름은 [API_MAPPING](API.md), Swift 원본 선언이 소유한다.
 
+## 스킬 파일 읽기
+
+선택한 스킬의 보조 파일만 읽는다. 관리형 세션은 실행 시작 시 고정한 파일을 사용한다. 요청 범위는 Swift 문자 단위이며 파일 크기는 UTF-8 바이트 단위다. 빈 범위는 파일 끝에서만 허용한다.
+
+도구 결과는 원문 조각과 다음 위치, 전체 문자 수, 전체 바이트 수, 전체 파일의 SHA-256을 포함한다. 제공자는 도구 출력을 사용자 지침과 분리한다. [공통 메시지 변환](../Model/LanguageModelCore/Sources/LanguageModelCore/Values/AgentMessage.swift)은 구조화된 출력과 오류 상태를 보존한다.
+
+[읽기 기록 대조](../Agent/RunoPackage/Sources/RunoSkills/Runtime/SkillRuntime+LoadSkill.swift)는 파일을 다시 열지 않는다. 호출 ID, 경로, 범위, 본문, 다음 위치, 전체 크기와 해시 표기를 대조한다. 한 번에 파일 전체를 읽은 경우에는 본문에서 해시를 다시 계산한다. 일부 조각만으로 전체 원문을 검증할 수 없다.
+
 ## 필수 계약
 
 | 계약 | 입력·전제 | 출력·오류·관찰 가능한 동작 | 수용 기준 |

@@ -82,11 +82,20 @@ public struct AgentToolEffectRecoveryItem: Sendable, Equatable {
 /// Stable, side-effect-free inspection of pending tool work.
 public struct AgentRecoveryInspection: Sendable, Equatable {
     public let snapshot: SessionSnapshot
+    /// No effect dispositions are reported when `readOnlyReason` is set.
     public let pendingToolEffects: [AgentToolEffectRecoveryItem]
+    public let readOnlyReason: AgentError?
 
     package init(_ inspection: SessionRecoveryInspection) {
         self.snapshot = inspection.snapshot
         self.pendingToolEffects = inspection.pendingToolEffects.map(AgentToolEffectRecoveryItem.init)
+        self.readOnlyReason = nil
+    }
+
+    package init(ambiguousHistory snapshot: SessionSnapshot) {
+        self.snapshot = snapshot
+        self.pendingToolEffects = []
+        self.readOnlyReason = .ambiguousToolCallHistory
     }
 
     public var requiresHostReconciliation: Bool {
@@ -158,8 +167,43 @@ package struct AgentRecoveryAccess: Sendable {
             .map(AgentPendingModelInvocation.init)
     }
 
+    package func resumeReviewed(
+        sessionID: String, expectedRevision: Int64,
+        confirmTarget: @escaping @Sendable () async throws -> Void,
+        withAgent: @Sendable (
+            SessionSnapshot, @Sendable (Agent) async throws -> SessionSnapshot
+        ) async throws -> SessionSnapshot
+    ) async throws -> AgentRun {
+        let snapshot = try await reader.resumeReviewed(
+            sessionID: sessionID, expectedRevision: expectedRevision,
+            coordinator: { (agent: Agent) in agent.coordinator },
+            confirmTarget: confirmTarget, withPrepared: withAgent
+        )
+        return AgentRun(snapshot: snapshot)
+    }
+
+    package func discoverInterruptedModelInvocation(
+        sessionID: String, expectedRevision: Int64
+    ) async throws -> AgentPendingModelInvocation? {
+        try await reader.discoverInterruptedModelInvocation(
+            sessionID: sessionID, expectedRevision: expectedRevision
+        ).map(AgentPendingModelInvocation.init)
+    }
+
+    package func prepareModelInvocationRecovery(
+        sessionID: String, invocationID: String, expectedRevision: Int64
+    ) async throws -> AgentRun {
+        AgentRun(snapshot: try await reader.prepareModelInvocationRecovery(
+            sessionID: sessionID, invocationID: invocationID, expectedRevision: expectedRevision
+        ))
+    }
+
     package func inspectRecovery(snapshot: SessionSnapshot) async throws -> AgentRecoveryInspection {
-        AgentRecoveryInspection(try await reader.inspectRecovery(snapshot: snapshot))
+        do {
+            return AgentRecoveryInspection(try await reader.inspectRecovery(snapshot: snapshot))
+        } catch AgentError.ambiguousToolCallHistory {
+            return AgentRecoveryInspection(ambiguousHistory: snapshot)
+        }
     }
 
     package func resolveModelInvocation(

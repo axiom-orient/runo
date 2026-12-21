@@ -19,6 +19,19 @@ private actor InMemoryEffectLedgerStore: EffectLedgerStore {
     }
 }
 
+@Test
+func receiptLookupChecksTheIdentityReturnedByTheStore() async throws {
+    let store = InMemoryEffectLedgerStore()
+    let record = EffectRecord(sessionID: "notes", scope: .toolCall, key: "\u{e9}",
+                              effectType: "note.create", status: .started)
+    try await store.saveEffect(record)
+    #expect(try await store.loadToolReceipt(sessionID: "notes", callID: record.key) == record)
+    // Swift dictionary keys compare canonically equivalent strings as equal.
+    await #expect(throws: AgentError.self) {
+        try await store.loadToolReceipt(sessionID: "notes", callID: "e\u{301}")
+    }
+}
+
 private func makeMutatingToolDefinition(name: String = "files.writeText") -> ToolDefinition {
     ToolDefinition(
         name: name,

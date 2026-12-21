@@ -19,11 +19,23 @@ package enum TurnOrigin {
     package static let forkIntentsKey = "native-agent.command.forkIntents"
     package static let inheritedCountKey = "native-agent.command.inheritedMessageCount"
     package static let syntheticRequestKey = "syntheticAutoContinuation"
+    package static let initialReadKey = "native-agent.command.initialReadCall"
+    package static let hostToolKey = "hostIssuedToolCall"
 
-    /// Only execution may classify an input as an automatic continuation.
+    package static func hasToolProvenance(in metadata: [String: JSONValue]) -> Bool {
+        metadata[initialReadKey] != nil || metadata[hostToolKey] != nil
+    }
+
+    package static func removeToolProvenance(from metadata: inout [String: JSONValue]) {
+        metadata.removeValue(forKey: initialReadKey)
+        metadata.removeValue(forKey: hostToolKey)
+    }
+
+    /// Only execution may classify input or tool-call origin.
     package static func validateUserMetadata(_ metadata: [String: JSONValue]) throws {
         guard metadata[syntheticRequestKey] == nil, metadata[forkKey] == nil,
-              metadata[forkIntentsKey] == nil, metadata[inheritedCountKey] == nil else {
+              metadata[forkIntentsKey] == nil, metadata[inheritedCountKey] == nil,
+              !hasToolProvenance(in: metadata) else {
             throw AgentError.invalidConfiguration("Turn origin metadata is reserved.")
         }
     }

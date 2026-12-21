@@ -81,15 +81,25 @@ extension AgentManager {
   private func writingResult(run: AgentRun, request: AgentWritingRequest, anchors: [String])
     -> AgentWritingResult
   {
+    // AgentRun.output can fall back to text that preceded a tool call. An edit
+    // can only be checked against the final assistant response itself.
+    let candidate: String?
+    if let reply = run.completedAssistantReplyForValidation,
+      !reply.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      candidate = reply.content
+    } else {
+      candidate = nil
+    }
     let report: AgentProseGuard.Report?
     if request.mode == .choose {
       report = nil
     } else {
       report = AgentProseGuard.compare(
-        source: request.source, candidate: run.output ?? "", anchors: anchors)
+        source: request.source, candidate: candidate ?? "", anchors: anchors)
     }
     let expected = request.language ?? AgentResponseLanguage.detectIdentifier(request.source)
-    let actual = run.output.flatMap(AgentResponseLanguage.detectIdentifier)
+    let actual = candidate.flatMap(AgentResponseLanguage.detectIdentifier)
     let languageCheck: AgentWritingResult.LanguageCheck
     if let expected, let actual {
       let expectedBase = expected.replacingOccurrences(of: "_", with: "-").split(separator: "-")

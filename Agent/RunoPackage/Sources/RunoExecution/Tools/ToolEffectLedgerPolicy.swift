@@ -36,8 +36,7 @@ struct ToolEffectLedgerPolicy: Sendable {
 
     switch record.status {
     case .completed:
-      let payload = try completionPayload(from: record)
-      return .replay(message: payload.message, artifacts: payload.artifacts)
+      return try validatedCompletedReplay(from: record)
     case .started:
       return .block(
         code: .unknownOutcome,
@@ -148,7 +147,8 @@ struct ToolEffectLedgerPolicy: Sendable {
     }
   }
 
-  private static func completionPayload(from record: EffectRecord) throws -> CompletionPayload {
+  /// Receipt identity is validated by the caller; this is the shared result proof for inspection and replay.
+  static func validatedCompletedReplay(from record: EffectRecord) throws -> ToolEffectLedger.Decision {
     guard let result = record.result else {
       throw AgentError.persistenceFailure(
         "Missing completed tool effect payload for call \(record.key)."
@@ -165,7 +165,7 @@ struct ToolEffectLedgerPolicy: Sendable {
         "Invalid completed tool effect payload for call \(record.key)."
       )
     }
-    return payload
+    return .replay(message: payload.message, artifacts: payload.artifacts)
   }
 
   private static func baseMetadata(

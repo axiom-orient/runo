@@ -13,3 +13,13 @@
 # Python bytecode/cache
 **/*.py[cod]
 **/__pycache__/
+
+# Machine-local evidence and private release review files
+/docs/verification/current/
+/PRIVATE-REVIEW/
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.mobileprovision

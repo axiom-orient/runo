@@ -10,6 +10,8 @@ import LanguageModelCore
 /// snapshot by design and are resolved through the host-owned secret store.
 package enum SkillExecutionSnapshotError: Error, Equatable, Sendable {
     case unpinnedRemoteSkill(String)
+    case requiredSkillUnavailable
+    case requiredSnapshotChanged
 }
 
 package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
@@ -49,7 +51,8 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
         _ selected: [ManagedSkill],
         sourceRoots: [String: URL],
         cacheRoot: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        expectedDigest: String? = nil
     ) throws -> SkillExecutionSnapshot {
         if fileManager.fileExists(atPath: cacheRoot.path),
            let cached = try cachedSnapshot(
@@ -58,8 +61,14 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
                cacheRoot: cacheRoot,
                fileManager: fileManager
            ) {
+            guard expectedDigest == nil || cached.digest == expectedDigest else {
+                throw SkillExecutionSnapshotError.requiredSnapshotChanged
+            }
             return cached
         }
+        // A submitted choice may use only the already-frozen selection the host saw.
+        // Do not materialize changed or missing input on behalf of a stale request.
+        if expectedDigest != nil { throw SkillExecutionSnapshotError.requiredSnapshotChanged }
 
         let stagingRoot = cacheRoot
             .appendingPathComponent(".staging", isDirectory: true)
@@ -375,8 +384,12 @@ package final class SkillExecutionSnapshot: Sendable, SkillPromptSource {
     }
 
     package func makeSystemPrompt(basePrompt: String) async throws -> String {
-        try SkillPromptLimits.validate(selectedSkills)
-        return SkillSystemPromptBuilder().build(basePrompt: basePrompt, selectedSkills: selectedSkills)
+        try systemPrompt(basePrompt: basePrompt, availableTools: nil)
+    }
+
+    func systemPrompt(basePrompt: String, availableTools: Set<String>?) throws -> String {
+        try SkillSystemPromptBuilder().buildChecked(
+            basePrompt: basePrompt, selectedSkills: selectedSkills, availableTools: availableTools)
     }
 
     package func selectedSkill(named name: String) -> ManagedSkill? {

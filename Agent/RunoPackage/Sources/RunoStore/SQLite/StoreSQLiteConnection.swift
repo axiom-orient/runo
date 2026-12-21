@@ -370,7 +370,8 @@ final class StoreSQLiteConnection {
 
     func query(
         _ sql: String,
-        parameters: [StoreSQLValue] = []
+        parameters: [StoreSQLValue] = [],
+        firstMatching matches: ((StoreSQLRow) throws -> Bool)? = nil
     ) throws -> [StoreSQLRow] {
         let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
@@ -380,7 +381,12 @@ final class StoreSQLiteConnection {
         while true {
             switch sqlite3_step(statement) {
             case SQLITE_ROW:
-                rows.append(StoreSQLRow(values: readColumns(from: statement)))
+                let row = StoreSQLRow(values: try readColumns(from: statement))
+                if let matches {
+                    if try matches(row) { return [row] }
+                } else {
+                    rows.append(row)
+                }
             case SQLITE_DONE:
                 return rows
             default:
@@ -443,12 +449,13 @@ final class StoreSQLiteConnection {
             switch parameter {
             case .text(let value):
                 result = value.withCString {
-                    sqlite3_bind_text(
+                    sqlite3_bind_text64(
                         statement,
                         index,
                         $0,
-                        -1,
-                        unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+                        UInt64(value.utf8.count),
+                        unsafeBitCast(-1, to: sqlite3_destructor_type.self),
+                        UInt8(SQLITE_UTF8)
                     )
                 }
             case .integer(let value):
@@ -475,7 +482,7 @@ final class StoreSQLiteConnection {
         }
     }
 
-    private func readColumns(from statement: OpaquePointer?) -> [StoreSQLValue] {
+    private func readColumns(from statement: OpaquePointer?) throws -> [StoreSQLValue] {
         let count = sqlite3_column_count(statement)
         var values: [StoreSQLValue] = []
         values.reserveCapacity(Int(count))
@@ -487,9 +494,11 @@ final class StoreSQLiteConnection {
             case SQLITE_FLOAT:
                 values.append(.real(sqlite3_column_double(statement, index)))
             case SQLITE_TEXT:
-                let value = sqlite3_column_text(statement, index)
-                    .map { String(cString: $0) } ?? ""
-                values.append(.text(value))
+                guard let bytes = sqlite3_column_text(statement, index) else {
+                    throw failure("Unable to read SQLite text column")
+                }
+                let count = Int(sqlite3_column_bytes(statement, index))
+                values.append(.text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)))
             case SQLITE_BLOB:
                 let count = Int(sqlite3_column_bytes(statement, index))
                 if count == 0 {

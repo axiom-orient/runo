@@ -27,18 +27,27 @@ private struct CrashRecoveryCompletionPayload: Codable {
     let artifacts: [ArtifactRecord]
 }
 
-private struct CrashRecoveryToolPack: ToolPack {
+private struct CrashRecoveryToolPack: ToolPack, ApprovalBindingExecutor {
     let packID = "toolpack.crash-recovery"
     let definition: ToolDefinition
     let counter: CrashExecutionCounter
+    var rejectsBinding = false
 
-    func executors() -> [any ToolExecutor] {
-        [
-            ClosureToolExecutor(definition: definition) { call, _ in
-                let invocation = await counter.increment()
-                return .text(callID: call.id, toolName: call.name, content: "recovered-\(invocation)")
-            }
-        ]
+    func executors() -> [any ToolExecutor] { [self] }
+
+    func bindForApproval(_ call: ToolCall) async throws -> ClosureToolExecutor {
+        if rejectsBinding {
+            throw ToolPreflightFailure(
+                code: .invalidInput, operation: definition.name, cause: "The replacement binding rejects this input.")
+        }
+        return ClosureToolExecutor(definition: definition) { call, context in
+            try await execute(call: call, context: context)
+        }
+    }
+
+    func execute(call: ToolCall, context: ToolExecutionContext) async throws -> ToolResult {
+        let invocation = await counter.increment()
+        return .text(callID: call.id, toolName: call.name, content: "recovered-\(invocation)")
     }
 }
 
@@ -111,22 +120,34 @@ func restartRecoversPendingToolCallBeforeNextModelTurn() async throws {
     #expect(finalSnapshot.messages.first(where: { $0.role == .tool })?.content == "recovered-1")
 }
 
-@Test
-func restartReplaysCompletedEffectWithoutReexecutingTool() async throws {
+@Test(arguments: [false, true])
+func restartReplaysCompletedEffectWithoutReexecutingTool(rejectsBinding: Bool) async throws {
     let tempRoot = makeCrashRecoveryTempRoot()
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
     let store = ApplicationSupportSessionStore(rootURL: tempRoot)
     let counter = CrashExecutionCounter()
+    let observer = RecordingRuntimeObserver()
     let timestamp = Date(timeIntervalSince1970: 1_726_000_200)
     let definition = ToolDefinition(
         name: "notes.apply",
         description: "Apply note updates.",
         capabilityID: .files,
         inputSchema: ToolSchema.object(properties: ["content": ToolSchema.string(description: "Content")], required: ["content"]),
-        approvalPolicy: .automatic
+        approvalPolicy: .requireApproval
     )
     let call = ToolCall(id: "call-1", name: definition.name, arguments: ["content": "alpha"])
     let snapshot = makePendingToolSnapshot(sessionID: "crash-replay", call: call, timestamp: timestamp)
-    try await store.createSession(snapshot, events: [], effects: [])
+    let request = ApprovalRequest(
+        sessionID: snapshot.sessionID, toolCall: call, definition: definition, createdAt: timestamp)
+    let approval = EffectRecord.completed(
+        sessionID: snapshot.sessionID, scope: .approval, key: call.id, effectType: ApprovalEffectLedger.effectType,
+        createdAt: timestamp, updatedAt: timestamp, input: try JSONValue.encode(request),
+        result: try JSONValue.encode(ApprovalDecision.approved(reason: nil)),
+        metadata: [
+            "requestID": .string(request.id), "toolName": .string(call.name),
+            "capabilityID": .string(definition.capabilityID.rawValue),
+        ])
+    try await store.createSession(snapshot, events: [], effects: [approval])
 
     let artifact = try await store.persistArtifact(
         sessionID: snapshot.sessionID,
@@ -146,21 +167,20 @@ func restartReplaysCompletedEffectWithoutReexecutingTool() async throws {
         toolName: call.name,
         metadata: ["isError": .bool(false)]
     )
-    try await store.saveEffect(
-        EffectRecord(
-            sessionID: snapshot.sessionID,
-            scope: .toolCall,
-            key: call.id,
-            effectType: definition.name,
-            status: .completed,
-            createdAt: timestamp,
-            updatedAt: timestamp,
-            input: try JSONValue.encode(call),
-            result: try JSONValue.encode(
-                CrashRecoveryCompletionPayload(message: toolMessage, artifacts: [artifact])
-            )
+    let receipt = EffectRecord(
+        sessionID: snapshot.sessionID,
+        scope: .toolCall,
+        key: call.id,
+        effectType: definition.name,
+        status: .completed,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        input: try JSONValue.encode(call),
+        result: try JSONValue.encode(
+            CrashRecoveryCompletionPayload(message: toolMessage, artifacts: [artifact])
         )
     )
+    try await store.saveEffect(receipt)
 
     let provider = ScriptedModelClient(scriptedTurns: [
         ModelTurn(content: "done")
@@ -169,13 +189,38 @@ func restartReplaysCompletedEffectWithoutReexecutingTool() async throws {
         modelClient: provider,
         approvalRouter: AllowAllApprovalRouter(),
         runtimeStore: store,
-        toolPacks: [CrashRecoveryToolPack(definition: definition, counter: counter)]
+        toolPacks: [CrashRecoveryToolPack(definition: definition, counter: counter, rejectsBinding: rejectsBinding)],
+        observer: observer
     )
+
+    if rejectsBinding {
+        await #expect(throws: AgentError.invalidToolCall(
+            "The completed tool result cannot be restored with the current tool binding."
+        )) {
+            _ = try await coordinator.run(sessionID: snapshot.sessionID)
+        }
+        #expect(try await coordinator.loadSession(sessionID: snapshot.sessionID) == snapshot)
+        #expect(try await store.loadEvents(sessionID: snapshot.sessionID).isEmpty)
+        #expect(try await store.loadEffect(sessionID: snapshot.sessionID, scope: .toolCall, key: call.id) == receipt)
+        #expect(try await store.loadEffect(sessionID: snapshot.sessionID, scope: .approval, key: call.id) == approval)
+        #expect(await observer.decisions().isEmpty)
+        #expect(await provider.recordedRequests().isEmpty)
+        #expect(await counter.value() == 0)
+        return
+    }
 
     let finalSnapshot = try await coordinator.run(sessionID: snapshot.sessionID)
     let toolMessages = finalSnapshot.messages.filter { $0.role == .tool }
+    let decisions = await observer.decisions()
+    let durations = await observer.durations()
 
     #expect(await counter.value() == 0)
+    #expect(decisions.map(\.decision) == [.replay])
+    #expect(decisions.map(\.callID) == [call.id])
+    #expect(durations.isEmpty)
+    #expect(try await store.loadEffect(sessionID: snapshot.sessionID, scope: .toolCall, key: call.id) == receipt)
+    #expect(try await store.loadEffect(sessionID: snapshot.sessionID, scope: .approval, key: call.id) == approval)
+    #expect(await provider.recordedRequests().count == 1)
     #expect(toolMessages.map(\.content) == ["replayed-from-ledger"])
     #expect(toolMessages.first?.metadata["effectReplayed"]?.boolValue == true)
     #expect(finalSnapshot.artifacts.count == 1)

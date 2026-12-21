@@ -190,6 +190,64 @@ struct AgentResponseTests {
     #expect(result.preservation?.semanticVerification == "NOT_PERFORMED")
   }
 
+  enum WritingEnd: Sendable {
+    case blank, stop, unreported, tokenLimit, legacyTokenLimit, other
+  }
+
+  @Test(arguments: [
+    WritingEnd.blank, .stop, .unreported, .tokenLimit, .legacyTokenLimit, .other,
+  ])
+  func nativeWritingChecksOnlyTheFinalReplyAfterATool(end: WritingEnd) async throws {
+    actor ReadCounter {
+      var count = 0
+      func record() { count += 1 }
+    }
+    let reads = ReadCounter()
+    let call = ToolCall(id: "read-for-edit", name: "app.preview", arguments: .object([:]))
+    let tool = AgentTool(
+      name: call.name, description: "Reads a synthetic preview.",
+      inputSchema: ToolSchema.object(properties: [:]),
+      approvalPolicy: .automatic, effect: .readOnly
+    ) { _ in
+      await reads.record()
+      return .object(["content": .string("preview read")])
+    }
+    let fixture = try await makeFixture(turns: 0, tools: [tool])
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let source = "Wait at most 3 ms. Keep `retry()` unchanged."
+    let terminal = end == .blank ? "" : "Wait at most 3 ms. Leave `retry()` unchanged."
+    let reason: ModelStopReason? = switch end {
+      case .blank, .stop: .stop
+      case .unreported, .legacyTokenLimit: nil
+      case .tokenLimit: .maxTokens
+      case .other: .other
+    }
+    let rawStop: [String: JSONValue] =
+      end == .stop || end == .legacyTokenLimit ? ["finishReason": .string("length")] : [:]
+    let accepted = end == .stop || end == .unreported
+    let request = try AgentNativeWritingSkill.englishPolish.writingRequest(source: source)
+    await fixture.client.enqueue(ModelTurn(content: source, toolCalls: [call], stopReason: .toolUse))
+    await fixture.client.enqueue(ModelTurn(content: terminal, metadata: rawStop, stopReason: reason))
+
+    let result = try await fixture.manager.runWriting(
+      agentID: "guide", request: request, anchors: ["at most"])
+    let reopened = try await fixture.manager.session(agentID: "guide", id: result.run.sessionID)
+    let toolResults = reopened.messages.filter { $0.role == .tool }
+    #expect(result.run.status == .completed && reopened == result.run.snapshot)
+    #expect(reopened.messages.contains { $0.role == .assistant && $0.toolCalls == [call] && $0.content == source })
+    #expect(toolResults.map(\.toolCallID) == [call.id])
+    #expect(toolResults.first?.metadata["isError"] == .bool(false))
+    #expect(await reads.count == 1)
+    #expect(await fixture.client.callCount() == 2)
+    #expect(reopened.messages.last?.role == .assistant && reopened.messages.last?.content == terminal)
+    #expect(reopened.messages.last?.stopReason == reason)
+    #expect(reopened.messages.last?.metadata["finishReason"] == rawStop["finishReason"])
+    #expect(result.run.output == (end == .blank ? source : terminal))
+    #expect(result.preservation?.candidateSHA256 == SHA256HexDigest.digest(accepted ? terminal : ""))
+    #expect(result.preservation?.status == (accepted ? .mechanicalPassSemanticsUnverified : .mechanicalFail))
+    if !accepted { #expect(result.languageCheck == .unknown) }
+  }
+
   @Test
   func initialEditorialOptionsDoNotLeakIntoTheNextTurn() async throws {
     let fixture = try await makeFixture(turns: 2)
@@ -426,14 +484,16 @@ struct AgentResponseTests {
       ])
   }
 
-  private func makeFixture(turns: Int, character: AgentCharacterProfile? = nil) async throws
-    -> Fixture
+  private func makeFixture(
+    turns: Int, character: AgentCharacterProfile? = nil, tools: [any ToolExecutor] = []
+  ) async throws -> Fixture
   {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "Runo-response-\(UUID().uuidString)")
     let descriptor = ModelDescriptor(
       id: "model", providerID: "response.test", displayName: "Test",
-      capabilities: [.textInput, .textOutput], contextWindowTokens: 16_000)
+      capabilities: tools.isEmpty ? .textOnly : [.textInput, .textOutput, .toolCalls],
+      contextWindowTokens: 16_000)
     let client = ScriptedModelClient(
       providerID: descriptor.providerID, modelDescriptor: descriptor,
       scriptedTurns: (0..<turns).map { ModelTurn(content: "fixture-output-\($0)") })
@@ -441,7 +501,8 @@ struct AgentResponseTests {
       descriptor: try .init(id: descriptor.providerID, displayName: "Test", kind: .onDevice),
       availability: { .available }, models: { [descriptor] },
       acquireRuntime: { _ in .owned(try makeTestModelRuntime(client)) })
-    let manager = AgentManager(dataStore: .directory(root), providers: try .init([connector]))
+    let manager = AgentManager(
+      dataStore: .directory(root), providers: try .init([connector]), tools: tools)
     _ = try await manager.createAgent(
       id: "guide", name: "Guide",
       provider: .init(providerID: descriptor.providerID, modelID: descriptor.id),

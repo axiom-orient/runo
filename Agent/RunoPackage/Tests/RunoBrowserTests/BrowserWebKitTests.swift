@@ -13,16 +13,7 @@ import RunoTestSupport
 @testable import RunoBrowser
 
 #if canImport(WebKit)
-private actor BrowserApprovalRecorder {
-    private var names: [String] = []
-
-    func approve(_ request: ApprovalRequest) -> ApprovalDecision {
-        names.append(request.toolCall.name)
-        return .approved(reason: "browser integration test")
-    }
-
-    func recordedNames() -> [String] { names }
-}
+import WebKit
 
 @MainActor
 @Test(.timeLimit(.minutes(1)))
@@ -34,16 +25,23 @@ func agentExecutesApprovedBrowserActionAndReturnsObservationToModel() async thro
         try? browser.close()
         try? FileManager.default.removeItem(at: storage)
     }
+    let clickMarker = "clicked-\(UUID().uuidString)"
+    let clickCount = "return Number(document.body.dataset.clicks);"
+    let statusText = "return document.getElementById('status').textContent;"
     _ = try await browser.loadHTML(
         """
-        <html><body>
-          <p id="status">ready</p>
-          <button aria-label="Continue" onclick="document.getElementById('status').textContent='clicked'">Go</button>
+        <html><body data-clicks="0">
+          <p id="status" data-click-result="\(clickMarker)">ready</p>
+          <button aria-label="Continue" onclick="
+            document.body.dataset.clicks = Number(document.body.dataset.clicks) + 1;
+            const status = document.getElementById('status');
+            status.textContent = status.dataset.clickResult;
+          ">Go</button>
         </body></html>
         """
     )
     let observation = try await browser.observe()
-    let button = try #require(observation.elements.first { $0.role == "button" })
+    let button = try #require(observation.elements.first { $0.role == "button" && $0.label == "Continue" })
     let call = ToolCall(
         id: "browser-agent-click",
         name: "browser.click",
@@ -56,21 +54,51 @@ func agentExecutesApprovedBrowserActionAndReturnsObservationToModel() async thro
         ModelTurn(content: "", toolCalls: [call]),
         ModelTurn(content: "browser action observed"),
     ])
-    let approvals = BrowserApprovalRecorder()
     let agent = try Agent(
         model: model,
         storage: .directory(storage),
         tools: try BrowserToolPack(session: browser).executors(),
-        approval: .handler { request in await approvals.approve(request) }
+        approval: .deferToHost
     )
 
-    let run = try await agent.run("Click Continue.", sessionID: "browser-agent-integration")
+    let sessionID = "browser-agent-integration"
+    let waiting = try await agent.run("Click Continue.", sessionID: sessionID)
+    let request = try #require(try await agent.pendingApproval(sessionID: sessionID))
+    try #require(waiting.status == .waiting && waiting.snapshot.waitState?.kind == .approval)
+    try #require(request.id == waiting.snapshot.waitState?.identifier)
+    try #require(request.sessionID == sessionID && request.toolCall == call)
 
+    let beforeApproval = await model.recordedRequests()
+    try #require(beforeApproval.count == 1)
+    #expect(beforeApproval[0].messages.allSatisfy { $0.role != .tool })
+    try #require(try await browser.evaluateJavaScript(clickCount) == .integer(0))
+    try #require(try await browser.evaluateJavaScript(statusText) == .string("ready"))
+    try #require(try await agent.toolEffect(sessionID: sessionID, callID: call.id) == nil)
+
+    let run = try await agent.resolveApproval(
+        sessionID: sessionID, requestID: request.id, decision: .approved(reason: "browser integration test")
+    )
     #expect(run.status == .completed)
-    #expect(await approvals.recordedNames() == ["browser.click"])
-    let secondRequest = try #require(await model.recordedRequests().last)
-    let toolMessage = try #require(secondRequest.messages.last { $0.role == .tool })
-    #expect(toolMessage.content.contains("clicked"))
+    #expect(try await browser.evaluateJavaScript(clickCount) == .integer(1))
+    #expect(try await browser.evaluateJavaScript(statusText) == .string(clickMarker))
+    #expect(try await agent.toolEffect(sessionID: sessionID, callID: call.id)?.status == .completed)
+
+    let results = run.messages.filter { $0.role == .tool }
+    try #require(results.count == 1)
+    let result = results[0]
+    #expect(result.toolCallID == call.id && result.toolName == call.name)
+    #expect(result.metadata["isError"] == .bool(false))
+    let output = try #require(result.metadata["output"])
+    let returned = try output.decode(BrowserObservation.self)
+    #expect(returned.sessionID == observation.sessionID)
+    #expect(result.metadata["browserSessionID"] == .string(returned.sessionID))
+    #expect(result.metadata["pageRevision"] == .string(returned.pageRevision))
+    #expect(returned.visibleText.split { $0.isWhitespace }.contains(Substring(clickMarker)))
+
+    let requests = await model.recordedRequests()
+    try #require(requests.count == 2)
+    #expect(requests[1].sessionID == sessionID)
+    #expect(requests[1].messages.filter { $0.role == .tool } == [result])
 }
 
 @Test
@@ -339,19 +367,94 @@ func browserRequiresReplacementAfterInterruptedJavaScript() async throws {
     let browser = BrowserSession(policy: .localOnly(limits: limits))
     _ = try await browser.loadHTML("<html><body>ready</body></html>")
 
-    await #expect(throws: BrowserError.self) {
+    await #expect(throws: BrowserError.operationTimedOut) {
         _ = try await browser.evaluateJavaScript(
             "await new Promise(resolve => setTimeout(resolve, 5_000)); return 'late';"
         )
     }
     #expect(browser.requiresReplacement)
-    await #expect(throws: BrowserError.self) {
+    await #expect(throws: BrowserError.sessionRequiresReplacement) {
         _ = try await browser.observe()
     }
 
     let replacement = browser.makeReplacementSession()
     _ = try await replacement.loadHTML("<html><body>recovered</body></html>")
     #expect((try await replacement.observe()).visibleText == "recovered")
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func cancelledJavaScriptCallbackCannotCompleteTheNextEvaluation() async throws {
+    let runner = BrowserJavaScriptRunner()
+    let (registrations, registered) = AsyncStream<BrowserJavaScriptRunner.Completion>.makeStream()
+    defer { registered.finish() }
+    var callbacks = registrations.makeAsyncIterator()
+
+    let first = Task { @MainActor in
+        try await runner.evaluate(timeout: .seconds(10)) { _ = registered.yield($0) }
+    }
+    defer { first.cancel() }
+    let stale = try #require(await callbacks.next())
+    first.cancel()
+    await #expect(throws: CancellationError.self) { try await first.value }
+
+    let second = Task { @MainActor in
+        try await runner.evaluate(timeout: .seconds(10)) { _ = registered.yield($0) }
+    }
+    defer { second.cancel() }
+    let current = try #require(await callbacks.next())
+    stale(.success("old"))
+    current(.success("current"))
+    #expect(try await second.value == "current")
+}
+
+@MainActor
+private final class ReportBrowserTerminationOnScriptStart: NSObject, WKScriptMessageHandler {
+    private(set) var arrivals = 0
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard let view = message.webView, let delegate = view.navigationDelegate else { return }
+        arrivals += 1
+        // Deliver the platform event without killing or interfering with a process.
+        delegate.webViewWebContentProcessDidTerminate?(view)
+        delegate.webViewWebContentProcessDidTerminate?(view)
+    }
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func browserRequiresReplacementAfterContentProcessTerminationDuringJavaScript() async throws {
+    let browser = BrowserSession(policy: .localOnly())
+    defer { try? browser.close() }
+    let view = try #require(browser.platformView as? WKWebView)
+    let delegate = try #require(view.navigationDelegate)
+    delegate.webViewWebContentProcessDidTerminate?(view)
+    #expect(!browser.requiresReplacement)
+    _ = try await browser.loadHTML("<html><body>ready</body></html>")
+
+    let signal = ReportBrowserTerminationOnScriptStart()
+    let messages = view.configuration.userContentController
+    messages.add(signal, name: "runoBrowserTerminationFixture")
+    defer { messages.removeScriptMessageHandler(forName: "runoBrowserTerminationFixture") }
+    await #expect(throws: BrowserError.sessionRequiresReplacement) {
+        _ = try await browser.evaluateJavaScript("""
+            await new Promise(resolve => {
+                globalThis.__runoTerminationFixtureResolve = resolve;
+                window.webkit.messageHandlers.runoBrowserTerminationFixture.postMessage("started");
+            });
+            return null;
+            """)
+    }
+    #expect(signal.arrivals == 1)
+    #expect(browser.requiresReplacement)
+    await #expect(throws: BrowserError.sessionRequiresReplacement) { _ = try await browser.observe() }
+    await #expect(throws: BrowserError.sessionRequiresReplacement) { _ = try await browser.reload() }
+
+    let replacement = browser.makeReplacementSession()
+    defer { try? replacement.close() }
+    #expect(!replacement.requiresReplacement)
+    #expect(replacement.sessionID != browser.sessionID)
 }
 
 @MainActor

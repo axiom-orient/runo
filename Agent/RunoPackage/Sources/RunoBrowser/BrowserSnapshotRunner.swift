@@ -9,11 +9,45 @@ import UIKit
 import AppKit
 #endif
 
+/// Produced in one isolated-world call; origin is an optional, redacted hint.
+struct BrowserSnapshotDocument: Sendable, Decodable, Equatable {
+    let pageRevision: String
+    let origin: String?
+}
+
 @MainActor
 final class BrowserSnapshotRunner {
     private var continuation: CheckedContinuation<Data, any Error>?
     private var timeoutTimer: Timer?
     private var operationID: UUID?
+    private(set) var generation = UUID()
+
+    /// One generation spans both page reads, the native capture, and publication.
+    /// A DOM stamp does not freeze native animations, canvas, or compositor time.
+    func captureDocumentPNG<Value: Sendable>(
+        generation admitted: UUID,
+        readDocument: @MainActor () async throws -> BrowserSnapshotDocument,
+        capture: @MainActor () async throws -> Data,
+        seal: @MainActor (Data, BrowserSnapshotDocument) -> Value
+    ) async throws -> Value {
+        func checkCurrent() throws {
+            try Task.checkCancellation()
+            guard admitted == generation else { throw CancellationError() }
+        }
+        try checkCurrent()
+        let before = try await readDocument()
+        try checkCurrent()
+        let data = try await capture()
+        try checkCurrent()
+        let after = try await readDocument()
+        try checkCurrent()
+        guard before.pageRevision == after.pageRevision else {
+            throw BrowserError.stalePage(expected: before.pageRevision, actual: after.pageRevision)
+        }
+        let origin = before.origin == after.origin ? before.origin : nil
+        // Nothing can interleave on MainActor between this final check and publishing the artifact.
+        return seal(data, .init(pageRevision: before.pageRevision, origin: origin))
+    }
 
     func capturePNG(
         in webView: WKWebView,
@@ -23,7 +57,8 @@ final class BrowserSnapshotRunner {
         guard continuation == nil else { throw BrowserError.operationInProgress }
         let id = UUID()
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
                 self.operationID = id
                 self.continuation = continuation
                 timeoutTimer = Timer.scheduledTimer(
@@ -63,6 +98,8 @@ final class BrowserSnapshotRunner {
     }
 
     func cancel() {
+        // Also invalidate an operation between callbacks, when no native capture is pending.
+        generation = UUID()
         guard let operationID else { return }
         finish(throwing: CancellationError(), operationID: operationID)
     }

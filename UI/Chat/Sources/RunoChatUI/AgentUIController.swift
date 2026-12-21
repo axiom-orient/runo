@@ -30,13 +30,65 @@ public final class AgentUIController {
     static let initialRequestMetadataKey = "native-agent.ui.initial-request"
     public let manager: AgentManager
     public let agentID: String
-    public var context: AgentUIContext?
+    public var context: AgentUIContext? {
+        didSet {
+            guard context != oldValue else { return }
+            contextGeneration &+= 1
+            firstTextSkill = nil
+            if isPreparingReviewedResume || isRestoringInterruptedModelWait { executionTask?.cancel() }
+            if interruptedModelWait != nil, let sessionID {
+                conversationReadback = .session(sessionID)
+            }
+            if definition != nil, snapshot == nil {
+                if case .session(_, let stagedGeneration?) = conversationReadback, stagedGeneration != contextGeneration {
+                    // A candidate from a prior scope was never presented as a loaded conversation.
+                    // Invalidate its in-flight result, without unbinding a request we already sent.
+                    readGeneration += 1
+                    sessionID = nil
+                }
+                if sessionID == nil {
+                    conversationReadback = .history(contextGeneration: contextGeneration, offset: 0)
+                }
+            }
+        }
+    }
+    @ObservationIgnored private var contextGeneration: UInt64 = 0
+    @ObservationIgnored private var isPreparingReviewedResume = false
+    private struct FirstTextSkill {
+        let name: String
+        let destination: ModelProviderSelection
+    }
+    private var firstTextSkill: FirstTextSkill?
+    var firstTextSkillName: String? { firstTextSkill?.name }
     public var draft = ""
     public private(set) var pendingPrompt: String?
     public private(set) var definition: AgentDefinition?
     public private(set) var snapshot: SessionSnapshot?
     public private(set) var approval: ApprovalRequest?
     public private(set) var recovery: AgentRecoveryInspection?
+    /// A display identity only. The saved model request stays in Runo's owner.
+    struct InterruptedModelWait: Equatable {
+        let sessionID: String
+        let invocationID: String
+        let revision: Int64
+        let contextGeneration: UInt64
+    }
+    private(set) var interruptedModelWait: InterruptedModelWait?
+    private(set) var isRestoringInterruptedModelWait = false
+    private var interruptedMutationRecorded = false
+    enum ConversationReadback: Equatable {
+        case history(contextGeneration: UInt64, offset: Int?)
+        case session(String, restoredIn: UInt64? = nil)
+
+        var sessionID: String? {
+            if case .session(let id, _) = self { return id }
+            return nil
+        }
+    }
+    private(set) var conversationReadback: ConversationReadback?
+    var showsInterruptedMutationNotice: Bool {
+        interruptedMutationRecorded && conversationReadback == nil && !isBusy && !isOpening && !isContextStale
+    }
     public private(set) var recentSessions: [SessionSummary] = []
     public private(set) var hasMoreHistory = false
     private let catalog = AgentUIModelCatalog()
@@ -81,12 +133,22 @@ public final class AgentUIController {
     @ObservationIgnored public let physicalMemoryBytes: UInt64
     @ObservationIgnored private let modelInstaller: HubModelInstaller?
     @ObservationIgnored private let residentReleases: [String: @Sendable () async throws -> Void]
-    @ObservationIgnored private var preparingResidents = false
+    private struct HandoffReleaseClaim {
+        let id: UUID
+        let providerID: String
+        let task: Task<Void, any Error>
+    }
+    @ObservationIgnored private var handoffRelease: HandoffReleaseClaim?
     @ObservationIgnored private var executionProviderID: String?
     private var releaseTask: Task<Void, Never>?
-    public private(set) var releaseError: String?
+    private var residentReleaseFailures: [String: String] = [:]
+    public var releaseError: String? {
+        guard !residentReleaseFailures.isEmpty else { return nil }
+        return residentReleaseFailures.sorted { $0.key < $1.key }
+            .map { "\($0.key): \($0.value)" }.joined(separator: "\n")
+    }
     public var isReleasingLocalModels: Bool { releaseTask != nil }
-    private var admitsModelWork: Bool { releaseTask == nil && releaseError == nil }
+    private var admitsModelWork: Bool { releaseTask == nil && residentReleaseFailures.isEmpty }
     @ObservationIgnored public let reconcileEffect: (@MainActor @Sendable (AgentToolEffectRecoveryItem) async throws -> AgentToolEffectResolution)?
     @ObservationIgnored private let knowledgeOwnership: AgentKnowledgeOwnership?
     @ObservationIgnored private let initialProvider: ModelProviderSelection?
@@ -147,6 +209,8 @@ public final class AgentUIController {
         tools: [any ToolExecutor] = [],
         capabilities: [any AgentCapability] = [],
         toolPacks: [any ToolPack] = [],
+        skillScriptRunner: (any SkillScriptRunner)? = nil,
+        skillIntentRouter: SkillIntentRouterService? = nil,
         providerActions: [String: AgentUIProviderActions] = [:],
         localModels: [AgentUILocalModel] = [],
         modelInstaller: HubModelInstaller? = nil,
@@ -156,7 +220,8 @@ public final class AgentUIController {
         reconcileEffect: (@MainActor @Sendable (AgentToolEffectRecoveryItem) async throws -> AgentToolEffectResolution)? = nil
     ) {
         self.init(manager: AgentManager(dataStore: dataStore, providers: providers, capabilities: capabilities,
-                                       toolPacks: toolPacks, tools: tools, approval: .deferToHost),
+                                       toolPacks: toolPacks, tools: tools, skillScriptRunner: skillScriptRunner,
+                                       skillIntentService: skillIntentRouter, approval: .deferToHost),
                   agentID: agentID, context: context, initialProvider: initialProvider, knowledgeOwnership: knowledgeOwnership,
                   initialResponse: initialResponse,
                   providerActions: providerActions, localModels: localModels, modelInstaller: modelInstaller,
@@ -174,6 +239,9 @@ public final class AgentUIController {
         }
         return definition?.provider
     }
+    /// The model that owns the active conversation. UI must read this instead of
+    /// re-deriving a selection from the agent definition.
+    public var activeModelID: String? { activeProviderSelection?.modelID }
     public var currentProvider: ModelProviderDescriptor? { providers.first { $0.id == activeProviderSelection?.providerID } }
     public var availableLocalModels: [AgentUILocalModel] {
         guard modelInstaller != nil else { return [] }
@@ -216,23 +284,49 @@ public final class AgentUIController {
         return identity?["id"]?.stringValue != context?.id || identity?["revision"]?.stringValue != context?.revision
     }
     public var needsOutcomeCheck: Bool {
-        recovery?.requiresHostReconciliation == true || snapshot?.waitState?.kind == .modelInvocation
+        conversationReadback != nil || recovery?.requiresHostReconciliation == true
+            || interruptedModelWait != nil || snapshot?.waitState?.kind == .modelInvocation
     }
+    public var isConversationReadOnly: Bool { recovery?.readOnlyReason != nil }
     public var canSubmit: Bool {
-        admitsModelWork && !isBusy && !isOpening && !isConnecting && !isUpdatingTools && definition != nil && availability == .available
+        !isConversationReadOnly && admitsModelWork && !isBusy && !isOpening && !isConnecting && !isUpdatingTools && definition != nil && availability == .available
             && sessionID == snapshot?.sessionID && activeProviderSelection != nil && !needsOutcomeCheck
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && (snapshot == nil || snapshot?.status == .completed)
     }
+    var canChooseFirstTextSkill: Bool {
+        snapshot == nil && sessionID == nil && context == nil && definition != nil
+            && !isConversationReadOnly && admitsModelWork && !needsOutcomeCheck
+            && !isBusy && !isOpening && !isConnecting && !isUpdatingTools && availability == .available
+    }
+
+    var firstTextSkillOptions: [String] {
+        guard tools.contains(where: { $0.name == "load_skill" }) else { return [] }
+        return skills.filter { $0.selected && $0.source.kind != .remote }.map(\.name).sorted()
+    }
+
+    func chooseFirstTextSkill(_ name: String?) {
+        guard canChooseFirstTextSkill, let destination = activeProviderSelection else { return }
+        if let name {
+            guard firstTextSkillOptions.contains(name) else { return }
+            firstTextSkill = FirstTextSkill(name: name, destination: destination)
+        } else {
+            firstTextSkill = nil
+        }
+    }
+
     public var canApprove: Bool {
         admitsModelWork && !isBusy && !isOpening && !isConnecting && !isContextStale && approval != nil && !needsOutcomeCheck
     }
     public var statusText: String {
         if isStopping { return "중단 확인 중" }
+        if isRestoringInterruptedModelWait { return "저장된 응답 대기 복원 중" }
         if isBusy { return "처리 중" }
+        if conversationReadback != nil { return "저장 상태 확인 필요" }
+        if isConversationReadOnly { return "읽기 전용" }
         if recovery?.requiresHostReconciliation == true { return "반영 결과 확인 필요" }
         if snapshot?.waitState?.kind == .approval { return "변경 내용을 확인해 주세요" }
-        if snapshot?.waitState?.kind == .modelInvocation { return "응답 결과 확인 필요" }
+        if interruptedModelWait != nil || snapshot?.waitState?.kind == .modelInvocation { return "응답 결과 확인 필요" }
         switch snapshot?.status {
         case .failed: return snapshot?.failure?.code == "approval_denied" ? "변경을 거절했어요" : "요청을 마치지 못했어요"
         case .running: return "중단된 작업 확인 필요"
@@ -263,13 +357,11 @@ public final class AgentUIController {
                 } else { return }
             }
             // A missing live skill or a damaged settings document must not hide receipts.
-            let openingContext = context
-            try await readHistory(reset: true)
-            guard context == openingContext else { return }
-            if let id = sessionID ?? recentSessions.first?.sessionID {
+            if let id = sessionID {
+                guard try await readHistory() != nil, sessionID == id else { return }
                 if await refreshSession(selecting: id) { selectionNeedsReadback = false }
             } else {
-                selectionNeedsReadback = false
+                await restoreInitialConversation()
             }
             do {
                 try await readSettings()
@@ -299,6 +391,7 @@ public final class AgentUIController {
 
     public func refresh() async {
         guard !isBusy, !isOpening, !isConnecting else { return }
+        if case .history = conversationReadback { return }
         configurationGeneration += 1
         let generation = configurationGeneration
         if sessionID != nil {
@@ -310,7 +403,7 @@ public final class AgentUIController {
                 guard generation == configurationGeneration else { return }
                 definition = current
                 selectionNeedsReadback = false
-                try await readHistory(reset: true)
+                try await readHistory()
                 try await readSettings()
             }
             guard generation == configurationGeneration else { return }
@@ -325,6 +418,11 @@ public final class AgentUIController {
 
     func selectConversation(_ id: String) async -> Bool {
         guard !isBusy, !isOpening, !isConnecting else { return false }
+        switch conversationReadback {
+        case .history: return false
+        case .session(let original, _) where original != id: return false
+        default: break
+        }
         isOpening = true
         defer { isOpening = false }
         errorMessage = nil
@@ -342,8 +440,12 @@ public final class AgentUIController {
         snapshot = nil
         approval = nil
         recovery = nil
+        interruptedModelWait = nil
+        interruptedMutationRecorded = false
+        conversationReadback = nil
         pendingPrompt = nil
         failedRequestDraft = nil
+        firstTextSkill = nil
         errorMessage = nil
     }
 
@@ -364,12 +466,23 @@ public final class AgentUIController {
         }
         guard let destination = activeProviderSelection else { return }
         let request = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existing = snapshot, target = context, id = existing?.sessionID ?? UUID().uuidString
+        let existing = snapshot, target = context, skill = firstTextSkill
+        if let skill, existing != nil || target != nil || skill.destination != destination {
+            errorMessage = "composer.first_skill_destination_changed"
+            return
+        }
+        let id = existing?.sessionID ?? UUID().uuidString
         sessionID = id
         pendingPrompt = request
         draft = ""
         perform(providerID: destination.providerID) {
             do {
+                let choice: ManagedAgentSkillChoice?
+                if let skill {
+                    choice = try await self.manager.skillForNextRun(agentID: self.agentID, named: skill.name)
+                } else {
+                    choice = nil
+                }
                 try await self.flushSettings()
                 try await self.prepareResidents(for: destination.providerID)
                 try Task.checkCancellation()
@@ -390,36 +503,60 @@ public final class AgentUIController {
                         metadata[Self.contextMetadataKey] = target.identity
                         metadata[Self.initialRequestMetadataKey] = .string(request)
                     }
-                    _ = try await self.manager.run(agentID: self.agentID, input: input,
-                                                   expectedProvider: destination, sessionID: id,
-                                                   title: String((target?.title ?? request).prefix(96)), metadata: metadata)
+                    let title = String((target?.title ?? request).prefix(96))
+                    if let choice {
+                        _ = try await self.manager.run(agentID: self.agentID, input: input, using: choice,
+                                                       expectedProvider: destination, sessionID: id, title: title, metadata: metadata)
+                    } else {
+                        _ = try await self.manager.run(agentID: self.agentID, input: input,
+                                                       expectedProvider: destination, sessionID: id, title: title, metadata: metadata)
+                    }
                 }
             } catch {
                 self.failedRequestDraft = request
                 if self.draft.isEmpty { self.draft = request }
+                if skill != nil, let reason = error as? ManagedAgentError,
+                   reason == .selectedSkillUnavailable || reason == .skillSnapshotChanged {
+                    throw AgentError.invalidConfiguration("composer.first_skill_invalid")
+                }
                 throw error
             }
         }
     }
 
     public func decideApproval(approved: Bool) {
-        guard !isBusy, !isOpening, !isConnecting, let approval, let id = sessionID, !approved || canApprove else { return }
+        guard let approval else { return }
+        decideApproval(approval, approved: approved)
+    }
+
+    func decideApproval(_ reviewed: ApprovalRequest, approved: Bool) {
+        let id = reviewed.sessionID
+        guard !isBusy, !isOpening, !isConnecting, sessionID == id, snapshot?.sessionID == id,
+              approval == reviewed, !approved || canApprove else { return }
         let target = context
         perform(providerID: approved ? activeProviderSelection?.providerID : nil) {
             if approved {
                 try await self.prepareResidents(for: self.activeProviderSelection?.providerID)
-                guard self.context == target, !self.isContextStale, self.approval == approval else {
+                guard self.context == target, !self.isContextStale, self.sessionID == id, self.approval == reviewed else {
                     throw AgentError.invariantViolation("작업 대상이 바뀌었어요. 요청은 그대로 남겨 뒀어요.")
                 }
             }
-            _ = try await self.manager.resolveApproval(agentID: self.agentID, sessionID: id, requestID: approval.id,
+            _ = try await self.manager.resolveApproval(agentID: self.agentID, sessionID: id, requestID: reviewed.id,
                 decision: approved ? .approved(reason: nil) : .denied(reason: "사용자가 변경을 거절했습니다."),
                 continueRunning: approved)
         }
     }
 
+    var requiresOriginalModelForRetry: Bool {
+        snapshot.map { AgentRun(snapshot: $0).requiresOriginalModelForRetry } ?? false
+    }
+
     public var rejectedRequestRetryProvider: ModelProviderDescriptor? {
-        guard admitsModelWork, !isOpening, !isConnecting, snapshot?.failure?.isKnownRateLimitRejection == true, !needsOutcomeCheck, !isContextStale, !isBusy else { return nil }
+        guard !isConversationReadOnly, admitsModelWork, !isOpening, !isConnecting, snapshot?.failure?.isKnownRateLimitRejection == true, !needsOutcomeCheck, !isContextStale, !isBusy else { return nil }
+        if requiresOriginalModelForRetry {
+            guard let currentProvider, providerAvailability[currentProvider.id] == .available else { return nil }
+            return currentProvider
+        }
         if definition?.allowsAutomaticProviderSelection == false { return currentProvider }
         return providers.first { $0.kind == .onDevice && providerAvailability[$0.id] == .available }
             ?? providers.first { $0.id != currentProvider?.id && providerAvailability[$0.id] == .available }
@@ -465,60 +602,152 @@ public final class AgentUIController {
                 throw AgentError.unavailableProvider("model.thermal_limit")
             }
         }
-        preparingResidents = true
-        defer { preparingResidents = false }
-        for (id, release) in residentReleases where id != target {
-            do { try await release() }
-            catch { releaseError = error.localizedDescription; throw error }
+        for (id, unload) in residentReleases where id != target {
+            let claimID = UUID()
+            // The release owns its acknowledgment even when the requesting turn is canceled.
+            let task = Task { @MainActor in
+                defer {
+                    if handoffRelease?.id == claimID { handoffRelease = nil }
+                }
+                try await releaseResident(id, using: unload)
+            }
+            handoffRelease = HandoffReleaseClaim(id: claimID, providerID: id, task: task)
+            try await task.value
             try Task.checkCancellation()
             guard admitsModelWork else { throw CancellationError() }
         }
     }
 
-    /// Stop local generation, join the operation and then ask each owner to unload.
-    /// Concurrent pressure notifications share the same task. The host can retry a failed release.
-    public func releaseLocalModels() async {
-        guard !residentReleases.isEmpty else { return }
+    /// Join active local work before asking the host owners to unload.
+    /// Notifications join an active handoff; only deliberate retry repeats a failed owner.
+    public func releaseLocalModels(retryingFailure: Bool = false) async {
         if let releaseTask { await releaseTask.value; return }
+        let releases = residentReleases.filter { id, _ in
+            retryingFailure == (residentReleaseFailures[id] != nil)
+        }
+        guard !releases.isEmpty else { return }
         let run = executionTask
         let connection = connectionTask
         let localRun = executionProviderID.map { residentReleases[$0] != nil } ?? false
         let localConnection = connectionProviderID.map { residentReleases[$0] != nil } ?? false
-        let joiningHandoff = preparingResidents
+        // Capture only an active operation. An old success for a provider says nothing about a later resident.
+        let handoff = handoffRelease
         if localRun { stop() }
         if localConnection { connection?.cancel() }
         let task = Task { @MainActor in
-            if localRun || joiningHandoff { await run?.value }
-            if localConnection || joiningHandoff { await connection?.value }
-            var failures: [String] = []
-            for (id, release) in residentReleases {
-                do { try await release() }
-                catch { failures.append("\(id): \(error.localizedDescription)") }
+            defer { releaseTask = nil }
+            if localRun || handoff != nil { await run?.value }
+            if localConnection || handoff != nil { await connection?.value }
+            for (id, unload) in releases {
+                do {
+                    if let handoff, handoff.providerID == id { try await handoff.task.value }
+                    else { try await releaseResident(id, using: unload) }
+                } catch {
+                    // The owner request retains its failure before this join returns.
+                }
             }
-            releaseError = failures.isEmpty ? nil : failures.joined(separator: "\n")
-            releaseTask = nil
         }
         releaseTask = task
         await task.value
     }
 
+    private func releaseResident(_ id: String, using unload: @Sendable () async throws -> Void) async throws {
+        var failure: (any Error)?
+        do { try await unload() }
+        catch { failure = error }
+        let message = failure?.localizedDescription
+        if residentReleaseFailures[id] != message { residentReleaseFailures[id] = message }
+        if let failure { throw failure }
+    }
+
     public func stop() { guard isBusy else { return }; isStopping = true; executionTask?.cancel() }
 
+    var canResumeInterruptedTask: Bool {
+        guard let snapshot, snapshot.status == .running, sessionID == snapshot.sessionID else { return false }
+        return admitsModelWork && !isConversationReadOnly && !isContextStale
+            && !isBusy && !isOpening && !isConnecting && !needsOutcomeCheck
+    }
+
     public func resumeInterruptedTask() {
-        guard !isBusy, !isOpening, !isConnecting, !needsOutcomeCheck,
-              snapshot?.status == .running, let id = sessionID else { return }
-        perform(providerID: activeProviderSelection?.providerID) {
-            try await self.prepareResidents(for: self.activeProviderSelection?.providerID)
-            _ = try await self.manager.resume(agentID: self.agentID, sessionID: id)
+        guard canResumeInterruptedTask, let snapshot else { return }
+        let generation = contextGeneration
+        let id = snapshot.sessionID, revision = snapshot.revision
+        let validateTarget: @MainActor @Sendable () throws -> Void = {
+            try self.requireResumeTarget(generation: generation, sessionID: id, revision: revision)
+        }
+        perform(providerID: snapshot.providerID) {
+            try validateTarget()
+            self.isPreparingReviewedResume = true
+            defer { self.isPreparingReviewedResume = false }
+            do {
+                _ = try await self.manager.resume(
+                    agentID: self.agentID, sessionID: id, expectedRevision: revision,
+                    prepareProvider: { @MainActor providerID in
+                        try validateTarget()
+                        try await self.prepareResidents(for: providerID)
+                        try validateTarget()
+                    },
+                    confirmTarget: { @MainActor in
+                        try validateTarget()
+                        try Task.checkCancellation()
+                        self.isPreparingReviewedResume = false
+                    }
+                )
+            } catch is CancellationError where self.isPreparingReviewedResume && self.contextGeneration != generation {
+                throw AgentError.invariantViolation("recovery.resume_context_changed")
+            }
+        }
+    }
+
+    private func requireResumeTarget(generation: UInt64, sessionID: String, revision: Int64) throws {
+        // Returning to an earlier attachment does not revive a pending click.
+        guard contextGeneration == generation, let snapshot, snapshot.sessionID == sessionID,
+              self.sessionID == sessionID, snapshot.revision == revision, snapshot.status == .running,
+              snapshot.waitState == nil, !isConversationReadOnly, !isContextStale, !needsOutcomeCheck else {
+            throw AgentError.invariantViolation("recovery.resume_context_changed")
+        }
+    }
+
+    // The current attachment must not change after review. It need not be the old
+    // attachment: restoring only the original receipt cannot replay that input.
+    private func isCurrentInterruptedModelWait(_ reviewed: InterruptedModelWait) -> Bool {
+        interruptedModelWait == reviewed && sessionID == reviewed.sessionID
+            && snapshot?.sessionID == reviewed.sessionID && snapshot?.revision == reviewed.revision
+            && snapshot?.status == .running && snapshot?.waitState == nil
+            && contextGeneration == reviewed.contextGeneration
+            && conversationReadback == nil && !isConversationReadOnly
+    }
+
+    func canRestoreInterruptedModelWait(_ reviewed: InterruptedModelWait) -> Bool {
+        !isBusy && !isOpening && !isConnecting && isCurrentInterruptedModelWait(reviewed)
+    }
+
+    func restoreInterruptedModelWait(_ reviewed: InterruptedModelWait) {
+        guard canRestoreInterruptedModelWait(reviewed) else { return }
+        perform(restoringModelWait: true) {
+            try Task.checkCancellation()
+            guard self.isCurrentInterruptedModelWait(reviewed) else {
+                throw AgentError.invariantViolation("recovery.model_wait_changed")
+            }
+            _ = try await self.manager.prepareModelInvocationRecovery(
+                agentID: self.agentID, sessionID: reviewed.sessionID,
+                invocationID: reviewed.invocationID, expectedRevision: reviewed.revision
+            )
         }
     }
 
     public func endInterruptedModelRequest() {
-        guard !isBusy, let id = sessionID, snapshot?.waitState?.kind == .modelInvocation else { return }
+        guard let snapshot, let wait = snapshot.waitState else { return }
+        endInterruptedModelRequest(sessionID: snapshot.sessionID, invocationID: wait.identifier)
+    }
+
+    func endInterruptedModelRequest(sessionID id: String, invocationID: String) {
+        guard !isConversationReadOnly, !isBusy, sessionID == id, let snapshot, snapshot.sessionID == id,
+              let wait = snapshot.waitState, wait.kind == .modelInvocation, wait.identifier == invocationID else { return }
+        // Resolve the displayed wait. The owner rejects it if another client has replaced it.
         perform {
-            guard let pending = try await self.manager.pendingModelInvocation(agentID: self.agentID, sessionID: id) else { return }
             _ = try await self.manager.resolveModelInvocation(agentID: self.agentID, sessionID: id,
-                invocationID: pending.id, resolution: .failed("사용자가 응답 대기를 종료했습니다. 외부 변경 취소를 뜻하지 않습니다."))
+                invocationID: invocationID, resolution: .failed("사용자가 응답 대기를 종료했습니다. 외부 변경 취소를 뜻하지 않습니다."))
         }
     }
 
@@ -534,17 +763,89 @@ public final class AgentUIController {
         }
     }
 
-    private func perform(providerID: String? = nil, _ operation: @escaping @MainActor () async throws -> Void) {
-        guard !isBusy, !isOpening, !isConnecting else { return }
+    func retryConversationReadback() async {
+        guard let pending = conversationReadback, !isBusy, !isOpening, !isConnecting else { return }
+        isOpening = true
+        defer { isOpening = false }
+        errorMessage = nil
+        switch pending {
+        case .session(let id, _) where id == sessionID:
+            await refreshSession()
+        case .history:
+            await restoreInitialConversation()
+        case .session:
+            break
+        }
+    }
+
+    private func restoreInitialConversation() async {
+        guard sessionID == nil else { return }
+        let generation = contextGeneration
+        let offset = switch conversationReadback {
+        case .history(let previous, let position) where previous == generation: position ?? 0
+        default: 0
+        }
+        conversationReadback = .history(contextGeneration: generation, offset: offset)
+        let scope = historyScope
+        do {
+            guard let page = try await readHistory(offset: offset), contextGeneration == generation else { return }
+            var originalID = page.firstOwned?.sessionID
+            var confirmedEmpty = offset == 0 && page.nextOffset == nil
+            if originalID == nil, offset == 0, page.nextOffset != nil {
+                let storage = await manager.dataStore.storage
+                let proof = try await storage.latestSessionInScope(scope)
+                guard !Task.isCancelled, contextGeneration == generation, sessionID == nil else { return }
+                switch proof {
+                case .found(let id): originalID = id
+                case .confirmedEmpty:
+                    confirmedEmpty = true
+                    hasMoreHistory = false
+                    historyOffset = 0
+                case .unconfirmed: break
+                }
+            }
+
+            if let id = originalID {
+                // Only the owned history can supply the exact original ID.
+                sessionID = id
+                conversationReadback = .session(id, restoredIn: generation)
+                if await refreshSession(), contextGeneration == generation {
+                    selectionNeedsReadback = false
+                    if recentSessions.isEmpty, let snapshot { recentSessions = [SessionSummary(snapshot: snapshot)] }
+                }
+            } else if confirmedEmpty {
+                conversationReadback = nil
+                selectionNeedsReadback = false
+            } else if let next = page.nextOffset {
+                conversationReadback = .history(contextGeneration: generation, offset: next)
+            } else {
+                // Live offset pages can skip a record that moved between reads.
+                // They can find a candidate, but cannot establish absence.
+                conversationReadback = .history(contextGeneration: generation, offset: nil)
+            }
+        } catch {
+            if contextGeneration == generation { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func perform(providerID: String? = nil, restoringModelWait: Bool = false,
+                         _ operation: @escaping @MainActor () async throws -> Void) {
+        guard conversationReadback == nil, !isBusy, !isOpening, !isConnecting else { return }
+        let targetSession = sessionID
         isBusy = true; errorMessage = nil; readGeneration += 1
+        isRestoringInterruptedModelWait = restoringModelWait
         executionProviderID = providerID
         executionTask = Task {
+            defer { isRestoringInterruptedModelWait = false }
             do { try await operation() }
             catch { errorMessage = error is CancellationError ? "중단을 요청했어요. 저장된 상태를 확인해 주세요." : error.localizedDescription }
-            // Read after joining cancellation on a fresh, non-cancelled task.
-            _ = await Task { await self.refreshSession() }.value
+            // A cancelled/returned operation is not evidence that its stored state is unchanged.
+            let confirmed = await Task { await self.refreshSession() }.value
+            if !confirmed, let targetSession, sessionID == targetSession {
+                conversationReadback = .session(targetSession)
+            }
             pendingPrompt = nil
-            do { try await Task { try await self.readHistory(reset: true) }.value }
+            do { _ = try await Task { try await self.readHistory() }.value }
             catch { errorMessage = error.localizedDescription }
             isBusy = false; isStopping = false; executionTask = nil; executionProviderID = nil
         }
@@ -554,53 +855,144 @@ public final class AgentUIController {
         let original = sessionID
         guard let id = candidate ?? original else { return false }
         readGeneration += 1
-        let generation = readGeneration
+        let generation = readGeneration, scope = contextGeneration
         do {
             let inspection = try await manager.inspectRecovery(agentID: agentID, sessionID: id)
-            guard generation == readGeneration, sessionID == original else { return false }
+            guard generation == readGeneration, sessionID == original, contextGeneration == scope else { return false }
             let value = inspection.snapshot
             guard value.sessionID == id else { throw AgentError.invariantViolation("Unexpected conversation identity.") }
+            var modelWait: InterruptedModelWait?
+            var modelReadbackRequired = false
+            if value.status == .running, value.waitState == nil, inspection.readOnlyReason == nil,
+               !inspection.requiresHostReconciliation {
+                do {
+                    if let pending = try await manager.discoverInterruptedModelInvocation(
+                        agentID: agentID, sessionID: id, expectedRevision: value.revision
+                    ) {
+                        guard pending.sessionID == id, pending.snapshotRevision == value.revision else {
+                            throw AgentError.invariantViolation("recovery.model_wait_changed")
+                        }
+                        modelWait = .init(sessionID: id, invocationID: pending.id,
+                                          revision: value.revision, contextGeneration: scope)
+                    }
+                } catch {
+                    // Busy owner, missing receipt, and stale readback are not proof of absence.
+                    modelReadbackRequired = true
+                }
+            }
+            let mutationRecorded = if inspection.readOnlyReason == nil {
+                await Self.confirmsInterruptedMutation(in: value) { callID in
+                    try await self.manager.toolEffect(agentID: self.agentID, sessionID: id, callID: callID)
+                }
+            } else { false }
+            guard !Task.isCancelled, generation == readGeneration, sessionID == original,
+                  contextGeneration == scope else { return false }
             if id != original { failedRequestDraft = nil }
             sessionID = id
             snapshot = value
-            approval = value.waitState?.kind == .approval ? value.waitState?.approvalRequest : nil
+            firstTextSkill = nil
+            approval = inspection.readOnlyReason == nil && value.waitState?.kind == .approval
+                ? value.waitState?.approvalRequest : nil
             recovery = inspection
+            interruptedModelWait = modelWait
+            interruptedMutationRecorded = mutationRecorded
+            if modelReadbackRequired {
+                conversationReadback = .session(id)
+            } else if conversationReadback?.sessionID == id {
+                conversationReadback = nil
+            }
             return true
         } catch AgentError.sessionNotFound {
             if generation == readGeneration {
-                if candidate == nil && snapshot == nil { sessionID = nil }
-                if errorMessage == nil { errorMessage = "대화를 찾지 못했어요. 이전 대화는 그대로 유지돼요." }
+                if conversationReadback?.sessionID == id {
+                    // Owner-confirmed absence is not a transport/read failure and
+                    // does not attest to the external outcome of the old request.
+                    clearConversation()
+                    errorMessage = "recovery.original_record_missing"
+                } else {
+                    if candidate == nil && snapshot == nil { sessionID = nil }
+                    if errorMessage == nil { errorMessage = "대화를 찾지 못했어요. 이전 대화는 그대로 유지돼요." }
+                }
             }
         } catch { if generation == readGeneration { errorMessage = error.localizedDescription } }
         return false
     }
 
-    private func readHistory(reset: Bool) async throws {
+    /// Evidence for the interrupted request, not a judgment about other tools or rollback.
+    static func confirmsInterruptedMutation(
+        in snapshot: SessionSnapshot, readEffect: (String) async throws -> EffectRecord?
+    ) async -> Bool {
+        guard snapshot.status == .failed, snapshot.failure?.code == "cancelled",
+              let boundary = snapshot.messages.lastIndex(where: { message in
+                  message.role == .user || (message.role == .assistant && message.toolCalls.isEmpty
+                      && !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+              }), snapshot.messages[boundary].role == .user else { return false }
+
+        var calls: [String: ToolCall] = [:]
+        var candidates: [(ToolCall, AgentMessage)] = []
+        for message in snapshot.messages.suffix(from: snapshot.messages.index(after: boundary)) {
+            if message.role == .assistant {
+                for call in message.toolCalls {
+                    guard calls.updateValue(call, forKey: call.id) == nil else { return false }
+                }
+            } else if message.role == .tool {
+                guard let id = message.toolCallID, let call = calls.removeValue(forKey: id),
+                      message.toolName == call.name else { return false }
+                // The runtime sets isError from its typed ToolResult. This only excludes
+                // failed results; it cannot attest to an effect without its owner receipt.
+                if message.metadata["isError"] == .bool(false) {
+                    candidates.append((call, message))
+                }
+            }
+        }
+
+        for (call, message) in candidates.reversed() {
+            guard !Task.isCancelled else { return false }
+            // Only mutating calls create toolCall receipts in the effect ledger.
+            guard let receipt = try? await readEffect(call.id), receipt.status == .completed,
+                  receipt.sessionID == snapshot.sessionID, receipt.scope == .toolCall,
+                  receipt.key == call.id, receipt.effectType == call.name,
+                  (try? receipt.input.decode(ToolCall.self)) == call,
+                  let stored = receipt.result?.objectValue?["message"],
+                  (try? stored.decode(AgentMessage.self)) == message else { continue }
+            return true
+        }
+        return false
+    }
+
+    private var historyScope: SessionMetadataScope {
+        .init(ownerKey: AgentManager.agentMetadataKey, ownerID: agentID,
+              attachmentKey: Self.contextMetadataKey, attachmentID: context?.id)
+    }
+
+    @discardableResult private func readHistory(
+        offset: Int = 0
+    ) async throws -> (firstOwned: SessionSummary?, nextOffset: Int?)? {
         historyGeneration += 1
         let generation = historyGeneration
-        let offset = reset ? 0 : historyOffset
-        let targetID = context?.id
+        let targetGeneration = contextGeneration
+        let scope = historyScope
         let storage = await manager.dataStore.storage
         let page = try await storage.sessions(limit: 50, offset: offset)
         var owned: [SessionSummary] = []
         for item in page {
             let state = try await storage.sessionState(id: item.sessionID)
-            let sameContext = state.metadata[Self.contextMetadataKey]?.objectValue?["id"]?.stringValue == targetID
-            if state.metadata[AgentManager.agentMetadataKey]?.stringValue == agentID && sameContext { owned.append(item) }
+            if scope.matches(state.metadata) { owned.append(item) }
         }
-        guard generation == historyGeneration, context?.id == targetID else { return }
-        if reset { recentSessions = owned }
+        guard !Task.isCancelled, generation == historyGeneration, contextGeneration == targetGeneration else { return nil }
+        if offset == 0 { recentSessions = owned }
         else {
             let known = Set(recentSessions.map(\.sessionID))
             recentSessions.append(contentsOf: owned.filter { !known.contains($0.sessionID) })
         }
         historyOffset = offset + page.count
         hasMoreHistory = page.count == 50
+        return (owned.first, hasMoreHistory ? historyOffset : nil)
     }
 
     public func loadMoreHistory() async {
-        guard !isBusy, hasMoreHistory else { return }
-        do { try await readHistory(reset: false) }
+        guard !isBusy, !isOpening, conversationReadback == nil, hasMoreHistory else { return }
+        do { try await readHistory(offset: historyOffset) }
         catch { settingsError = error.localizedDescription }
     }
 
@@ -666,12 +1058,10 @@ public final class AgentUIController {
         catch { settingsError = error.localizedDescription }
     }
 
-    var loadedSkillNames: Set<String> {
-        Set((snapshot?.messages ?? []).compactMap { message in
-            guard message.role == .tool, message.toolName == "load_skill",
-                  message.metadata["isError"] == .bool(false) else { return nil }
-            return message.metadata["skillName"]?.stringValue
-        })
+    func skillActivity(for answerID: String) -> AgentUIAnswerSkillActivity? {
+        guard !isBusy, !isOpening, !isConnecting, !isConversationReadOnly, !needsOutcomeCheck,
+              !isContextStale, let snapshot, let sessionID else { return nil }
+        return AgentUIAnswerSkillActivity.project(snapshot: snapshot, sessionID: sessionID, answerID: answerID)
     }
 
     func skillFiles(named name: String) async throws -> [SkillPackageFile] {
@@ -721,7 +1111,7 @@ public final class AgentUIController {
 
     private func beginProviderSelection(_ selection: ModelProviderSelection, continueRequest: Bool,
         openURL: @escaping @MainActor @Sendable (URL) async -> Bool) -> Task<Void, Never>? {
-        beginConnection(providerID: selection.providerID, continueRequest: continueRequest) {
+        beginConnection(providerID: selection.providerID, continueRequest: continueRequest, knownTarget: selection) {
             if try await self.manager.providerAvailability(providerID: selection.providerID) != .available,
                let actions = self.providerActions[selection.providerID] { try await actions.prepare(openURL) }
             return selection
@@ -808,9 +1198,16 @@ public final class AgentUIController {
         return nil
     }
 
-    private func beginConnection(providerID: String, continueRequest: Bool,
+    private func beginConnection(providerID: String, continueRequest: Bool, knownTarget: ModelProviderSelection? = nil,
         preparation: @escaping @MainActor () async throws -> ModelProviderSelection) -> Task<Void, Never>? {
-        guard admitsModelWork, !isBusy, !isConnecting, !isOpening, !isUpdatingTools, !needsOutcomeCheck else { return nil }
+        guard !isConversationReadOnly, admitsModelWork, !isBusy, !isConnecting, !isOpening,
+              !isUpdatingTools, !needsOutcomeCheck else { return nil }
+        if requiresOriginalModelForRetry {
+            guard let knownTarget, knownTarget == activeProviderSelection else {
+                connectionError = "Retry this request with the original model. Start a new conversation to choose another model."
+                return nil
+            }
+        }
         configurationGeneration += 1
         catalog.invalidateReads()
         isConnecting = true; connectionProviderID = providerID; connectionAttemptID = UUID()
@@ -845,7 +1242,13 @@ public final class AgentUIController {
                 if creating { try await createAgent(selection) }
                 else {
                     try await transitionConversationIfNeeded(to: selection)
-                    definition = try await manager.selectProvider(agentID: agentID, selection)
+                    // A user's explicit model choice must not silently revoke the
+                    // agent's previously granted automatic-admission policy.
+                    let preservesAutomaticAdmission =
+                        definition?.allowsAutomaticProviderSelection ?? automaticAdmissionEnabled
+                    definition = try await manager.selectProvider(
+                        agentID: agentID, selection,
+                        allowsAutomaticProviderSelection: preservesAutomaticAdmission)
                 }
                 let actual = try await readDefinition()
                 guard actual.provider == selection else { throw AgentError.persistenceFailure("처리 위치 저장 결과를 확인하지 못했습니다.") }
@@ -859,7 +1262,8 @@ public final class AgentUIController {
                 selectionNeedsReadback = false
                 // Existing committed history stays in the same durable session.
                 if continueRequest, context != target { errorMessage = "작업 대상이 바뀌었어요. 요청은 그대로 남겨 뒀어요." }
-                shouldContinue = continueRequest && context == target && requestedSession == sessionID
+                shouldContinue = continueRequest && firstTextSkill == nil && !requiresOriginalModelForRetry
+                    && context == target && requestedSession == sessionID
                     && requestedDraft == draft && matchesActiveSelection(selection) && !Task.isCancelled
             } catch {
                 if writeAttempted { selectionNeedsReadback = true }
