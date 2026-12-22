@@ -93,19 +93,38 @@ final class ConsumerUITests: XCTestCase {
 
     func testExistingChatGPTCompletedReply() throws {
         guard ProcessInfo.processInfo.environment["RUNO_CHATGPT_DEVICE_LIVE"] == "1" else { throw XCTSkip("Existing-account opt-in required") }
+        verifyLiveChat(existingChatGPT: true)
+    }
+
+    func testAppleIntelligenceTwoTurnReply() throws {
+        guard ProcessInfo.processInfo.environment["RUNO_APPLE_DEVICE_LIVE"] == "1" else { throw XCTSkip("Apple Intelligence opt-in required") }
+        verifyLiveChat(existingChatGPT: false)
+    }
+
+    private func verifyLiveChat(existingChatGPT: Bool) {
+        executionTimeAllowance = 400
+        let id = UUID().uuidString
+        let suffix = String(id.prefix(8))
+        let base = ["--test-run", "chat-" + id] + (existingChatGPT ? ["--use-existing-account"] : [])
+        let expectedEvent = existingChatGPT ? "verification-existing-chatgpt-completed" : "verification-two-turn-chat"
+        let expectedAnswer = existingChatGPT ? "RUNO-" + suffix : suffix
         let app = XCUIApplication()
-        app.launchArguments = ["--test-run", "chatgpt-lino-live-20261204", "--use-existing-account", "--existing-chatgpt-verification"]
+        app.launchArguments = base + [existingChatGPT ? "--existing-chatgpt-verification" : "--apple-chat-verification"]
         app.launch()
-        let completed = expectation(for: NSPredicate { _, _ in
-            app.staticTexts["runo.answer"].exists || app.staticTexts["consumer.existingAccountError"].exists
-        }, evaluatedWith: app)
-        wait(for: [completed], timeout: 120)
-        if app.staticTexts["consumer.existingAccountError"].exists {
-            throw XCTSkip("Existing account could not produce a reply; inspect the preserved account status/error. No sign-in was started.")
+        let verdict = app.staticTexts["consumer.chatVerification"]
+        XCTAssertTrue(verdict.waitForExistence(timeout: 300))
+        XCTAssertEqual(verdict.label, expectedEvent)
+        func readVisibleConversation() {
+            let answer = app.staticTexts["runo.answer"]
+            XCTAssertTrue(answer.waitForExistence(timeout: 30))
+            XCTAssertEqual(answer.label.trimmingCharacters(in: .whitespacesAndNewlines), expectedAnswer)
+            XCTAssertEqual(app.staticTexts.matching(identifier: "runo.userMessage").count, existingChatGPT ? 1 : 2)
         }
-        XCTAssertTrue(app.staticTexts["runo.answer"].exists, "Existing account must return a completed reply; no sign-in is started by this check.")
-        XCTAssertFalse(app.staticTexts["runo.answer"].label.isEmpty)
-        capture("lino-08-existing-chatgpt-response")
+        readVisibleConversation()
+        app.terminate()
+        app.launchArguments = base
+        app.launch()
+        readVisibleConversation()
     }
 
     private func requireLinoLive() throws {

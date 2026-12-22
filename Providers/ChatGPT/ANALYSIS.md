@@ -33,7 +33,7 @@ HTTP 작업은 `ready → streaming → finishing`을 따른다. 별도의 순�
 
 Text와 Image는 서로 의존하지 않는다. Account 공유는 인증 공유이며 model admission이나 Agent approval 공유가 아니다. 단일 HTTP invocation의 완료가 Account 전체의 모든 shared refresh 종료를 의미하지 않는다. `signOut()`은 credential invalidation과 refresh cancellation을 수행하지만 전역 네트워크 shutdown API가 아니다. 이 차이를 숨기는 global owner를 추가하지 않았다.
 
-기존 `stream`은 유지한다. 수명 소유가 필요한 caller는 `invocation`을 사용하고 조기 종료 시 cancel + wait를 수행한다. 기존 stream-only custom transport는 직접 stream 호출에 계속 사용 가능하나 관리형 서비스에는 `invocation` 구현이 필요하다. 기본 구현은 I/O 전에 기존 invalidConfiguration으로 실패한다. EOF를 가짜 native completion으로 변환하지 않는다.
+직접 `stream` 호출은 유지한다. `ChatGPTTransport` 구현체는 `stream`과 `invocation`을 모두 제공해야 하며 기본 `invocation`은 없다. 수명 소유가 필요한 소비자는 `invocation`을 사용하고 조기 종료 시 cancel + wait를 수행한다. EOF를 native completion으로 대신하지 않는다.
 
 ## 기능 현황
 

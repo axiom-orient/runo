@@ -2,6 +2,18 @@
 
 기존 `ChatGPTAccountSession`의 sign-in/PKCE/localhost callback/Keychain/refresh/sign-out을 소유하는 독립 Apple library입니다. Text·Image·ModelCore에 의존하지 않습니다. endpoint/profile와 공통 bounded transport는 service 경계에서 공유하지만 모델 선택·이미지 의미·Agent 실행을 소유하지 않습니다.
 
+## macOS 콜백 권한
+
+App Sandbox를 사용하는 macOS 앱은 로그인 콜백을 수신하는 실행 타깃의 Signing & Capabilities → App Sandbox → Network에서 Incoming Connections (Server)를 허용한다. 계정 서버에 나가는 요청은 Outgoing Connections (Client)가 필요하다. 배포본은 서명된 앱의 entitlement를 확인한다. SDK 라이브러리는 호스트나 테스트 실행기에 이 권한을 부여할 수 없다.
+
+```sh
+codesign -d --entitlements - /path/to/Host.app
+```
+
+[Apple의 수신 권한](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.server)과 [송신 권한](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.network.client)은 각각 TCP 연결을 시작하는 방향에 적용된다. 앱의 서명 설정과 관리형 실행 환경의 제한은 별도로 확인한다.
+
+리스너는 IPv4 루프백만 사용한다. 등록된 첫 포트 1455가 사용 중일 때만 1457을 시도한다. 권한 거부는 즉시 호스트에 알린다. 임의 포트, 외부 인터페이스, ATS 예외로 전환하지 않는다. [로컬 검증](../../../Agent/RunoPackage/docs/VERIFICATION.md#macos-웹과-계정-콜백)은 실제 로그인 없이 실행할 수 있다.
+
 ## 기존 로그인 사용
 
 ```swift
@@ -37,7 +49,7 @@ Text·Image는 `@_spi(Service)`의 opaque authorization lease를 사용합니다
 
 서비스는 `ChatGPTTransport.invocation`이 반환하는 events/cancel/waitForCompletion을 사용한다. production transport는 HTTP task 종료와 session 무효화를 모두 확인한 뒤 완료한다. 요청 실패는 events로, 로컬 완료 불명은 wait port로 전달한다.
 
-기존 stream-only custom transport는 직접 stream 호출과 source conformance를 유지한다. Account/Text/Image에 주입하려면 invocation을 구현해야 한다. 기본 invocation은 기존 invalidConfiguration으로 I/O 전에 거절한다. 단순 EOF/no-op을 completion이라고 선언하면 안 된다.
+사용자 정의 `ChatGPTTransport`는 직접 스트림을 쓰더라도 `stream`과 `invocation`을 모두 구현해야 한다. Account/Text/Image는 `invocation`으로 완료를 확인한다. 프로토콜은 `invocation` 기본 구현을 제공하지 않으며, 단순 EOF/no-op은 transport 완료 증거가 아니다.
 
 하나의 invocation 완료는 account 전체 종료가 아니다. signOut은 credential invalidation이며 모든 병행 서비스 작업의 자동 drain을 보장하지 않는다. host는 각 작업의 완료를 소유해야 한다.
 

@@ -4,6 +4,8 @@
 
 [현재 구현](docs/IMPLEMENTATION_STATUS.md) · [패키지와 버전](docs/PACKAGING.md) · [API](docs/API.md) · [구현 검토](docs/production/IMPLEMENTATION_REVIEW.md)
 
+[승인과 복구 예제](Examples/AgentExample/README.md)는 외부 계정 없이 실행할 수 있다. 작업 트리의 에이전트는 [스킬 조립](docs/API.md#스킬-실행과-도구-연결)과 [모델 없이 실행하는 핵심 검사](Agent/RunoPackage/docs/VERIFICATION.md)를 기준으로 확인한다. 아래 버전 기록과 [현재 출시 판단](docs/production/QUALIFICATION.md)의 적용 범위를 구분한다.
+
 - 모델 실행만 필요하면 Runtime과 해당 제공자를 선택한다. 채팅을 직접 조립할 때는 [RunoChatUI](UI/Chat/README.md), 기본 제공자를 함께 쓸 때는 [RunoUIIntegration](UI/Integration/README.md)을 사용한다.
 - 기본 조립에는 동의가 필요한 서버 경로가 포함된다. 기기 내 추론만 허용할 때는 `server: nil`과 `account: nil`을 사용한다. 기기 전용으로 제한한 데이터는 독립 Lino의 자동 경로로 보내지 않는다.
 - Agent가 승인·대화·복구를 관리한다. 지식 소유자는 하나만 지정한다. 제공자 제거와 외부 작업의 결과 확인은 별개다.

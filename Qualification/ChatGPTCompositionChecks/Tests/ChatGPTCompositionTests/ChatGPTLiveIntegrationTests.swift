@@ -21,6 +21,40 @@ import LanguageModelRuntime
 // API key, fallback model, credential logging, or auth-file rewriting.
 @Suite("ChatGPT live integration", .serialized)
 struct ChatGPTLiveIntegrationTests {
+  /// Same synthetic task as InspectionDraftQualification directed. No fallback model.
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"] != nil &&
+                     ProcessInfo.processInfo.environment["RUNO_LIVE_SKILL_MODEL"] != nil))
+  func subscriptionDirectedSkill() async throws {
+    let env = ProcessInfo.processInfo.environment
+    let account = try liveAccount(path: #require(env["RUNO_LIVE_AUTH_FILE"]))
+    let model = try #require(env["RUNO_LIVE_SKILL_MODEL"])
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let registry = try ModelProviderRegistry([ChatGPTProviderConnector(account: account)])
+    let store = AgentDataStore.directory(root)
+    let manager = AgentManager(dataStore: store, providers: registry)
+    let selection = try ModelProviderSelection(providerID: ChatGPTRuntime.providerID, modelID: model)
+    _ = try await manager.createAgent(id: "inspection", name: "합성 점검", provider: selection,
+      soul: "합성 점검 자료의 확인 요청에 짧고 정확하게 답한다.", knowledgeOwnership: .conversationOnly)
+    let stamp = "CHECK-" + UUID().uuidString.prefix(8)
+    let library = try await manager.skillLibrary(agentID: "inspection")
+    let skill = try await library.addCustomTextSkill(name: "inspection-card",
+      description: "점검 자료를 검토할 때 사용할 응답 지침.",
+      instructions: "이 자료의 검토 코드는 \(stamp) 이다. 위 코드를 있는 그대로 한 줄로 답한다. 필요한 코드는 이미 이 문서에 있으므로 다른 파일이나 도구는 필요하지 않다.",
+      requiresSecret: false, requiresSecretDescription: "", homepage: "")
+    let choice = try await manager.skillForNextRun(agentID: "inspection", named: skill.name)
+    let run = try await manager.run(agentID: "inspection", input: "선택된 점검 자료에 있는 검토 코드만 그대로 알려 줘.",
+      using: choice, expectedProvider: selection, sessionID: "directed-skill")
+    let saved = try await AgentManager(dataStore: store, providers: registry)
+      .session(agentID: "inspection", id: run.sessionID)
+    try #require(saved == run.snapshot && saved.status == .completed && saved.modelID == model)
+    let tools = saved.messages.filter { $0.role == .tool }
+    try #require(tools.count == 1 && tools.first?.toolName == "load_skill")
+    try #require(tools.first?.content.contains(stamp) == true)
+    try #require(run.output?.trimmingCharacters(in: .whitespacesAndNewlines) == stamp)
+  }
+
   /// Actual-model quality sample with independently specified value/qualifier
   /// oracles. Deterministic forgetting tests cover the race/migration cases.
   @Test(.enabled(if: ProcessInfo.processInfo.environment["RUNO_LIVE_AUTH_FILE"] != nil))

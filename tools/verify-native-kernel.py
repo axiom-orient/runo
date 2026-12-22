@@ -5,7 +5,7 @@ No production files or manifests are changed. Not a full package/Apple build.
 from pathlib import Path
 import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
 
-from apple_package_runner import run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
+from apple_package_runner import swift_testing_counts, run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
 ROOT=Path(__file__).resolve().parents[1]
 SOURCE=ROOT/'Agent/RunoPackage'
 parser = argparse.ArgumentParser(description=__doc__)
@@ -60,14 +60,16 @@ with tempfile.TemporaryDirectory(prefix='native-kernel-qualification-') as tempo
                 command += ['--filter', args.filter]
         returncode = run_package_command(
             command, work, log, timeout=600 if uses_xcode_ios_runner() and not args.host else 240)
+    output = (OUT/'native-kernel.log').read_text()
+    tests, skipped = swift_testing_counts(output)
     sqlite_diagnostics = [
-        line for line in (OUT/'native-kernel.log').read_text().splitlines()
+        line for line in output.splitlines()
         if 'BUG IN CLIENT OF libsqlite3.dylib:' in line and 'vnode unlinked while in use' in line
     ]
-    verification_code = returncode if returncode != 0 else (1 if sqlite_diagnostics else 0)
+    verification_code = returncode if returncode != 0 else (1 if sqlite_diagnostics or tests is None or tests <= skipped else 0)
     (OUT/'native-kernel.json').write_text(json.dumps({
       'status':'PASS' if verification_code==0 else 'FAIL',
-      'exitCode':returncode,
+      'exitCode':returncode, 'swiftTestingCount':tests, 'swiftTestingSkipped':skipped,
       'verificationExitCode':verification_code,
       'sqliteUnlinkDiagnostics':sqlite_diagnostics,
       'command':command,

@@ -16,8 +16,9 @@ reloads. It does not cancel or unload an independent embedding resident.
 
 Root consumers select `LiteRTProvider` and optionally `LiteRTEmbeddingProvider`. Leaf
 source consumers select both packages in one exported closure so they share LiteRTNative.
-Core/runtime/artifact/Hub manifests now declare macOS 13 for their Duration-based APIs;
-the concrete provider and root distribution retain macOS 15 / iOS 17 floors.
+Core/runtime/artifact/Hub manifests declare macOS 13 for their Duration-based APIs.
+The local `LiteRTProvider` package declares iOS 17 / macOS 15; the [root distribution](../../docs/PACKAGING.md#지원-버전과-기능)
+declares iOS 17 / macOS 26.
 
 ```sh
 swift test --package-path Providers/LiteRT -Xswiftc -warnings-as-errors

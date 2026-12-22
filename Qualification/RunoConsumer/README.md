@@ -12,9 +12,14 @@ host는 scene, 앱의 데이터/credential namespace와 실제 Account를 조립
 - `--unavailable-ui`: 준비 불가 UI. 인증 상태를 가짜 성공으로 만들지 않는다.
 - `--document-ui`: 별도 승인/effect fixture만 추가한다. 기본 화면에는 문서가 없다.
 - `--test-run <UUID>`: 테스트별 namespace. 제어된 namespace는 실제 계정 namespace를 바꾸지 않는다.
-- `--chat-verification`: 같은 공개 Controller로 실제 2회 대화와 동일 세션 유지를 검사한다. UI를 대체하거나 모델 응답을 만들어내지 않는다.
+- `--chat-verification`: 현재 선택한 제공자로 확인 코드를 보내고, 같은 세션에서 앞의 코드 일부를 다시 묻는다.
+- `--apple-chat-verification`: Apple Intelligence를 지정해 위 두 턴을 실행한다. `--existing-chatgpt-verification --use-existing-account`는 기존 계정의 ChatGPT 구독으로 첫 턴만 실행한다. 두 전용 경로는 별도의 검증 디렉터리를 사용한다. `--test-run chat-<새 UUID>`로 특정 실행을 식별할 수 있다.
 
 `report.json`은 실제 owner의 상태·PID·session/model·메시지 수를 기록한다. credential/OAuth URL/state/code/token·계정 식별자는 기록하지 않는다. 기본 실행은 공통 `.onDevice(...)` 조립의 Apple·QAD·MLX·LiteRT와 선택형 실제 ChatGPT provider를 사용한다. 현재 상태는 [실행 범위](../../docs/production/QUALIFICATION.md)에서 확인한다.
+
+검증 앱은 전송 전에 해당 실행 폴더에 `chat-verification-*.json`을 한 번 생성한다. 같은 폴더·검증 모드에서 실행을 다시 요청하면 재전송을 거절한다. 생성 이후 중단으로 `started`가 남으면 해당 시도의 결과는 미확정이다. 성공 기록은 UI 컨트롤러의 결과와 새 저장소 핸들로 읽은 대화를 대조한 후에만 쓴다. 기록에는 합성 확인 코드와 대조한 세션·판본·모델·응답 ID가 남는다. 실제 답이 요청과 다르면 `verification-answer-mismatch`로 기록한다.
+
+실기기의 UI 관찰은 `RUNO_APPLE_DEVICE_LIVE=1` 또는 `RUNO_CHATGPT_DEVICE_LIVE=1`로 해당 검사를 선택한다. 화면의 정확한 답과 사용자 메시지 수를 확인하고, 검증 인수를 뺀 채 앱을 종료·재실행해 같은 대화를 다시 읽는다. 계정 연결 실패·응답 시간 초과·오답은 선택한 검사에서 실패로 남는다.
 
 `testLFM3QADRealTwoTurnChat`은 테스트 러너 환경의 `RUNO_QAD_DEVICE_LIVE=1`을 명시한 물리 기기 실행만 허용한다. 기본 실행은 skip이며 자동 모델 다운로드·로그인을 하지 않는다. 이전 QAD 기기 기록은 [현재 소스의 통과 근거](../../docs/production/QUALIFICATION.md)로 사용하지 않는다.
 

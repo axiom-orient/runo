@@ -115,6 +115,8 @@ Text와 Image는 Account를 공유할 수 있지만 서로를 필수 의존하�
 
 새 adapter는 source contract, activation 조건, resource owner, cancellation/completion, partial effect, capability declaration, 실제 qualification 경계를 제시해야 한다. public API 이름 이동은 [API_MAPPING](API.md), 지속적인 결정은 [ADR](adr/0005-runtime-and-effect-boundaries.md)을 따른다.
 
+[AppActions · WebActions · VoiceInput 개발 계획](ACTION_LIBRARIES.md)은 세 독립 Swift 패키지의 설계안과 호스트가 실제 앱 동작을 관찰해 에이전트에 돌려주는 절차를 다룬다.
+
 ## ChatGPT의 완료 경계
 
 `ModelClientInvocation → ChatGPTSSEInvocation → ChatGPTTransportInvocation`은 서로의 하위 작업을 소유하고 join하는 handle이다. 별도의 runtime/queue가 아니다. URLSession task-complete와 session-invalidated receipt가 모두 관측되어야 transport completion이 확정된다. credential/catalog 공유는 Account/TextSession의 기존 책임이며 Image와 Text를 연결하는 실행 dependency가 아니다.

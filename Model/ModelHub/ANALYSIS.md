@@ -25,7 +25,7 @@ installer는 immutable backends 목록만 소유한다. 다운로드 progress는
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| 주소·선택·설치 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 실제 ModelHub 10 tests | [model-hub.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-hub.log) |
+| 주소·선택·설치 계약 | PUBLIC_LIBRARY | SATISFIED | 과거 baseline — 제어된 backend로 주소·선택·설치 계약 확인 | [model-hub.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-hub.log) |
 | 취소 전 효과 차단·설치 후 결과 보존 | PUBLIC_LIBRARY | SATISFIED | PASS — 신규 5 tests | [HubImportBoundaryTests.swift](Tests/ModelHubTests/HubImportBoundaryTests.swift) |
 | installAndLoad 부분 효과 | PUBLIC_LIBRARY | PARTIAL | source trace — install 성공 후 makeRuntime 실패 시 tuple 미반환; disk rollback 없음 | HubModelInstaller.installAndLoad |
 | 실제 Hub 다운로드·provider load | REACHABLE | UNKNOWN | NOT_RUN — network/model/native backend | [HubModelInstaller.swift](Sources/ModelHub/HubModelInstaller.swift) |
@@ -37,6 +37,8 @@ installer는 immutable backends 목록만 소유한다. 다운로드 progress는
 이미 install된 결과의 취소 후 보존 test는 수정 전부터 통과했고 계속 유지했다. 반환 검증 실패가 disk rollback을 의미하지 않는다. 잘못된 backend 반환 뒤 자동 재시도는 하지 않는다.
 
 ## Gap·검증·근거
+
+저장소 루트에서 `swift test --package-path Model/ModelHub -Xswiftc -warnings-as-errors`로 현재 leaf를 검증한다. 과거 로그는 현재 판본의 재실행 결과가 아니다.
 
 후보 inspection은 controlled backend fixture로 검증했다. 실제 remote download byte 수·revision 재해석·provider 설치의 crash recovery는 각 native backend gate다. 새 progress task, cache 또는 retry policy를 만들지 않았다.
 

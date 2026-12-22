@@ -6,11 +6,10 @@ import hashlib
 import json
 import os
 import platform
-import re
 import subprocess
 import tempfile
 
-from apple_package_runner import run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
+from apple_package_runner import swift_testing_counts, run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('NATIVEAI_VERIFICATION_OUTPUT', ROOT / 'docs/verification/current')).resolve()
@@ -39,11 +38,10 @@ def hashes(package):
             and not set(p.parts) & {'.build', '.swiftpm', '.git'}
             and (p.name == 'Package.swift' or 'Sources' in p.parts or 'Tests' in p.parts)}
 
-def swift_testing_count(text):
-    """Count each Swift Testing process once. Ignore nested suites and XCTest summaries."""
-    starts = text.count('Test run started.')
-    totals = re.findall(r'\bTest run with (\d+) tests? (?:in \d+ suites? )?passed\b', text)
-    return sum(map(int, totals)) if starts and len(totals) == starts else None
+def test_counts(text):
+    total, skipped = swift_testing_counts(text)
+    executed = total - skipped if total is not None and total >= skipped else None
+    return {"swiftTestingCount": total, "swiftTestingSkipped": skipped, "swiftTestingExecuted": executed}
 
 
 def run(scratch, host=False):
@@ -62,14 +60,16 @@ def run(scratch, host=False):
         with (OUT / (name + '.log')).open('w') as log:
             code = run_package_command(command, package, log, timeout=TIMEOUT_SECONDS)
         text = (OUT / (name + '.log')).read_text()
-        tests = swift_testing_count(text)
-        skipped = len(re.findall(r'(?m)^➜ Test [^\n]+ skipped\b', text))
-        passed = code == 0 and (verb == 'build' or (tests is not None and tests > skipped))
+        counts = test_counts(text)
+        executed = counts["swiftTestingExecuted"]
+        passed = code == 0 and (verb == "build" or bool(executed))
         entry = {'name': name, 'status': 'PASS' if passed else 'FAIL', 'exitCode': code,
-                 'command': command, 'cwd': str(package), 'scope': scope, 'swiftTestingCount': tests,
-                 'swiftTestingSkipped': skipped, 'sourceHashes': source_hashes}
+                 'command': command, 'cwd': str(package), 'scope': scope, **counts,
+                 'sourceHashes': source_hashes}
         results.append(entry)
-        print(name, entry['status'], entry['swiftTestingCount'], flush=True)
+        detail = "build" if verb == "build" else (
+            f"executed={executed if executed is not None else 'unknown'} skipped={counts['swiftTestingSkipped']}")
+        print(name, entry['status'], detail, flush=True)
     result = {'status': 'PASS' if all(r['status'] == 'PASS' for r in results) else 'FAIL',
               'platform': platform.platform(),
               'swift': subprocess.run(['swift', '--version'], capture_output=True, text=True, check=True).stdout.strip(),

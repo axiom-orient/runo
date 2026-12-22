@@ -18,9 +18,11 @@ final class ConsumerHost {
     private let fixtureStore: ConsumerDocumentStore?
     private var reportGeneration = 0
     private var verificationStarted = false
+    private var verificationAttempt: (url: URL, code: String, provider: String)?
     private var selectionEvidence: [String: Bool] = [:]
     private(set) var fixtureWrites: Int?
     private(set) var verificationSameSession: Bool?
+    private(set) var verificationEvent: String?
     private(set) var error: String?
 
     private init(controller: AgentUIController, account: ChatGPTAccountSession, reportURL: URL,
@@ -40,8 +42,11 @@ final class ConsumerHost {
             let ownedRoot = URL.applicationSupportDirectory.appendingPathComponent("NativeAgentConsumer/" + owned)
             if FileManager.default.fileExists(atPath: ownedRoot.path) { try FileManager.default.removeItem(at: ownedRoot) }
         }
-        let run = cleanup ? existingRun : (explicitRun ?? existingRun)
-        let accountRun = args.contains("--use-existing-account") ? existingRun : run
+        let existingChatGPT = args.contains("--existing-chatgpt-verification")
+        let providerProbe = existingChatGPT || args.contains("--apple-chat-verification")
+        let run = cleanup ? existingRun : (explicitRun ?? (providerProbe ? "probe-" + UUID().uuidString : existingRun))
+        let useExistingAccount = args.contains("--use-existing-account") || (existingChatGPT && explicitRun == nil)
+        let accountRun = useExistingAccount ? existingRun : run
         guard run.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), run.count < 100 else { throw CocoaError(.fileWriteInvalidFileName) }
         let base = URL.applicationSupportDirectory.appendingPathComponent("NativeAgentConsumer/" + run)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -91,7 +96,7 @@ final class ConsumerHost {
         #endif
         let host = ConsumerHost(controller: controller, account: account, reportURL: base.appendingPathComponent("report.json"),
                                 controlled: controlled, fixtureStore: fixtureStore, fixtureWrites: fixtureWrites)
-        if !controlled, args.contains("--chat-verification") {
+        if !controlled, !providerProbe, args.contains("--chat-verification") {
             UserDefaults.standard.set(run, forKey: "NativeAgentConsumer.activeLiveNamespace")
         }
         await host.recordState(event: "created")
@@ -114,43 +119,91 @@ final class ConsumerHost {
             return
         }
         let existingChatGPT = arguments.contains("--existing-chatgpt-verification")
-        guard !verificationStarted, arguments.contains("--chat-verification") || existingChatGPT else { return }
+        let apple = arguments.contains("--apple-chat-verification")
+        guard !verificationStarted, arguments.contains("--chat-verification") || existingChatGPT || apple else { return }
         verificationStarted = true
-        while controller.isOpening { try? await Task.sleep(for: .milliseconds(20)) }
+        guard !controlled else { await finishVerification("verification-controlled"); return }
+        guard await waitWhile({ controller.isOpening }) else { await finishVerification("verification-open-timeout"); return }
         if controller.definition == nil { await controller.open() }
-        if existingChatGPT {
-            do {
-                // The existing connector refreshes its own account; this never begins a new sign-in.
-                _ = try await controller.manager.modelCatalog(providerID: "chatgpt.subscription")
-                await controller.refresh()
-                controller.selectProvider(try ModelProviderSelection(providerID: "chatgpt.subscription"), openURL: { _ in false })
-                while controller.isConnecting { try await Task.sleep(for: .milliseconds(20)) }
-                guard controller.currentProvider?.id == "chatgpt.subscription", controller.availability == .available else {
-                    await recordState(event: "verification-existing-account-unavailable"); return
+        guard !controller.needsOutcomeCheck, !controller.isBusy, !controller.isConnecting else {
+            await finishVerification("verification-session-occupied"); return
+        }
+        let requested = existingChatGPT ? "chatgpt.subscription" : (apple ? "apple.foundation-models" : nil)
+        do {
+            if let requested {
+                // Existing-account observation must never start an interactive authorization.
+                if existingChatGPT { _ = try await controller.manager.modelCatalog(providerID: requested) }
+                guard try await controller.manager.providerAvailability(providerID: requested) == .available else {
+                    await finishVerification("verification-provider-unavailable"); return
                 }
-            } catch {
-                self.error = error.localizedDescription
-                controller.reportSettingsError(error)
-                await recordState(event: "verification-existing-account-unavailable"); return
+                _ = try await controller.manager.selectProvider(agentID: controller.agentID, .init(providerID: requested))
+                await controller.open()
             }
             controller.newTask()
-            controller.draft = "안녕이라고만 답해 주세요."
-            controller.submit()
-            _ = await awaitIdle()
-            await recordState(event: "verification-existing-chatgpt-completed")
-            return
+            guard controller.snapshot == nil, let provider = controller.currentProvider?.id,
+                  requested == nil || requested == provider, controller.availability == .available else {
+                await finishVerification("verification-provider-unavailable"); return
+            }
+            let folder = reportURL.deletingLastPathComponent()
+            let id = UUID(uuidString: String(folder.lastPathComponent.suffix(36))) ?? UUID()
+            let suffix = String(id.uuidString.prefix(8))
+            let code = "RUNO-" + suffix
+            let marker = folder.appendingPathComponent("chat-verification-" + (requested ?? "selected") + ".json")
+            let started = ["event": "started", "code": code, "provider": provider]
+            do { try JSONEncoder().encode(started).write(to: marker, options: .withoutOverwriting) }
+            catch let error as CocoaError where error.code == .fileWriteFileExists {
+                await finishVerification("verification-already-attempted"); return
+            }
+            verificationAttempt = (marker, code, provider)
+            let first = ChatObservation(prompt: "확인 코드 " + code + "만 그대로 답해 주세요.", answer: code)
+            guard let original = try await observe(first, previous: nil, provider: provider) else { return }
+            if existingChatGPT { await finishVerification("verification-existing-chatgpt-completed", snapshot: original); return }
+            let second = ChatObservation(prompt: "직전 확인 코드에서 RUNO-를 뺀 나머지만 답해 주세요.", answer: suffix)
+            guard let final = try await observe(second, previous: original, provider: provider) else { return }
+            verificationSameSession = true
+            await finishVerification("verification-two-turn-chat", snapshot: final)
+        } catch {
+            self.error = error.localizedDescription
+            await finishVerification("verification-failed")
         }
-        guard controller.availability == .available else { await recordState(event: "verification-unavailable"); return }
-        controller.newTask()
-        controller.draft = "안녕하세요. 한 문장으로 자기소개해 주세요."
+    }
+
+    private func observe(_ task: ChatObservation, previous: SessionSnapshot?, provider: String) async throws -> SessionSnapshot? {
+        guard controller.snapshot == previous, controller.currentProvider?.id == provider else {
+            await finishVerification("verification-session-changed"); return nil
+        }
+        controller.draft = task.prompt
+        guard controller.canSubmit else { await finishVerification("verification-submit-blocked"); return nil }
         controller.submit()
-        guard await awaitIdle(), controller.snapshot?.status == .completed else { await recordState(event: "verification-first-failed"); return }
-        let first = controller.snapshot?.sessionID
-        controller.draft = "방금 답변을 더 짧게 해 주세요."
-        controller.submit()
-        guard await awaitIdle() else { return }
-        verificationSameSession = first != nil && first == controller.snapshot?.sessionID
-        await recordState(event: "verification-two-turn-chat")
+        guard await awaitIdle() else { await finishVerification("verification-response-timeout"); return nil }
+        guard !controller.needsOutcomeCheck, controller.errorMessage == nil, controller.connectionError == nil,
+              let displayed = controller.snapshot else { await finishVerification("verification-no-completed-turn"); return nil }
+        let root = reportURL.deletingLastPathComponent().appendingPathComponent("agent")
+        let stored = try await AgentDataStore.directory(root).storage.session(id: displayed.sessionID)
+        guard controller.snapshot == displayed, controller.currentProvider?.id == provider else {
+            await finishVerification("verification-session-changed"); return nil
+        }
+        switch task.evaluate(displayed: displayed, stored: stored, previous: previous, provider: provider) {
+        case .matched: return stored
+        case .differentAnswer: await finishVerification("verification-answer-mismatch", snapshot: stored)
+        case .unconfirmed: await finishVerification("verification-turn-unconfirmed")
+        }
+        return nil
+    }
+
+    private func finishVerification(_ event: String, snapshot: SessionSnapshot? = nil) async {
+        var result = event
+        if let attempt = verificationAttempt {
+            let receipt = ["event": event, "code": attempt.code,
+                           "requestedProvider": attempt.provider, "provider": snapshot?.providerID ?? "", "model": snapshot?.modelID ?? "",
+                           "session": snapshot?.sessionID ?? "", "revision": snapshot.map { String($0.revision) } ?? "",
+                           "reply": snapshot?.messages.last(where: { $0.role == .assistant })?.id ?? ""]
+            do { try JSONEncoder().encode(receipt).write(to: attempt.url, options: .atomic) }
+            catch { self.error = error.localizedDescription; result = "verification-evidence-write-failed" }
+            verificationAttempt = nil
+        }
+        verificationEvent = result
+        await recordState(event: result)
     }
     private func verifySelectionOnce() async {
         guard !verificationStarted else { return }
@@ -208,11 +261,15 @@ final class ConsumerHost {
     }
 
     private func awaitIdle() async -> Bool {
+        await waitWhile { controller.isBusy }
+    }
+
+    private func waitWhile(_ pending: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(120))
-        while controller.isBusy, ContinuousClock.now < deadline {
+        while pending(), ContinuousClock.now < deadline {
             do { try await Task.sleep(for: .milliseconds(30)) } catch { return false }
         }
-        return !controller.isBusy
+        return !Task.isCancelled && !pending()
     }
 
     func recordState(event: String) async {
@@ -248,6 +305,7 @@ final class ConsumerHost {
            let fields = try? JSONSerialization.jsonObject(with: data) { value["providerTransitions"] = fields }
         if let fixtureWrites { value["fixtureDocumentWrites"] = fixtureWrites }
         if let verificationSameSession { value["verificationSameSession"] = verificationSameSession }
+        if let verificationEvent { value["verificationEvent"] = verificationEvent }
         do {
             switch try await account.status() {
             case .ready: value["accountStatus"] = "ready"

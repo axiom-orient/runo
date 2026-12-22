@@ -1,0 +1,38 @@
+name: Runo macOS native checks
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check WebKit and loopback without account credentials
+        run: python3 tools/verify-macos-native.py --output "$RUNNER_TEMP/native"
+      - name: Observe note approval and process recovery
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          swift build --package-path Examples/AgentExample --product AgentExample
+          bin=$(swift build --package-path Examples/AgentExample --show-bin-path)
+          python3 tools/observe-agent.py "$bin/AgentExample" "$RUNNER_TEMP/notes"
+      - name: Render and interact with a local page
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: swift run --package-path Qualification/ResponsePolicies BrowserInteraction "$RUNNER_TEMP/browser"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native
+            ${{ runner.temp }}/notes/observations.jsonl
+            ${{ runner.temp }}/browser
+          if-no-files-found: error
+          retention-days: 7

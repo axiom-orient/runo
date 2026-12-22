@@ -11,6 +11,10 @@ let package = Package(
   ],
   targets: [
     .executableTarget(
+      name: "BrowserInteraction",
+      dependencies: [.product(name: "RunoBrowser", package: "RunoPackage")]
+    ),
+    .executableTarget(
       name: "InspectionDraftQualification",
       dependencies: [
         .product(name: "LanguageModelRuntime", package: "LanguageModelRuntime"),

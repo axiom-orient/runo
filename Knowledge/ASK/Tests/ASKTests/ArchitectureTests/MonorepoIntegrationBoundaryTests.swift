@@ -21,7 +21,7 @@ struct FunctionalPackageBoundaryTests {
         "MarkdownWiki": [],
         "ASKFoundationModels": ["ASK"],
         "ASKMCP": ["ASK", "KnowledgeCore"],
-        "ASKAgentTools": ["ASK", "Runo", "LanguageModelCore"],
+        "ASKAgentTools": ["ASK", "RunoPackage", "LanguageModelCore"],
     ]
 
     @Test

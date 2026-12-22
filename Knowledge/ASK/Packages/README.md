@@ -20,6 +20,7 @@
 | [HWPDocument](HWPDocument/Package.swift) | `HWPDocument` | HWP5/HWPX parsing, layout와 export. PageIndex 기본 ingestion과 자동 결합되지 않는다. |
 | [SourceCapture](SourceCapture/Package.swift) | `SourceCapture` | HTTP/HTML capture를 staging 경계로 제공. Trusted direct runtime API는 별도 effect surface다. |
 | [MarkdownWiki](MarkdownWiki/Package.swift) | `MarkdownWiki` | 직접 파일을 편집하는 wiki의 단일 product. 별도 package를 직접 의존하며 journal-derived wiki와 상태·쓰기 계약이 다르다. |
+| [ASKAgentTools](ASKAgentTools/Package.swift) | `ASKAgentTools` | `ASK`, `RunoDomain`, `LanguageModelCore`를 연결하는 선택 어댑터. 호스트가 고정한 쿼리와 변경 계획을 도구로 투영한다. 지식과 영수증은 ASK, 승인과 실행 원장은 Runo가 맡는다. |
 | [ASKMCP](ASKMCP/Package.swift) | `ASKMCP`, `ask-mcp`, `ask-mcp-http` | 외부 MCP adapter와 executables. Read-only가 기본이고 staging은 proposal/repair/rebuild/DecisionMemory effects를 허용하지만 bundled commit과 approval은 숨긴다. Full은 operator identity가 필요하다. HTTP는 loopback에 bind하며 bearer token 미설정 시 해당 loopback endpoint는 allow-all authorization을 사용한다. |
 | [ASKFoundationModels](ASKFoundationModels/Package.swift) | `ASKFoundationModels` | Apple Foundation Models 기반 선택 observation tools; canonical knowledge writer가 아니다. |
 | [ASKTutor](ASKTutor/Package.swift) | `ASKTutor` | ASK-backed learner/session/practice/evaluation/plan domain. 자세한 사용 예는 [ASKTutor 안내](ASKTutor/README.md). |

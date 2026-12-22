@@ -22,11 +22,15 @@ let access = try await registry.acquireRuntime(
 defer { /* async scope에서 try await access.release() */ }
 ```
 
-Shared connector는 `.borrowed(runtime)`을 반환한다. Legacy/operation-owned connector는 기본 `.owned(runtime)` semantics를 유지한다. Borrowed caller는 raw `runtime.shutdown()`으로 host lifetime을 탈취해서는 안 된다.
+Shared connector는 `.borrowed(runtime)`, operation-owned connector는 `.owned(runtime)`을 반환한다. `access.runtime`은 실행 전용 `ModelRuntimeExecution`으로, 예약·실행과 해당 run의 취소만 할 수 있다. `access.release()`는 owned runtime만 닫는다. runtime 전체 취소·종료는 raw `ModelRuntime`을 가진 소유자가 맡는다.
 
 `LocalBackend.shutdown()`은 runtime drain을 먼저 join하고 그 다음 resident release를 수행한다. drain/release 실패는 successful close가 아니며 resources를 failed/quarantined 상태로 유지한다.
 
 `ModelClientWithOwnedInvocation`은 buffered provider가 producer cancellation과 native completion을 runtime에 증명할 수 있게 하는 선택 contract다. stream EOF만으로 native drain 완료를 가정하지 않는다.
+
+## 제공자 등록의 수명
+
+준비·목록·획득은 시작한 등록에 묶인다. 같은 제공자 ID를 등록 해제하고 다시 등록하면 이전 성공 응답을 반환하지 않고 `.sourceUnavailable`로 종료한다. 교체가 준비 중에 일어나면 이전 제공자의 획득을 시작하지 않는다. 획득 중이었다면 늦게 반환된 owned 실행만 종료하고 borrowed 실행은 호스트에 남긴다. 종료 실패는 그대로 반환한다. 이미 전달한 실행과 다른 제공자의 등록에는 영향을 주지 않는다.
 
 ## 검증
 

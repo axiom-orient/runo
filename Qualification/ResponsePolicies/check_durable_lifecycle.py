@@ -37,22 +37,27 @@ def main():
                             raise RuntimeError('real model delta interruption boundary not observed')
                         time.sleep(.02)
                     child.kill()
-                    assert child.wait(timeout=5) == -signal.SIGKILL
+                    if child.wait(timeout=5) != -signal.SIGKILL:
+                        raise RuntimeError('writer did not terminate at the observed model delta')
                     record['interruption'] = 'SIGKILL after first actual model delta'
                     with sqlite3.connect(f'file:{root / "native-agent.sqlite3"}?mode=ro', uri=True) as db:
                         started = db.execute("SELECT effect_key FROM session_effects WHERE scope='model_invocation' AND status='started'").fetchall()
-                        assert len(started) == 1, started
+                        if len(started) != 1:
+                            raise RuntimeError('expected one unfinished invocation')
                         stored = [json.loads(row[0]) for row in db.execute('SELECT payload FROM session_messages ORDER BY ordinal')]
                         expected = json.loads((root / 'expected.json').read_text())['messages']
-                        assert stored[:len(expected)] == expected
+                        if not expected or stored[:len(expected)] != expected:
+                            raise RuntimeError('stored transcript lost its committed prefix')
                         state = db.execute('SELECT status,revision FROM sessions').fetchone()
-                        assert state[0] == 'running', state
+                        if state is None or state[0] != 'running':
+                            raise RuntimeError('interrupted session is not running')
                         (root / 'interrupted-readback.json').write_text(json.dumps({
                             'invocationID': started[0][0], 'status': state[0], 'revision': state[1],
                             'retained_prefix_messages': len(expected), 'stored_messages': len(stored),
                             'prefix_all_json_fields_equal': True}, indent=2))
                 else:
-                    assert child.wait(timeout=90) == 0, mode
+                    if child.wait(timeout=90) != 0:
+                        raise RuntimeError(f'{mode} did not complete')
             finally:
                 if child.poll() is None:
                     child.kill()

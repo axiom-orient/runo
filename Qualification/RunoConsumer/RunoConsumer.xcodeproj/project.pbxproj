@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		85B523EF401B48F6906C2410 /* ChatObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5282CD407AA461497F43D10 /* ChatObservation.swift */; };
 		1B62CF23B85E9A8FBA24700D /* ConsumerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1B042FB34073C5DC79DD6C /* ConsumerUITests.swift */; };
 		2339A0D7CB657A2A304D407B /* ChatGPTAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */; };
 		2C2666547EF53689C46A3A69 /* DocumentFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9441EF0251AEF4399D03CABE /* DocumentFixture.swift */; };
@@ -32,6 +33,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F5282CD407AA461497F43D10 /* ChatObservation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatObservation.swift; sourceTree = "<group>"; };
 		23C03BCB761DE406909B62F4 /* ConsumerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHost.swift; sourceTree = "<group>"; };
 		26942069D215E9D2C08152EF /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
 		36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlledClient.swift; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 			isa = PBXGroup;
 			children = (
 				26942069D215E9D2C08152EF /* ConsumerApp.swift */,
+				F5282CD407AA461497F43D10 /* ChatObservation.swift */,
 				23C03BCB761DE406909B62F4 /* ConsumerHost.swift */,
 				36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */,
 				9441EF0251AEF4399D03CABE /* DocumentFixture.swift */,
@@ -217,6 +220,7 @@
 				E86F4BC428316656D3E2F83E /* ConsumerHost.swift in Sources */,
 				DC38B836D1305452FA49258D /* ControlledClient.swift in Sources */,
 				2C2666547EF53689C46A3A69 /* DocumentFixture.swift in Sources */,
+				85B523EF401B48F6906C2410 /* ChatObservation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

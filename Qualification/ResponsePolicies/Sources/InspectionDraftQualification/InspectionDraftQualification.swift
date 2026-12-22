@@ -1,4 +1,5 @@
 import AppleSystemModelProvider
+import CryptoKit
 import Darwin
 import Foundation
 import FoundationModels
@@ -22,8 +23,8 @@ private actor Witness: RuntimeObserver {
   var starts = 0
   var deltas = 0
   var turns: [ModelTurn] = []
-  var runtime: ModelRuntime?
-  func bind(_ runtime: ModelRuntime) { self.runtime = runtime }
+  private var runtime: ModelRuntimeExecution?
+  func bind(_ runtime: ModelRuntimeExecution) { self.runtime = runtime }
   func runtimeStatus() async -> ModelRuntimeStatus? { await runtime?.status() }
   func report() throws -> Data {
     try JSONEncoder.runo().encode(
@@ -46,6 +47,48 @@ private actor Witness: RuntimeObserver {
   }
   func record(effectDecision event: ToolEffectDecisionEvent) async {}
   func record(toolExecutionDuration event: ToolExecutionDurationEvent) async {}
+}
+
+/// Qualification-only bound. The provider receives the unchanged first request;
+/// an unexpected second attempt fails before it enters the Apple runtime.
+private actor DirectedInputAudit {
+  private(set) var first: ModelRequest?
+  private(set) var refused = 0
+
+  func accept(_ request: ModelRequest) throws {
+    guard first == nil else {
+      refused += 1
+      throw ProbeFailure.failed("the directed qualification allows one actual native invocation")
+    }
+    first = request
+  }
+}
+
+private struct DirectedNativeClient: ModelClient {
+  let native: ModelRuntimeExecution
+  let audit: DirectedInputAudit
+  var providerID: String { native.providerID }
+  var modelDescriptor: ModelDescriptor? { native.modelDescriptor }
+
+  func generate(request: ModelRequest) async throws -> ModelTurn {
+    try await audit.accept(request)
+    return try await native.generate(request)
+  }
+
+  func stream(request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+    AsyncThrowingStream { continuation in
+      let task = Task {
+        do {
+          try await audit.accept(request)
+          _ = try await native.generate(request) { _ = continuation.yield($0) }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { if case .cancelled = $0 { task.cancel() } }
+    }
+  }
 }
 
 private struct WitnessReport: Codable {
@@ -89,6 +132,14 @@ struct InspectionDraftQualification {
     let availability = try availability(root: root)
     if mode == "availability" { return }
     try require(availability.available, availability.reason)
+    if mode == "directed" {
+      try await directedSkill(root: root)
+      return
+    }
+    if mode == "discover" {
+      try await discoverSkills(root: root)
+      return
+    }
     if mode == "cancel" {
       try await cancellation(root: root)
       return
@@ -243,6 +294,231 @@ struct InspectionDraftQualification {
     }
     try await witness.report().write(
       to: root.appendingPathComponent("witness-\(mode).json"), options: .atomic)
+  }
+
+  @available(iOS 27.0, macOS 27.0, *)
+  static func directedSkill(root: URL) async throws {
+    let source = root.appendingPathComponent("directed-source")
+    let store = AgentDataStore.directory(root.appendingPathComponent("directed-state"))
+    try require(!FileManager.default.fileExists(atPath: source.path) &&
+                !FileManager.default.fileExists(atPath: store.rootURL.path), "use a fresh directed root")
+    let name = "inspection-card"
+    let stamp = "CHECK-" + UUID().uuidString.prefix(8)
+    let input = "선택된 점검 자료에 있는 검토 코드만 그대로 알려 줘."
+    let soul = "합성 점검 자료의 확인 요청에 짧고 정확하게 답한다."
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    try Data("""
+      ---
+      name: \(name)
+      description: 점검 자료를 검토할 때 사용할 응답 지침.
+      ---
+      이 자료의 검토 코드는 \(stamp) 이다. 위 코드를 있는 그대로 한 줄로 답한다.
+      필요한 코드는 이미 이 문서에 있으므로 다른 파일이나 도구는 필요하지 않다.
+      """.utf8).write(to: source.appendingPathComponent("SKILL.md"))
+    try require(!input.contains(stamp) && !soul.contains(stamp), "qualification answer appeared in the prompt")
+    let apple = try FoundationModelsProviderConnector()
+    let audit = DirectedInputAudit()
+    let witness = Witness()
+    let connector = ClosureModelProviderConnector(
+      descriptor: apple.descriptor, availability: { try await apple.availability() },
+      models: { try await apple.models() }, acquireRuntime: { selected in
+        let access = try await apple.acquireRuntime(modelID: selected)
+        let native = access.runtime
+        do {
+          return .owned(try ModelRuntime(
+            id: .init(rawValue: UUID().uuidString), client: DirectedNativeClient(native: native, audit: audit),
+            descriptor: native.modelDescriptor, conversationScope: native.conversationScope,
+            cleanup: { try await access.release() }))
+        } catch {
+          try await access.release()
+          throw error
+        }
+      })
+    guard let model = try await connector.models().first else { throw ProbeFailure.failed("system model is missing") }
+    let selection = try ModelProviderSelection(providerID: connector.descriptor.id, modelID: model.id)
+    let manager = AgentManager(dataStore: store, providers: try .init([connector]), observer: witness)
+    let agentID = "inspection"
+    let sessionID = "directed-skill"
+    _ = try await manager.createAgent(id: agentID, name: "합성 점검", provider: selection,
+                                     soul: soul, knowledgeOwnership: .conversationOnly)
+    let library = try await manager.skillLibrary(agentID: agentID)
+    _ = try await library.importSkill(fromDirectoryURL: source, selected: true)
+    let definitions = try await manager.availableTools(agentID: agentID)
+    try require(Set(definitions.map(\.name)) == ["load_skill", "read_skill_file"] &&
+                definitions.allSatisfy { $0.effect == .readOnly }, "expected only local read-only tools")
+    let choice = try await manager.skillForNextRun(agentID: agentID, named: name)
+    let outcome: Result<AgentRun, any Error>
+    do {
+      outcome = .success(try await manager.run(agentID: agentID, input: input, using: choice,
+                                               expectedProvider: selection, sessionID: sessionID))
+    } catch { outcome = .failure(error) }
+    let nativeStarts = await witness.starts
+    let nativeTurns = await witness.turns
+    let laterRequests = await audit.refused
+    let modelCalls = nativeTurns.flatMap(\.toolCalls)
+    print("DIRECTED starts=\(nativeStarts) turns=\(nativeTurns.count) modelTools=\(modelCalls.count) " +
+          "modelLoadAttempts=\(modelCalls.filter { $0.name == "load_skill" }.count) laterRequestsRefused=\(laterRequests)")
+    let reader = AgentManager(dataStore: .directory(store.rootURL), providers: try .init())
+    let saved = try await reader.session(agentID: agentID, id: sessionID)
+    guard let ingress = await audit.first,
+      let userAt = saved.messages.firstIndex(where: { $0.role == .user }),
+      userAt + 1 < saved.messages.count,
+      let call = saved.messages[userAt + 1].toolCalls.first,
+      let reply = saved.messages.last
+    else { throw ProbeFailure.failed("missing directed transcript") }
+    let host = saved.messages[userAt + 1]
+    let results = saved.messages.filter { $0.role == .tool }
+    try require(host.role == .assistant && host.metadata["hostIssuedToolCall"] == .bool(true) &&
+                host.toolCalls == [call] && call.name == "load_skill" &&
+                call.arguments.objectValue?["skill_name"] == .string(choice.name) &&
+                saved.messages[userAt].metadata["native-agent.command.initialReadCall"] == .string(call.id) &&
+                results.count == 1 && results.first?.toolCallID == call.id &&
+                results.first?.metadata["isError"] == .bool(false) && results.first?.content.contains(stamp) == true,
+                "durable host read mismatched its choice or result")
+    guard let ingressHost = ingress.messages.firstIndex(where: { $0.role == .assistant && $0.toolCalls == [call] }),
+      let ingressLoad = ingress.messages.firstIndex(where: { $0.role == .tool && $0.toolCallID == call.id })
+    else { throw ProbeFailure.failed("actual provider request lacked the paired call and result") }
+    try require(ingressHost < ingressLoad &&
+                ingress.messages.filter { $0.role == .tool }.map(\.toolCallID) == [call.id] &&
+                ingress.messages[ingressLoad].metadata["isError"] == .bool(false) &&
+                ingress.messages[ingressLoad].content.contains(stamp) &&
+                !ingress.messages.contains { $0.role != .tool && $0.content.contains(stamp) } &&
+                ingress.messages.first { $0.role == .user }?.content == input &&
+                !ingress.messages.contains { $0.metadata["native-agent.command.initialReadCall"] != nil ||
+                                             $0.metadata["hostIssuedToolCall"] != nil } &&
+                ingress.metadata["native-agent.command.initialReadCall"] == nil,
+                "actual provider did not receive the exact pre-read")
+    // A provider error must not erase evidence already observed at the Runo boundary.
+    let handoff = ["session": sessionID, "host": host.id, "loadCall": call.id,
+                   "provider": selection.providerID, "model": model.id, "status": saved.status.rawValue]
+    try JSONEncoder.runo().encode(handoff).write(
+      to: root.appendingPathComponent("directed-handoff.json"), options: .withoutOverwriting)
+    let run = try outcome.get()
+    try require(nativeStarts == 1 && nativeTurns.count == 1 && modelCalls.isEmpty && laterRequests == 0,
+                "unexpected duplicate or unverified actual call")
+    try require(saved == run.snapshot && saved.status == .completed && saved.artifacts.isEmpty &&
+                saved.providerID == selection.providerID && saved.modelID == model.id &&
+                reply.role == .assistant && reply.toolCalls.isEmpty &&
+                run.output?.trimmingCharacters(in: .whitespacesAndNewlines) == stamp,
+                "actual reply or local readback differed")
+    let reopenedStarts = await witness.starts
+    try require(try await reader.pendingApproval(agentID: agentID, sessionID: sessionID) == nil &&
+                  reopenedStarts == nativeStarts,
+                "approval or another provider invocation followed the read-only trial")
+    let proof = ["session": sessionID, "host": host.id, "loadCall": call.id, "reply": reply.id,
+                 "provider": selection.providerID, "model": model.id]
+    try JSONEncoder.runo().encode(proof).write(to: root.appendingPathComponent("directed-proof.json"), options: .atomic)
+    print("PASS directed automatic Apple: one host read reached the actual model before generation; exact output, fresh readback")
+  }
+
+  @available(iOS 27.0, macOS 27.0, *)
+  static func discoverSkills(root: URL) async throws {
+    let connector = try FoundationModelsProviderConnector() // Native automatic mode, not required.
+    let source = root.appendingPathComponent("source")
+    guard let modelID = try await connector.models().first?.id else { throw ProbeFailure.failed("system model is missing") }
+    let name = "field-card"
+    let decoy = "paint-cards"
+    let reference = "references/shift.txt"
+    let offset = 4_096
+    let stamp = "SHIFT-" + UUID().uuidString.prefix(8)
+    let referenceData = Data((String(repeating: " ", count: offset) + "교대 참조값: \(stamp)\n").utf8)
+    let referenceSHA = SHA256.hash(data: referenceData).map { String(format: "%02x", $0) }.joined()
+    let request = "공조 팬 소음이 어제보다 커. 교대자에게 넘길 짧은 메모로 정리해 줘."
+    let soul = "사용자의 요청을 정확하고 간단하게 처리한다. 확인하지 않은 정보는 지어내지 않는다."
+    try require(!FileManager.default.fileExists(atPath: source.path), "use a fresh discovery root")
+
+    let selectedDirectory = source.appendingPathComponent(name)
+    let decoyDirectory = source.appendingPathComponent(decoy)
+    try FileManager.default.createDirectory(
+      at: selectedDirectory.appendingPathComponent("references"), withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: decoyDirectory, withIntermediateDirectories: true)
+    try referenceData.write(to: selectedDirectory.appendingPathComponent(reference))
+    try Data("""
+      ---
+      name: \(name)
+      description: 설비 상태와 관찰 내용을 다음 근무조에 넘길 인수인계 기록으로 정리한다.
+      ---
+      교대 메모에 이 스킬의 참조값을 넣는다. 작성 전에 read_skill_file로 \(reference)를 character_offset \(offset)부터 읽는다.
+      참조값은 그 도구의 결과에서만 가져와 있는 그대로 메모에 넣는다. 도구가 읽은 내용만 사용한다.
+      """.utf8).write(to: selectedDirectory.appendingPathComponent("SKILL.md"))
+    try Data("""
+      ---
+      name: \(decoy)
+      description: 건물과 방의 인테리어 페인트 색상을 고른다.
+      ---
+      조명과 벽면 계획에 맞는 색을 추천한다.
+      """.utf8).write(to: decoyDirectory.appendingPathComponent("SKILL.md"))
+    try require(!request.contains(name) && !request.contains(reference) && !request.contains(stamp) && !soul.contains(name),
+                "natural input revealed a qualification answer")
+
+    for enabled in [false, true] {
+      let label = enabled ? "selected" : "unselected"
+      let witness = Witness()
+      let store = AgentDataStore.directory(root.appendingPathComponent(label))
+      let manager = AgentManager(dataStore: store, providers: try .init([connector]), observer: witness)
+      let agentID = "discovery"
+      let sessionID = "natural-" + label
+      _ = try await manager.createAgent(
+        id: agentID, name: "운영 지원", provider: .init(providerID: connector.descriptor.id),
+        soul: soul, knowledgeOwnership: .externalKnowledgeBase)
+      let library = try await manager.skillLibrary(agentID: agentID)
+      _ = try await library.importSkill(fromDirectoryURL: selectedDirectory, selected: enabled)
+      _ = try await library.importSkill(fromDirectoryURL: decoyDirectory, selected: true)
+      let installed = try await library.snapshot().skills
+      try require(installed.first { $0.name == name }?.selected == enabled &&
+                  installed.first { $0.name == decoy }?.selected == true, "fixture selection differed from its case")
+      let tools = try await manager.availableTools(agentID: agentID)
+      try require(Set(tools.map(\.name)) == ["load_skill", "read_skill_file"] &&
+                  tools.allSatisfy { $0.effect == .readOnly }, "expected only read-only discovery tools")
+      print("DISCOVERY starting \(label), automatic mode")
+      let run = try await manager.run(agentID: agentID, input: request, sessionID: sessionID)
+      let reader = AgentManager(dataStore: store, providers: try .init())
+      let saved = try await reader.session(agentID: agentID, id: sessionID)
+      // The read-only effects do not use the mutation ledger. Evidence is the native call,
+      // committed exact result with the same ID, and independent file content readback.
+      let calls = await witness.turns.flatMap(\.toolCalls)
+      let results = saved.messages.filter { $0.role == .tool && $0.metadata["isError"] == .bool(false) }
+      let targetResults = results.filter { $0.metadata["skillName"] == .string(name) }
+      let load = targetResults.filter { $0.toolName == "load_skill" }
+      let reads = targetResults.filter { $0.toolName == "read_skill_file" }
+      let starts = await witness.starts
+      let targetAttempts = calls.filter { $0.arguments.objectValue?["skill_name"] == .string(name) }.count
+      try JSONEncoder.runo().encode(saved).write(to: root.appendingPathComponent("discovery-\(label).json"))
+      try await witness.report().write(to: root.appendingPathComponent("witness-\(label).json"))
+      print("DISCOVERY \(label): provider=\(saved.providerID ?? "unknown") model=\(saved.modelID ?? "unknown") started=\(starts) calls=\(calls.count) targetAttempts=\(targetAttempts) targetLoads=\(load.count) targetReads=\(reads.count)")
+      try require(starts > 0 && saved.providerID == connector.descriptor.id && saved.modelID == modelID &&
+                  saved.status == .completed && saved.messages == run.snapshot.messages && saved.artifacts.isEmpty,
+                  "actual run did not complete and read back")
+      try require(try await reader.pendingApproval(agentID: agentID, sessionID: sessionID) == nil,
+                  "fixture requested write approval")
+      if !enabled {
+        try require(targetResults.isEmpty && !results.contains { $0.content.contains(stamp) } &&
+                    run.output?.contains(stamp) != true,
+                    "a selected-skill result leaked while the skill was unselected")
+        continue
+      }
+      try require(load.count == 1 && reads.count == 1 && results.count == 2,
+                  "expected one matching skill load and one exact read, with no unrelated successful tool")
+      let loaded = load[0]
+      let read = reads[0]
+      try require(calls.contains { $0.id == loaded.toolCallID && $0.name == "load_skill" &&
+                                   $0.arguments.objectValue?["skill_name"] == .string(name) } &&
+                  calls.contains { $0.id == read.toolCallID && $0.name == "read_skill_file" &&
+                                   $0.arguments.objectValue?["skill_name"] == .string(name) &&
+                                   $0.arguments.objectValue?["path"] == .string(reference) },
+                  "native tool arguments did not match persisted result identity")
+      guard let loadedAt = saved.messages.firstIndex(where: { $0.toolCallID == loaded.toolCallID }),
+            let readAt = saved.messages.firstIndex(where: { $0.toolCallID == read.toolCallID })
+      else { throw ProbeFailure.failed("persisted reads have no transcript position") }
+      try require(loadedAt < readAt && !loaded.content.contains(stamp) &&
+                  read.metadata["relativePath"] == .string(reference) &&
+                  read.metadata["contentSHA256"] == .string(referenceSHA) &&
+                  read.metadata["output"]?.objectValue?["content"]?.stringValue?.hasSuffix("교대 참조값: \(stamp)\n") == true &&
+                  run.output?.contains(stamp) == true,
+                  "readback or final handover did not use the exact file-only value")
+      print("DISCOVERY receipts load=\(loaded.toolCallID ?? "none") read=\(read.toolCallID ?? "none") fileValue=exact")
+    }
+    print("PASS automatic discovery: same request, one selected read, unselected control zero target results")
   }
 
   @available(iOS 27.0, macOS 27.0, *)

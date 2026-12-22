@@ -29,7 +29,7 @@
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| 공통 값·schema·generation 계약 | PUBLIC_LIBRARY | SATISFIED | PASS — 실제 Core 56 tests; provider I/O는 N/A | Tests/LanguageModelCoreTests |
+| 공통 값·schema·generation 계약 | PUBLIC_LIBRARY | SATISFIED | 과거 baseline — 공통 값·schema·generation; provider I/O는 범위 밖 | [model-core.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-core.log); [leaf tests](Tests/LanguageModelCoreTests) |
 | 숫자 bridge·정수 경계 | PUBLIC_LIBRARY | SATISFIED | PASS — 수정 전 trap/실패 및 신규 6 tests | [JSONNumericBoundaryTests.swift](Tests/LanguageModelCoreTests/JSONNumericBoundaryTests.swift) |
 | UTF-8 진단 길이 제한 | PUBLIC_LIBRARY | SATISFIED | PASS — 신규 3 tests; 4096-byte 경계 | [FailureMessageBoundaryTests.swift](Tests/LanguageModelCoreTests/FailureMessageBoundaryTests.swift) |
 | 구체 provider native settlement | ABSENT_IN_SCOPE | UNKNOWN | N/A — Core가 실행하지 않음 | [ModelClientInvocation.swift](Sources/LanguageModelCore/Contracts/ModelClientInvocation.swift) |
@@ -43,6 +43,8 @@
 **F03 / 수정.** 4096 bytes에 정확히 맞는 UTF-8 문자까지 잘라 전체 진단이 fallback 문자열로 교체됨 → 2/3/4-byte 경계 재현 → continuation-byte만 보는 절단 → 원인 메시지 유실 → 유효한 UTF-8 prefix까지만 줄인다. public error 의미·한도는 바꾸지 않았다.
 
 ## Gap·검증·근거
+
+저장소 루트에서 `swift test --package-path Model/LanguageModelCore -Xswiftc -warnings-as-errors`로 현재 leaf를 검증한다. 과거 로그는 현재 판본의 재실행 결과가 아니다.
 
 새 테스트는 production 변환 함수를 직접 호출한다. 외부 서비스 성공을 증명하는 mock은 없다. 구조화 생성·audio·Apple generic API parity는 이 package의 추가 구현으로 간주하지 않는다. `ModelDescriptor.validateGenerationContract`를 새 registry/Hub 경계에서 재사용했으며 schema 정본을 복제하지 않았다.
 

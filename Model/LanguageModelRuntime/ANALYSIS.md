@@ -36,7 +36,7 @@
 
 | 기능 | 연결 상태 | 계약 충족 상태 | 검증·적용 범위 | 근거 |
 |---|---|---|---|---|
-| admission·event·terminal·drain 상태 머신 | REACHABLE | SATISFIED | PASS — Runtime 98 controlled contract tests | [model-runtime.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-runtime.log) |
+| admission·event·terminal·drain 상태 머신 | REACHABLE | SATISFIED | 과거 baseline — 합성 provider로 admission·terminal·drain 계약 확인 | [model-runtime.log](https://github.com/axiom-orient/runo/blob/7961c61a5de0121679f757ac552c7fb3bb432b22/docs/verification/imported-baseline/production-refactor-20260920/model-runtime.log) |
 | conversation commit/rollback/stale 차단 | REACHABLE | SATISFIED | PASS — Runtime tests; native provider에는 별도 gate | [ModelSession.swift](Sources/LanguageModelRuntime/ModelSession.swift) |
 | façade 위임 | PUBLIC_LIBRARY | SATISFIED | PASS — façade 3 tests; 독립 state/I/O 없음 | [LanguageModelSession.swift](https://github.com/axiom-orient/runo/blob/v0.2.3/Model/NativeLanguageModels/Sources/NativeLanguageModels/LanguageModelSession.swift) |
 | 취소된 registry 획득 | REACHABLE | SATISFIED | PASS — 신규 7 회귀 tests | [ProviderAcquisitionCancellationTests.swift](Tests/LanguageModelRuntimeTests/ProviderAcquisitionCancellationTests.swift) |
@@ -51,5 +51,7 @@
 **F07 / 제약.** 캐시된 runtime을 consumer가 직접 shutdown하면 store가 자동 회복/recreate하지 않는다. 현행 public 반환형을 유지한다. host가 store/session shutdown 순서를 소유하는 규칙을 문서화했으며, 재생성 정책 추가는 결정 필요다.
 
 ## Gap·검증·근거
+
+저장소 루트에서 `swift test --package-path Model/LanguageModelRuntime -Xswiftc -warnings-as-errors`로 현재 leaf를 검증한다. 과거 로그는 현재 판본의 재실행 결과가 아니다.
 
 회귀는 deterministic actor gate로 취소 순서를 고정한다. Core+Runtime 실제 module을 사용하지만 probe client는 scheduler/contract 검증용이다. native loader/OS 과거 PASS를 승계하지 않는다. public function/type signature와 기존 state enum은 변경하지 않았다. registry cancellation에서 cleanup error를 보존하는 순서를 유지해야 한다.

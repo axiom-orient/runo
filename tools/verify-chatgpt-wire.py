@@ -9,7 +9,6 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -17,7 +16,7 @@ import tempfile
 import threading
 import traceback
 
-from apple_package_runner import run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
+from apple_package_runner import swift_testing_counts, run_package_command, swift_package_command, uses_xcode_ios_runner, xcodebuild_command
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('NATIVEAI_VERIFICATION_OUTPUT', ROOT / 'docs/verification/current')).resolve()
@@ -29,6 +28,10 @@ MODULES = {
 TESTS = ['ChatGPTAccountPayloadTests.swift', 'ChatGPTImageErrorTests.swift',
          'ChatGPTWireBoundaryTests.swift', 'ChatGPTTransportLifecycleTests.swift', 'ChatGPTURLSessionTests.swift']
 TIMEOUT_SECONDS = 600 if uses_xcode_ios_runner() else 240
+
+class LoopbackUnavailable(Exception):
+    pass
+
 
 @contextmanager
 def http_fixture():
@@ -99,7 +102,10 @@ def http_fixture():
                 fixture_errors.append(traceback.format_exc())
             super().handle_error(request, client_address)
 
-    server = Server(('127.0.0.1', 0), Handler)
+    try:
+        server = Server(('127.0.0.1', 0), Handler)
+    except PermissionError as error:
+        raise LoopbackUnavailable("Permission denied binding the local HTTP fixture.") from error
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -148,22 +154,30 @@ let strict: [SwiftSetting] = [.swiftLanguageMode(.v6), .enableUpcomingFeature("E
         command = xcodebuild_command(work, 'test', work/'.derived-data')
     else:
         command = swift_package_command(work, 'test')
-    with http_fixture() as (url, requests, fixture_errors):
-        environment = {**os.environ, 'NATIVEAI_HTTP_FIXTURE_URL': url}
-        if uses_xcode_ios_runner() and not host:
-            environment['TEST_RUNNER_NATIVEAI_HTTP_FIXTURE_URL'] = url
-        with (OUT/'chatgpt-wire.log').open('w') as log:
-            code = run_package_command(
-                command, work, log, timeout=TIMEOUT_SECONDS, environment=environment)
+    try:
+        with http_fixture() as (url, requests, fixture_errors):
+            environment = {**os.environ, 'NATIVEAI_HTTP_FIXTURE_URL': url}
+            if uses_xcode_ios_runner() and not host:
+                environment['TEST_RUNNER_NATIVEAI_HTTP_FIXTURE_URL'] = url
+            with (OUT/'chatgpt-wire.log').open('w') as log:
+                code = run_package_command(
+                    command, work, log, timeout=TIMEOUT_SECONDS, environment=environment)
+    except LoopbackUnavailable as error:
+        (OUT/'chatgpt-wire.log').write_text(str(error) + '\n')
+        report = {'status': 'SKIPPED_ENV', 'exitCode': 1, 'command': command, 'cwd': str(work),
+                  'scope': files, 'swiftTestingCount': 0, 'reason': str(error), 'testCommandStarted': False}
+        (OUT/'chatgpt-wire.json').write_text(json.dumps(report, indent=2) + '\n')
+        print(str(error), flush=True)
+        return 1
     forbidden = [p for p in requests if p in ('/redirect-target', '/must-not-dispatch')]
     text = (OUT/'chatgpt-wire.log').read_text()
-    counts = re.findall(r'Test run with (\d+) tests? .*passed', text)
+    tests, skipped = swift_testing_counts(text)
     required_paths = {'/ok', '/stall', '/large', '/chunked-large', '/truncated', '/redirect', '/sse'}
     missing_paths = sorted(required_paths - set(requests))
     report = {
-        'status': 'PASS' if code == 0 and not forbidden and not fixture_errors and not missing_paths else 'FAIL',
+        'status': 'PASS' if code == 0 and tests is not None and tests > skipped and not forbidden and not fixture_errors and not missing_paths else 'FAIL',
         'exitCode': code, 'command': command, 'cwd': str(work),
-        'swiftTestingCount': int(counts[-1]) if counts else None,
+        'swiftTestingCount': tests, 'swiftTestingSkipped': skipped,
         'scope': files,
         'localHTTP': {'requests': requests, 'forbiddenDispatches': forbidden, 'fixtureErrors': fixture_errors, 'missingRequiredPaths': missing_paths,
                       'mechanism': 'Production URLSessionChatGPTTransport + local HTTP sockets; no URLProtocol replacement.'},

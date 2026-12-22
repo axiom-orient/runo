@@ -1,6 +1,9 @@
 """Run package checks on the host or the single permitted existing iOS Simulator."""
 
+from __future__ import annotations
+
 from functools import lru_cache
+import re
 import json
 import os
 from pathlib import Path
@@ -10,13 +13,23 @@ import subprocess
 import tempfile
 
 
+def swift_testing_counts(text: str) -> tuple[int | None, int]:
+    """Count completed Swift Testing runs only. A build or empty filter proves no tests."""
+    starts = text.count("Test run started.")
+    totals = re.findall(r"\bTest run with (\d+) tests? (?:in \d+ suites? )?passed\b", text)
+    skipped = len(re.findall(r"(?m)^.*?➜ Test [^\n]+ skipped\b", text))
+    return (sum(map(int, totals)) if starts and len(totals) == starts else None, skipped)
+
+
 def uses_xcode_ios_runner() -> bool:
     return platform.system() == "Darwin"
 
 
 @lru_cache(maxsize=1)
 def ios_destination() -> str:
-    permitted_id = "B462783D-86CD-46ED-8C12-E147F20A65C1"
+    permitted_id = os.environ.get("RUNO_IOS_SIMULATOR_UDID", "")
+    if not re.fullmatch(r"[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}", permitted_id):
+        raise ValueError("Set RUNO_IOS_SIMULATOR_UDID to the approved local simulator UDID.")
     permitted_runtime = "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
     explicit = os.environ.get("NATIVEAI_IOS_DESTINATION")
     if explicit:
@@ -32,7 +45,9 @@ def ios_destination() -> str:
         timeout=30,
     )
     devices = json.loads(result.stdout).get("devices", {})
-    if not any(device.get("udid") == permitted_id and device.get("isAvailable", True)
+    if not any(device.get("udid") == permitted_id
+               and device.get("deviceTypeIdentifier") == "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max"
+               and device.get("isAvailable") is True
                for device in devices.get(permitted_runtime, [])):
         raise RuntimeError("The permitted iOS 26.5 Simulator is unavailable; no device was created.")
     return f"platform=iOS Simulator,id={permitted_id}"

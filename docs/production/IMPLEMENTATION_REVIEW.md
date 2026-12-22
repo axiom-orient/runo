@@ -1,5 +1,48 @@
 # Runo 구현 검토
 
+## 2026-12-21 · 소비자의 성공 판정
+
+실제 승인으로 만들어진 SQLite를 공개 Agent로 조회하자 다른 호출 ID가 같은 영수증을 돌려줬다. 직접 실행과 재시작 복구가 [같은 조회 함수](../../Agent/RunoPackage/Sources/RunoExecution/Tools/ToolEffectLedger.swift)를 사용하도록 고쳤다. 공백만 있는 값은 거부한다. 저장소가 반환한 세션·범위·키도 확인한다. [SQLite 저장](../../Agent/RunoPackage/Sources/RunoStore/SQLite/StoreSQLiteConnection.swift)은 문자열의 UTF-8 바이트 길이를 보존한다. 예전 저장 키와 영수증 본문이 불일치하면 조회와 추가 쓰기를 중단한다. [SQLite 바인딩 명세](https://www.sqlite.org/c3ref/bind_blob.html)
+
+독립 리뷰에서 채팅 검증이 응답 시간 초과를 무시하고 이전 답변을 새 구독 응답으로 셀 수 있음을 확인했다. [소비 앱](../../Qualification/RunoConsumer/App/ConsumerHost.swift)은 요청한 제공자와 새 코드로 한 번만 전송한다. [대화 판정](../../Qualification/RunoConsumer/App/ChatObservation.swift)은 별도 저장소 조회, 최초 시스템 지침, 변경되지 않은 이전 메시지와 실제 추가된 턴을 확인한다. 검증한 스냅샷의 응답 ID를 영수증에 쓴 뒤 화면에 완료를 표시한다. 답 불일치만으로 원인을 공급자에 귀속하지 않는다.
+
+메모 소비 예제의 충돌에서 발견한 임시 파일을 정리했다. 기존 파일과 결과 미확정 쓰기를 보존한다. Python 최적화에서도 실제 모델 검증기의 자식 종료 대기와 원장 대조가 실행되도록 고쳤다. 대조 결과와 실기기 미실행 범위는 [출시 판단](QUALIFICATION.md)에 기록했다.
+## 2026-12-20 · 브라우저 요청별 종료
+
+수정 전에는 취소된 작업에서도 탐색 제출 함수가 실행됐다. 제출 함수가 nil을 반환하자 취소가 탐색 실패로 바뀌었다. [Swift의 취소 처리](https://developer.apple.com/documentation/swift/withtaskcancellationhandler(operation:oncancel:isolation:))와 [WKNavigation의 요청 식별](https://developer.apple.com/documentation/webkit/wknavigation)을 기준으로 다음 단위를 분리했다.
+
+| 단위 | 판단 기준 | 검증할 반례 |
+| --- | --- | --- |
+| [탐색 대기](../../Agent/RunoPackage/Sources/RunoBrowser/BrowserNavigationWait.swift) | 요청마다 별도 객체가 대기와 타이머를 소유한다. 첫 종료에서 참조를 지운다. | 완료된 A의 취소와 시간 초과가 같은 뷰의 B를 중지하지 않는다. |
+| [탐색 위임](../../Agent/RunoPackage/Sources/RunoBrowser/BrowserNavigationDelegate.swift) | 완료·실패 통지는 현재 WKNavigation과 동일해야 한다. | nil 또는 이전 요청의 완료 통지로 새 탐색을 확정하지 않는다. |
+| [스크립트](../../Agent/RunoPackage/Sources/RunoBrowser/BrowserJavaScriptRunner.swift) | 접수된 호출 ID의 첫 결과만 처리한다. 대기를 비운 뒤 중단을 알린다. | 중복 취소와 순서가 뒤바뀐 프로세스 종료 통지는 교체를 한 번만 요청한다. 제출 전 취소와 값 변환 오류는 제외한다. |
+| [세션](../../Agent/RunoPackage/Sources/RunoBrowser/BrowserSession.swift) | 세션이 교체 여부를 소유한다. 공개 중지 요청은 각 대기를 닫고 WebKit을 중지한다. | 중지 중에 스크립트 취소가 다시 중지를 요청해도 중첩 호출을 막는다. |
+| [스냅샷](../../Agent/RunoPackage/Sources/RunoBrowser/BrowserSnapshotRunner.swift) | 취소를 확인한 뒤 촬영을 요청한다. 완료는 원래 요청 ID에만 전달한다. | 취소된 촬영은 제출하지 않고 이전 이미지로 다음 촬영을 완료하지 않는다. |
+
+[중단 시험](../../Agent/RunoPackage/Tests/RunoBrowserTests/BrowserInterruptionTests.swift)은 콜백의 순서를 제어한다. [실제 페이지 시험](../../Agent/RunoPackage/Tests/RunoBrowserTests/BrowserWebKitTests.swift)은 시간 초과와 교체 오류의 종류까지 검사한다. [WebKit 중지](https://developer.apple.com/documentation/webkit/wkwebview/stoploading())만으로 이미 제출한 동작이 취소됐다고 판정하지 않는다.
+
+## 2026-12-20 · 웹 스킬의 종료 경계
+
+[Swift 작업 그룹](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0304-structured-concurrency.md)은 자식 작업의 종료를 기다린다. [WebKit 비동기 호출](https://developer.apple.com/documentation/webkit/wkwebview/callasyncjavascript(_:arguments:in:in:completionhandler:))은 Promise의 결과를 기다릴 수 있다. 탐색 중지만으로 스크립트 응답을 보장할 수 없다.
+
+| 단계와 책임 | 유지할 조건 | 실패 처리 |
+| --- | --- | --- |
+| [실행](../../Agent/RunoPackage/Sources/RunoSkillsWeb/Execution/WebKitExecutor.swift) | 실행마다 새 웹뷰를 쓴다. 탐색과 호출에 하나의 제한 시간을 적용한다. | 대기를 해제하고 자식 작업의 종료를 기다린다. 시간 초과 후 자동 재실행하지 않는다. |
+| [탐색](../../Agent/RunoPackage/Sources/RunoSkillsWeb/Execution/WebKitNavigationBox.swift) | 문서 로드, 정책 확인, 진입점 확인, 호출 순서를 지킨다. | 정책 위반과 프로세스 종료는 진행 중인 대기를 실패시킨다. |
+| [스크립트 대기](../../Agent/RunoPackage/Sources/RunoSkillsWeb/Execution/WebKitScriptEvaluation.swift) | 현재 호출 ID만 결과를 받는다. 메인 액터에서 대기 상태를 먼저 비운다. | 늦거나 중복된 응답을 버린다. Swift 대기 해제는 네이티브 실행 종료 증거가 아니다. |
+| [회귀 시험](../../Agent/RunoPackage/Tests/RunoSkillsWebTests/SkillsWebKitTests.swift) | 대기 등록과 실제 JavaScript 진입을 구분한다. | Promise 안에서 보낸 메시지를 받기 전에는 시간 초과만으로 통과하지 않는다. |
+| [계정 시험](../../Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/LocalhostCallbackServerTests.swift) | 시작 전 취소와 콜백 대기 취소는 각각 CancellationError여야 한다. | 다른 오류는 실패다. 시작 중에는 준비 완료가 취소보다 앞설 수 있다. 두 경우 모두 종료 확인 후 같은 포트를 다시 쓸 수 있어야 한다. |
+
+## 2026-12-20 · 실행 결과 전달
+
+| 경계 | 확인한 문제 | 수정과 근거 |
+| --- | --- | --- |
+| 스킬 → 도구 | 잘못된 스크립트 이름을 기본 파일로 해석하거나 취소된 동작을 호출할 수 있었다. | [인자 검증](../../Agent/RunoPackage/Sources/RunoSkills/Models/SkillToolCallArguments.swift)과 호출 직전 취소 검사를 적용했다. |
+| 도구 → Apple | 본문만 전달해 다음 위치와 오류 여부가 사라졌다. | [Apple 도구 이력](../../Providers/AppleSystemModel/Sources/AppleSystemModelProvider/FoundationModelsClient+Tools.swift)에서 공통 결과 변환을 사용한다. 기존 호출 ID와 도구 역할을 유지한다. |
+| 저장 기록 → 채팅 | 형식이 맞는 해시와 일부 필드만으로 읽기 성공을 표시할 수 있었다. | [페이지 계산과 검증](../../Agent/RunoPackage/Sources/RunoSkills/Runtime/SkillSupportingFileRead.swift)이 같은 범위 규칙을 사용한다. |
+
+[통합 시험](../../Agent/RunoPackage/Tests/RunoSkillsTests/SkillAgentIntegrationTests.swift)은 모델에 전달할 결과에서 다음 위치를 읽어 한글과 이모지가 섞인 파일을 복원한다. 실제 모델의 도구 선택 품질은 [출시 판단](QUALIFICATION.md)에서 별도로 관리한다.
+
 ## SwiftPM 0.2.3
 
 [공동 이력](../../Agent/RunoPersona/README.md#관계와-회상)을 회상 한 건과 분리했다. 같은 주제만 회상하는 경우나 이전 장소에서 다시 만난 경우에는 회상 한 건으로 두 사람의 최근 활동을 판단할 수 없다. 앱은 허용된 이력에서 주제와 최근 시각을 읽고 자체 기준으로 관계 변화를 결정한다.

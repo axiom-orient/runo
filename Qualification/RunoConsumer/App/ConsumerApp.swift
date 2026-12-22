@@ -18,6 +18,9 @@ struct RunoConsumerApp: App {
                         }
                     }
                             .safeAreaInset(edge: .top, spacing: 0) {
+                                if let event = host.verificationEvent {
+                                    Text(verbatim: event).font(.caption2).accessibilityIdentifier("consumer.chatVerification")
+                                }
                                 if arguments.contains("--existing-chatgpt-verification"), let error = host.error {
                                     Text(error).font(.caption).accessibilityIdentifier("consumer.existingAccountError")
                                 }
