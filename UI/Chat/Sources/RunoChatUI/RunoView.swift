@@ -24,7 +24,7 @@ public struct RunoView: View {
     private let libraryBusy: Bool
     private let stopLibrary: (@MainActor () -> Void)?
     private let clearLibrary: (@MainActor () -> Void)?
-    private let pickOriginal: (@MainActor () -> Void)?
+    private let pickOriginal: (@MainActor (@escaping @MainActor () -> Void) -> Void)?
     private let sendWithOriginal: (@MainActor (String, [ModelContentPart]) -> Void)?
     #if os(iOS)
     @State private var chatUploads = ComposerAttachments()
@@ -60,7 +60,7 @@ public struct RunoView: View {
                 libraryPreview: AnyView? = nil, libraryTranscript: AnyView? = nil,
                 libraryRevision: Int = 0, libraryCanSend: Bool = true, libraryBusy: Bool = false,
                 stopLibrary: (@MainActor () -> Void)? = nil, clearLibrary: (@MainActor () -> Void)? = nil,
-                pickOriginal: (@MainActor () -> Void)? = nil,
+                pickOriginal: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil,
                 sendWithOriginal: (@MainActor (String, [ModelContentPart]) -> Void)? = nil) {
         self.pickOriginal = pickOriginal
         self.sendWithOriginal = sendWithOriginal
@@ -137,6 +137,9 @@ public struct RunoView: View {
         }
         #endif
         .onChange(of: libraryHasContent) { _, available in
+            #if os(iOS)
+            if chatUploads.count > 0 || chatUploads.loading { return }
+            #endif
             if available, controller.draft.isEmpty, controller.snapshot == nil, !requiresChat { selectLibrary(true) }
             if !available, libraryDraft.isEmpty, libraryTranscript == nil { selectLibrary(false) }
         }
@@ -363,18 +366,14 @@ public struct RunoView: View {
 
     @ViewBuilder private func messageContent(_ message: AgentMessage) -> some View {
         if message.role == .user {
-            let displayed = message.id == firstUserID
-                ? controller.snapshot?.metadata[AgentUIController.initialRequestMetadataKey]?.stringValue ?? message.content
-                : message.content
+            let question = message.id == firstUserID
+                ? controller.snapshot?.metadata[AgentUIController.initialRequestMetadataKey]?.stringValue : nil
             #if os(iOS)
-            ForEach(message.contentParts.indices, id: \.self) { index in
-                if case .image(let image) = message.contentParts[index], let pixels = UIImage(data: image.data) {
-                    Image(uiImage: pixels).resizable().scaledToFit().frame(maxWidth: 210, maxHeight: 180)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityLabel(usesKorean ? "첨부 사진" : "Attached photo")
-                }
-            }
+            let items = ComposerItem.received(message.contentParts)
+            let displayed = question ?? (items.isEmpty ? message.content : message.contentParts.first?.text ?? message.content)
+            if !items.isEmpty { ComposerItems(items: items, remove: nil) }
+            #else
+            let displayed = question ?? message.content
             #endif
             userBubble(displayed, pending: false)
         } else {
@@ -454,15 +453,15 @@ public struct RunoView: View {
         let palette = WorkspacePalette(scheme, style: style)
         return VStack(alignment: .leading, spacing: 10) {
             if !libraryMode { conversationActions }
-            VStack(alignment: .leading, spacing: 6) {
-                if libraryMode, let libraryPreview {
-                    libraryPreview.padding(.horizontal, 8).padding(.top, libraryDraft.isEmpty ? 0 : 4).disabled(libraryBusy)
-                }
-                #if os(iOS)
-                if !libraryBusy && !controller.isBusy { ComposerTray(draft: uploads) }
-                #endif
-                inputRow(palette)
+            if libraryMode, let libraryPreview {
+                libraryPreview.disabled(libraryBusy)
             }
+            #if os(iOS)
+            if !libraryBusy && !controller.isBusy {
+                ComposerTray(draft: uploads).id(libraryMode)
+            }
+            #endif
+            inputRow(palette)
             .padding(askLibrary == nil ? 6 : 8)
             .background(palette.paper, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay {
@@ -478,7 +477,7 @@ public struct RunoView: View {
     private func inputRow(_ palette: WorkspacePalette) -> some View {
         #if os(iOS)
         let loaded = !uploads.disabled
-        let parts = uploads.items.map(\.part)
+        let parts = uploads.parts
         #else
         let loaded = true
         let parts: [ModelContentPart] = []
@@ -491,8 +490,19 @@ public struct RunoView: View {
             if !libraryMode || sendWithOriginal != nil {
                 ComposerAddButton(draft: uploads, selectSource: libraryHasContent && pickOriginal != nil ? {
                     promptFocused = false
-                    selectLibrary(true)
-                    pickOriginal?()
+                    guard libraryMode || (libraryDraft.isEmpty && libraryUploads.count == 0 && !libraryCanSend) else {
+                        chatUploads.notice = "책 버튼에서 작성 중인 자료 질문을 확인하세요."
+                        return
+                    }
+                    pickOriginal? {
+                        guard !libraryMode, libraryDraft.isEmpty, !controller.isBusy else { return }
+                        libraryDraft = controller.draft
+                        controller.draft = ""
+                        let transfer = chatUploads
+                        chatUploads = libraryUploads
+                        libraryUploads = transfer
+                        selectLibrary(true)
+                    }
                 } : nil)
                 .disabled(uploads.loading || requiresChat || libraryBusy || controller.isConnecting)
                 .id(libraryMode ? "library-add" : "chat-add")

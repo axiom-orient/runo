@@ -7,7 +7,7 @@
   ],
   "note": "Self-excluding SHA-256 inventory of the main Git tree. Includes public development sources, documentation and tests. SDK-only archives have a separate inventory. No runtime qualification is implied.",
   "fileCount": 1771,
-  "uncompressedBytes": 12450426,
+  "uncompressedBytes": 12462267,
   "files": [
     {
       "path": ".github/workflows/macos-native.yml",
@@ -3386,8 +3386,8 @@
     },
     {
       "path": "Apps/Runo/RunoApp.swift",
-      "bytes": 7243,
-      "sha256": "c9ac55770b628651ed31e5b84eaef5a22134d5fbc07f6a899062d5311895709c"
+      "bytes": 7705,
+      "sha256": "fbb1b4e8cb43c30d1401053b6d5d8554e83125da2feb30ce81d55e591ebbbae8"
     },
     {
       "path": "DEPENDENCIES.md",
@@ -8321,8 +8321,8 @@
     },
     {
       "path": "Qualification/RunoConsumer/README.md",
-      "bytes": 6028,
-      "sha256": "76473a2dc1b4fb938d37327de0b3f8ecf7e2f926c17587b6b132967cf088d265"
+      "bytes": 6139,
+      "sha256": "e958ea645f6a61cfc696fee8d29f6472e591f10ba7314f0a91d8f4b3713b3c71"
     },
     {
       "path": "Qualification/RunoConsumer/RunoConsumer.xcodeproj/project.pbxproj",
@@ -8346,8 +8346,8 @@
     },
     {
       "path": "Qualification/RunoConsumer/UITests/ConsumerUITests.swift",
-      "bytes": 27010,
-      "sha256": "fea6b3cb5449e6d8b1175c123ca2cd4343ab24b29dbf62797b9c86d5fe248496"
+      "bytes": 27605,
+      "sha256": "57526eb02676fac13b573584c63e73f10a9a88024faa008a68c15504772fb4ed"
     },
     {
       "path": "Qualification/RunoConsumer/project.yml",
@@ -8361,8 +8361,8 @@
     },
     {
       "path": "SDK.md",
-      "bytes": 4524,
-      "sha256": "1550b6d56d52c53c04ca3776d33062867ce291cddcd889caa26769915cdec000"
+      "bytes": 5119,
+      "sha256": "71cb8a90a8501774346307dd803de4af326f129af4693e3b817eec9653917c2f"
     },
     {
       "path": "UI/ANALYSIS.md",
@@ -8391,8 +8391,8 @@
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/AgentUIController.swift",
-      "bytes": 71925,
-      "sha256": "36a4f15f327803ae19398d278fddafcd9f6d42c516aa3e6d648181332a65b960"
+      "bytes": 72457,
+      "sha256": "440c9fc3a9d1c52d176a73d21612d43c018c5d037372505c23513998538b59a8"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/AgentUIConversationsView.swift",
@@ -8451,13 +8451,13 @@
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/ComposerAttachments.swift",
-      "bytes": 11384,
-      "sha256": "5c6b1d3a2812629eb7348ccb79eb62bd9ae3883e60fa4100db2db9c77ca9db46"
+      "bytes": 15121,
+      "sha256": "e2dc9e2a2682fa8ba9d7b916d3908548ea09accaa7a4b1087cddb0615315f102"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/RunoView.swift",
-      "bytes": 37485,
-      "sha256": "068103a771877a616428e245f89b4b06a7d0a17ea16706d17a70acce24ce3a49"
+      "bytes": 37930,
+      "sha256": "0ec949f5caf9d20dbf7af5e4727e2992af13a782eaf313bff6ea1a0e81ae0b49"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/WorkspaceDocumentEditor.swift",
@@ -8476,8 +8476,8 @@
     },
     {
       "path": "UI/Chat/Tests/RunoChatUITests/FirstMessageSkillComposerTests.swift",
-      "bytes": 19425,
-      "sha256": "c3f26ffcc3e552b705fea61181d39841402042005cadd1a062cc32c2fe6c80ca"
+      "bytes": 24789,
+      "sha256": "97b2a4707cb1410746d6bbe64e0e252a0617ef5d788831e18847f1fe2c3b8119"
     },
     {
       "path": "UI/Chat/Tests/RunoChatUITests/HostResidentReleaseTests.swift",

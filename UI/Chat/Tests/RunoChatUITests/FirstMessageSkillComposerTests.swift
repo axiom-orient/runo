@@ -1,4 +1,8 @@
 import Foundation
+import PDFKit
+import CoreText
+import ImageIO
+import UniformTypeIdentifiers
 import LanguageModelCore
 import LanguageModelRuntime
 import Runo
@@ -260,6 +264,96 @@ struct FirstMessageSkillComposerTests {
         #expect(try await reopened.manager.session(agentID: reopened.agentID, id: attached.sessionID) == attached)
         #expect(reopened.skillActivity(for: attachedAnswer.id) == attachedActivity)
         #expect(await original.requests.count == 5)
+    }
+
+    @Test func composerAttachmentsReachTheSelectedAgent() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let textFile = root.appendingPathComponent("original.txt")
+        try Data("원본 47".utf8).write(to: textFile)
+        let file = try ComposerItem.file(textFile)
+        #expect(file.excerpt == "원본 47")
+        let page = root.appendingPathComponent("note.pdf")
+        var box = CGRect(x: 0, y: 0, width: 300, height: 200)
+        let pdf = try #require(CGContext(page as CFURL, mediaBox: &box, nil))
+        pdf.beginPDFPage(nil)
+        pdf.textPosition = CGPoint(x: 30, y: 100)
+        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "pool 47")), pdf)
+        pdf.endPDFPage()
+        pdf.closePDF()
+        let document = try ComposerItem.file(page)
+        #expect(document.excerpt.contains("pool 47"))
+        let picture = try #require(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage())
+        let bytes = NSMutableData()
+        let output = try #require(CGImageDestinationCreateWithData(bytes, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(output, picture, nil)
+        try #require(CGImageDestinationFinalize(output))
+        let photo = try ComposerItem.photo(bytes as Data)
+        guard case .image(let image) = photo.part else { Issue.record("Image required"); return }
+        #expect(image.mimeType == "image/jpeg" && image.data.starts(with: [0xff, 0xd8]))
+        #expect(throws: ComposerItem.Failure.self) { try ComposerItem.text(String(repeating: "x", count: 131073)) }
+        let client = ComposerClient(providerID: "local")
+        let model = try #require(client.modelDescriptor)
+        let provider = ClosureModelProviderConnector(
+            descriptor: try .init(id: "local", displayName: "Local", kind: .onDevice),
+            availability: { .available }, models: { [model] }, acquireRuntime: { _ in
+                let scope = await client.acquireScope()
+                return .owned(try ModelRuntime(id: .init(rawValue: UUID().uuidString), client: client,
+                                               descriptor: model, conversationScope: scope))
+            })
+        let target = try ModelProviderSelection(providerID: "local", modelID: model.id)
+        let controller = AgentUIController(dataStore: .directory(root.appendingPathComponent("store")),
+            providers: try ModelProviderRegistry([provider]), initialProvider: target)
+        _ = try await controller.manager.createAgent(id: controller.agentID, name: "Fixture", provider: target)
+        await controller.open()
+        let draft = ComposerAttachments()
+        draft.editingText = true
+        draft.text = "비교할 문장"
+        func waitForImport() async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while draft.loading {
+                guard ContinuousClock.now < deadline else { throw CocoaError(.featureUnsupported) }
+                try await Task.sleep(for: .milliseconds(4))
+            }
+        }
+        draft.add { _ in file }
+        try await waitForImport()
+        draft.add(count: 2) { index in
+            if index == 1 { throw ComposerItem.Failure.invalid }
+            return photo
+        }
+        try await waitForImport()
+        #expect(draft.items.count == 1 && draft.disabled)
+        draft.add(count: 2) { _ in
+            ComposerItem(label: "사진", part: .image(.init(mimeType: "image/jpeg", data: Data(count: 900_000))))
+        }
+        try await waitForImport()
+        #expect(draft.items.count == 1 && draft.disabled)
+        draft.add(count: 2) { [photo, document] index in [photo, document][index] }
+        try await waitForImport()
+        let first = draft.parts
+        #expect(first == [file.part, photo.part, document.part, .text(ComposerItem.prefix + "비교할 문장")])
+        #expect(!draft.canAdd && !draft.disabled)
+        draft.add { _ in file }
+        #expect(draft.disabled && draft.parts == first && !draft.loading)
+        draft.notice = nil
+        controller.draft = "그대로 보존"
+        #expect(!controller.submit(attachments: first + [photo.part]))
+        #expect(controller.draft == "그대로 보존")
+        #expect(!controller.submit(attachments: [.text(String(repeating: "x", count: 1_800_001))]))
+        #expect(await client.requests.isEmpty)
+        for (question, parts) in [("읽어줘", first), ("다시 비교", [file.part])] {
+            controller.draft = question
+            let accepted = controller.submit(attachments: parts)
+            try #require(accepted)
+            try await settle(controller)
+            let request = try #require(await client.requests.last)
+            let sent = try #require(request.messages.last { $0.role == .user })
+            #expect(sent.contentParts == [.text(question)] + parts)
+        }
+        #expect(await client.requests.count == 2)
     }
 
     private func settle(_ controller: AgentUIController) async throws {

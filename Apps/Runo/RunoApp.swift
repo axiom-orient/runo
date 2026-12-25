@@ -53,6 +53,7 @@ private struct RunoWorkspace: View {
     @State private var window = WikiWindowState()
     @State private var chat: FolioChat?
     @State private var presented: Destination?
+    @State private var originalChosen: (@MainActor () -> Void)?
     @State private var failure: String?
 
     private enum Destination: Identifiable {
@@ -64,7 +65,10 @@ private struct RunoWorkspace: View {
         Group {
             if let controller {
                 conversation(controller)
-                    .sheet(item: $presented) { destination in
+                    .sheet(item: $presented, onDismiss: {
+                        defer { originalChosen = nil }
+                        if chat?.canSend == true { originalChosen?() }
+                    }) { destination in
                         switch destination {
                         case .appearance: FolioAppearancePicker()
                         case .original: chat?.originalPicker
@@ -97,7 +101,11 @@ private struct RunoWorkspace: View {
                 libraryTranscript: chat.hasTurns ? AnyView(chat.transcript) : nil,
                 libraryRevision: chat.revision, libraryCanSend: ready && chat.canSend,
                 libraryBusy: chat.busy, stopLibrary: { chat.stop() }, clearLibrary: { chat.clear() },
-                pickOriginal: { presented = .original },
+                pickOriginal: { didChoose in
+                    // An empty, unpinned draft becomes sendable only when a passage was picked.
+                    if chat.draft.isEmpty && !chat.canSend { originalChosen = didChoose }
+                    presented = .original
+                },
                 sendWithOriginal: { question, parts in
                     var input: [FolioReadingInput] = []
                     for part in parts {

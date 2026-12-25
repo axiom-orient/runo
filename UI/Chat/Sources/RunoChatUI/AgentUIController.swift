@@ -457,6 +457,20 @@ public final class AgentUIController {
     @discardableResult
     public func submit(attachments: [ModelContentPart]) -> Bool {
         guard canSubmit else { return false }
+        #if os(iOS) || os(macOS)
+        guard attachments.count <= ComposerItem.maxCount else {
+            errorMessage = ComposerItem.Failure.tooMany.localizedDescription
+            return false
+        }
+        var remaining = ComposerItem.maxBytes
+        for part in attachments {
+            remaining -= ComposerItem.size(of: part)
+            guard remaining >= 0 else {
+                errorMessage = ComposerItem.Failure.tooLarge.localizedDescription
+                return false
+            }
+        }
+        #endif
         if !attachments.isEmpty, firstTextSkill != nil {
             errorMessage = "선택한 스킬과 첨부 파일은 함께 보낼 수 없습니다. 스킬을 해제하거나 첨부를 제거해 주세요."
             return false

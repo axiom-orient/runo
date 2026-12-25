@@ -10,7 +10,7 @@ host는 scene, 앱의 데이터/credential namespace와 실제 Account를 조립
 
 - `--account-status-only`는 기존 계정의 상태만 조회한다. `--test-run`으로 과거에 사용한 슬롯을 지정할 수 있다. 기본 슬롯 변경·로그인·질문 전송은 없다. `--verify-existing-catalog`를 함께 지정할 때만 기존 계정으로 모델 목록과 필요한 갱신을 요청한다.
 - `--resume-existing-account --test-run <슬롯>`은 검증한 기존 계정을 일반 실행에 복원한다. 기존 기본 위치가 다르면 로그아웃 상태여야 한다. 복원할 계정과 공급자 준비 상태를 확인한다. 대화가 열린 상태에서는 다른 공급자로 전환하지 않는다. 자격 증명을 복사하지 않는다.
-- [일반 입력창 검사](UITests/ConsumerUITests.swift)의 testPersonalLibraryFromComposer는 iPhone에서만 동작한다. 앱 실행 인수는 비워 둔다. 시험 전용 빈 자료함에서 테스트 러너의 `RUNO_FOLIO_DEVICE=create`는 첫 노트를 저장하고 재실행해 전송 전까지 검사한다. `review`는 같은 구절을 다시 확인하고 `miss`는 미검색을 확인한다. 사용자에게 1회 전송 승인을 받은 경우에만 `send`를 한 번 사용한다. 응답이 불명확하면 재실행하지 않는다. 검사가 끝나면 테스트 전용 자료함에서만 `cleanup`으로 합성 노트를 휴지통으로 옮긴다.
+- [일반 입력창 검사](UITests/ConsumerUITests.swift)의 testPersonalLibraryFromComposer는 iPhone에서만 동작한다. 앱 실행 인수는 비워 둔다. 시험 전용 빈 자료함에서 테스트 러너의 `RUNO_FOLIO_DEVICE=attachments`는 본문 위에서 합성 텍스트의 입력과 삭제를 확인하고 전송하지 않는다. `create`는 첫 노트를 저장하고 재실행해 전송 전까지 검사한다. `review`는 같은 구절을 다시 확인하고 `miss`는 미검색을 확인한다. 사용자에게 1회 전송 승인을 받은 경우에만 `send`를 한 번 사용한다. 응답이 불명확하면 재실행하지 않는다. 검사가 끝나면 테스트 전용 자료함에서만 `cleanup`으로 합성 노트를 휴지통으로 옮긴다.
 - `--controlled-ui`: 제어된 모델 출력으로 UI/Manager/SQLite 연결을 검사한다. 실제 inference가 아님을 화면에 표시한다.
 - `--settings-only`: 외부 NavigationStack 없이 공통 설정 View를 직접 붙이는 진입을 검사한다.
 - `--skill-editor-ui`: 제어된 UI의 독립 namespace에 파일 편집 검증용 패키지를 가져온다. 기본 화면·실계정에는 추가하지 않는다.

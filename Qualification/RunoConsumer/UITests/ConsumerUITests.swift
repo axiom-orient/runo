@@ -10,7 +10,7 @@ final class ConsumerUITests: XCTestCase {
         throw XCTSkip("Requires a physical iPhone")
         #else
         let mode = ProcessInfo.processInfo.environment["RUNO_FOLIO_DEVICE"]
-        guard mode == "create" || mode == "review" || mode == "send" || mode == "miss" || mode == "cleanup" else {
+        guard mode == "attachments" || mode == "create" || mode == "review" || mode == "send" || mode == "miss" || mode == "cleanup" else {
             throw XCTSkip("Use an empty qualification library and opt in on device")
         }
         let app = XCUIApplication()
@@ -19,7 +19,7 @@ final class ConsumerUITests: XCTestCase {
         let question = "HorizonPool47: Can nonmembers enter Saturday at 13:00 and 15:00? Use two digits and YES or NO for each hour. Include the cutoff and cite the full sentence."
         let library = app.buttons["runo.library"]
         XCTAssertTrue(library.waitForExistence(timeout: 30))
-        if mode != "create" {
+        if mode != "create" && mode != "attachments" {
             XCTAssertTrue(app.staticTexts["runo.libraryPrompt"].waitForExistence(timeout: 10))
         }
         captureScreen("home")
@@ -41,7 +41,7 @@ final class ConsumerUITests: XCTestCase {
             captureScreen("clean-library")
             return
         }
-        if mode == "create" {
+        if mode == "create" || mode == "attachments" {
             let add = app.buttons["runo.add"]
             XCTAssertTrue(add.waitForExistence(timeout: 6))
             add.tap()
@@ -49,16 +49,25 @@ final class ConsumerUITests: XCTestCase {
             XCTAssertTrue(text.waitForExistence(timeout: 5))
             captureScreen("attachments")
             text.tap()
-            let attachmentEditor = app.textViews["runo.textAttachment"]
+            let attachmentEditor = app.descendants(matching: .any).matching(identifier: "runo.textAttachment").firstMatch
             XCTAssertTrue(attachmentEditor.waitForExistence(timeout: 5))
             attachmentEditor.tap()
             attachmentEditor.typeText("Local attachment only 47")
-            app.buttons["추가"].tap()
+            XCTAssertEqual(attachmentEditor.value as? String, "Local attachment only 47")
+            XCTAssertFalse(app.buttons["추가"].exists)
+            let prompt = input(app)
+            XCTAssertLessThan(attachmentEditor.frame.maxY, prompt.frame.minY)
+            if mode == "attachments" {
+                prompt.tap()
+                prompt.typeText("Summarize this.")
+                XCTAssertTrue(app.buttons["runo.submit"].isEnabled)
+            }
             let remove = app.buttons["runo.removeAttachment"]
             XCTAssertTrue(remove.waitForExistence(timeout: 8))
             captureScreen("text-added")
             remove.tap()
             XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+            if mode == "attachments" { return }
             library.tap()
             let first = app.buttons["folio.firstNote"]
             XCTAssertTrue(first.waitForExistence(timeout: 12))
