@@ -11,7 +11,8 @@ import LanguageModelCore
 /// The draft owns a bounded snapshot, never a live file, photo-library ID or clipboard reference.
 struct ComposerItem: Identifiable, Sendable {
     static let maxCount = 4
-    static let maxBytes = 1_800_000
+    static let maxPhotoBytes = 2 * 1024 * 1024
+    static let maxBytes = maxCount * maxPhotoBytes
     static let prefix = "\n\n[첨부 자료]\n"
     static func received(_ parts: [ModelContentPart]) -> [Self] {
         guard parts.count > 1, case .text = parts.first else { return [] }
@@ -42,11 +43,12 @@ struct ComposerItem: Identifiable, Sendable {
     }
 
     enum Failure: LocalizedError {
-        case invalid, tooLarge, noText, tooMany
+        case invalid, tooLarge, noText, tooMany, originalTooLarge
         var errorDescription: String? {
             switch self {
             case .invalid: "텍스트, 사진 또는 글자가 있는 PDF를 선택하세요."
-            case .tooLarge: "첨부 용량을 초과했습니다. 합계 1.8MB 이내로 더 작은 파일이나 짧은 글을 선택하세요."
+            case .originalTooLarge: "원본 한 개당 24MiB까지 열 수 있습니다."
+            case .tooLarge: "첨부를 처리할 수 없습니다. 파일 크기나 글 길이를 줄여 주세요."
             case .noText: "읽을 수 있는 글자가 없는 PDF입니다. 필요한 페이지를 사진으로 첨부하세요."
             case .tooMany: "한 번에 네 개까지 첨부할 수 있습니다."
             }
@@ -65,9 +67,9 @@ struct ComposerItem: Identifiable, Sendable {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .contentTypeKey])
-        guard info.isRegularFile == true, (info.fileSize ?? .max) <= 24 * 1024 * 1024 else { throw Failure.tooLarge }
+        guard info.isRegularFile == true, (info.fileSize ?? .max) <= 24 * 1024 * 1024 else { throw Failure.originalTooLarge }
         let data = try Data(contentsOf: url)
-        guard data.count <= 24 * 1024 * 1024 else { throw Failure.tooLarge }
+        guard data.count <= 24 * 1024 * 1024 else { throw Failure.originalTooLarge }
         if info.contentType?.conforms(to: .image) == true { return try photo(data) }
         if info.contentType?.conforms(to: .pdf) == true || data.starts(with: "%PDF".utf8) {
             guard let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.allowsCopying, pdf.pageCount > 0 else { throw Failure.invalid }
@@ -87,22 +89,22 @@ struct ComposerItem: Identifiable, Sendable {
     }
 
     static func photo(_ data: Data) throws -> Self {
-        guard data.count <= 24 * 1024 * 1024 else { throw Failure.tooLarge }
+        guard data.count <= 24 * 1024 * 1024 else { throw Failure.originalTooLarge }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1600
+                kCGImageSourceThumbnailMaxPixelSize: 2048
               ] as CFDictionary) else { throw Failure.invalid }
         // Re-encode only pixels. No EXIF location, device or original metadata.
-        for quality in [0.84, 0.65, 0.45] {
+        for quality in [0.88, 0.76, 0.62, 0.48, 0.35] {
             let bytes = NSMutableData()
             guard let output = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil)
             else { throw Failure.invalid }
             CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
             guard CGImageDestinationFinalize(output) else { throw Failure.invalid }
             let jpeg = bytes as Data
-            if jpeg.count <= 1_500_000 {
+            if jpeg.count <= maxPhotoBytes {
                 return Self(label: "사진", part: .image(.init(mimeType: "image/jpeg", data: jpeg)))
             }
         }
@@ -217,7 +219,13 @@ struct ComposerAddButton: View {
 
     private func paste() {
         let board = UIPasteboard.general
-        if board.hasImages, let data = board.image?.pngData() {
+        if board.hasImages {
+            // Preserve the original encoding until ImageIO downsamples the image.
+            let encoded = [UTType.heic, .jpeg, .png].lazy.compactMap { board.data(forPasteboardType: $0.identifier) }.first
+            guard let data = encoded ?? board.image?.jpegData(compressionQuality: 0.9) else {
+                draft.notice = "붙여넣을 사진을 읽을 수 없습니다."
+                return
+            }
             draft.add { _ in try ComposerItem.photo(data) }
         } else if let string = board.string {
             draft.add { _ in try ComposerItem.text(string, name: "붙여넣은 글") }

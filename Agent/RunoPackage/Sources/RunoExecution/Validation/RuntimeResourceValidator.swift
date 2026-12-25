@@ -520,9 +520,9 @@ struct RuntimeResourceValidator: Sendable {
                 if let filename = binary.filename {
                     try validateText(filename, field: "\(field) filename")
                 }
-                guard binary.data.count <= limits.maxMessageUTF8Bytes - binaryBytes else {
+                guard binary.data.count <= limits.maxMessageBinaryBytes - binaryBytes else {
                     throw AgentError.budgetExceeded(
-                        "\(field) binary content exceeds maxMessageUTF8Bytes."
+                        "\(field) binary content exceeds maxMessageBinaryBytes."
                     )
                 }
                 binaryBytes += binary.data.count

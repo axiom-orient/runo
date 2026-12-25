@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 import RunoDomain
 
 /// Durable identity of one model request whose external outcome may need host
@@ -625,12 +628,17 @@ struct ModelInvocationLedger: Sendable {
       snapshotRevision: snapshotRevision,
       request: request
     )
-    let canonical = try JSONValue.encode(input).canonicalString()
-    return "model-\(SHA256HexDigest.digest(canonical))"
+    return "model-\(try digest(input))"
   }
 
   private static func digest<T: Encodable>(_ value: T) throws -> String {
-    SHA256HexDigest.digest(try JSONValue.encode(value).canonicalString())
+    let canonical = try JSONValue.encode(value).canonicalString()
+    // Media can make this canonical message several MiB. Preserve its exact durable identity.
+    #if canImport(CryptoKit)
+    return CryptoKit.SHA256.hash(data: Data(canonical.utf8)).map { String(format: "%02x", $0) }.joined()
+    #else
+    return SHA256HexDigest.digest(canonical)
+    #endif
   }
 
   static func semanticRequestDigest(_ request: ModelRequest) throws -> String {
@@ -651,7 +659,7 @@ struct ModelInvocationLedger: Sendable {
   }
 
   private static func semanticTurnDigest(_ turn: ModelTurn) throws -> String {
-    SHA256HexDigest.digest(try JSONValue.encode(turn).canonicalString())
+    try digest(turn)
   }
 
   private static func outputFormatIdentity(_ format: ModelOutputFormat) throws -> String {

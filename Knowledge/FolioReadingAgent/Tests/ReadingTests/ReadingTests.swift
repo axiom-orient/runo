@@ -16,6 +16,14 @@ private let model = ModelDescriptor(id: "test", providerID: "fixture", capabilit
   let vision = ModelDescriptor(id: "test", providerID: "fixture", capabilities: [.textInput, .textOutput, .imageInput])
   let request = try ReadingPrompt(question: question, quotes: quotes, remote: true, model: vision,
                                   attachments: [text, photo])
+  let large = ModelContentPart.image(.init(mimeType: "image/jpeg", data: Data(count: 2 * 1024 * 1024)))
+  let full = try ReadingPrompt(question: question, quotes: quotes, remote: true, model: vision,
+                               attachments: Array(repeating: large, count: 4))
+  #expect(full.request.messages[1].contentParts.count == 5)
+  #expect(throws: ReadingFailure.self) {
+    try ReadingPrompt(question: question, quotes: quotes, remote: true, model: vision,
+                      attachments: Array(repeating: large, count: 5))
+  }
   #expect(request.digest != original.digest)
   #expect(Array(request.request.messages[1].contentParts.dropFirst()) == [text, photo])
   #expect(throws: ReadingFailure.self) {

@@ -312,7 +312,7 @@ struct FirstMessageSkillComposerTests {
         draft.editingText = true
         draft.text = "비교할 문장"
         func waitForImport() async throws {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(15))
             while draft.loading {
                 guard ContinuousClock.now < deadline else { throw CocoaError(.featureUnsupported) }
                 try await Task.sleep(for: .milliseconds(4))
@@ -327,7 +327,7 @@ struct FirstMessageSkillComposerTests {
         try await waitForImport()
         #expect(draft.items.count == 1 && draft.disabled)
         draft.add(count: 2) { _ in
-            ComposerItem(label: "사진", part: .image(.init(mimeType: "image/jpeg", data: Data(count: 900_000))))
+            ComposerItem(label: "사진", part: .image(.init(mimeType: "image/jpeg", data: Data(count: ComposerItem.maxBytes / 2))))
         }
         try await waitForImport()
         #expect(draft.items.count == 1 && draft.disabled)
@@ -342,9 +342,33 @@ struct FirstMessageSkillComposerTests {
         controller.draft = "그대로 보존"
         #expect(!controller.submit(attachments: first + [photo.part]))
         #expect(controller.draft == "그대로 보존")
-        #expect(!controller.submit(attachments: [.text(String(repeating: "x", count: 1_800_001))]))
+        #expect(!controller.submit(attachments: [.text(String(repeating: "x", count: ComposerItem.maxBytes + 1))]))
         #expect(await client.requests.isEmpty)
-        for (question, parts) in [("읽어줘", first), ("다시 비교", [file.part])] {
+        // Exercise a real decode/re-encode and durable turn above the old 2 MiB ceiling.
+        let canvas = try #require(CGContext(data: nil, width: 2560, height: 1920, bitsPerComponent: 8, bytesPerRow: 2560 * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let pixels = try #require(canvas.data?.assumingMemoryBound(to: UInt32.self))
+        var state: UInt32 = 47
+        for i in 0..<(2560 * 1920) {
+            state = 1664525 &* state &+ 1013904223
+            pixels[i] = state >> 8
+        }
+        let original = NSMutableData()
+        let encoder = try #require(CGImageDestinationCreateWithData(original, UTType.jpeg.identifier as CFString, 1, nil))
+        let bitmap = try #require(canvas.makeImage())
+        CGImageDestinationAddImage(encoder, bitmap, [kCGImageDestinationLossyCompressionQuality: 0.96] as CFDictionary)
+        try #require(CGImageDestinationFinalize(encoder))
+        let source = original as Data
+        try #require(source.count > 2 * 1024 * 1024)
+        draft.reset()
+        draft.add(count: 4) { _ in try ComposerItem.photo(source) }
+        try await waitForImport()
+        try #require(draft.items.count == 4 && !draft.disabled)
+        let total = draft.items.reduce(0) { $0 + $1.size }
+        #expect(total > 2 * 1024 * 1024 && total <= 8 * 1024 * 1024)
+        #expect(draft.items.allSatisfy { $0.size <= ComposerItem.maxPhotoBytes })
+        print("JPEG bytes per input: \(source.count), four converted: \(total)")
+        for (question, parts) in [("읽어줘", first), ("사진 네 장 비교", draft.parts), ("다시 비교", [file.part])] {
             controller.draft = question
             let accepted = controller.submit(attachments: parts)
             try #require(accepted)
@@ -353,11 +377,11 @@ struct FirstMessageSkillComposerTests {
             let sent = try #require(request.messages.last { $0.role == .user })
             #expect(sent.contentParts == [.text(question)] + parts)
         }
-        #expect(await client.requests.count == 2)
+        #expect(await client.requests.count == 3)
     }
 
     private func settle(_ controller: AgentUIController) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while controller.isBusy || controller.isConnecting {
             guard ContinuousClock.now < deadline else { throw CocoaError(.featureUnsupported) }
             try await Task.sleep(for: .milliseconds(4))

@@ -60,19 +60,24 @@ public struct AgentConfiguration: Sendable, Equatable {
     public let contextPolicy: ContextPolicy
     /// An enforced response schema for tool-free Agent sessions.
     public let outputFormat: ModelOutputFormat
+    /// Per-message media budget. Omitting it preserves the original runtime limit.
+    public let maxMessageBinaryBytes: Int?
 
     public init(
         contextPolicy: ContextPolicy = .automatic,
-        outputFormat: ModelOutputFormat = .text
+        outputFormat: ModelOutputFormat = .text,
+        maxMessageBinaryBytes: Int? = nil
     ) {
         self.contextPolicy = contextPolicy
         self.outputFormat = outputFormat
+        self.maxMessageBinaryBytes = maxMessageBinaryBytes
     }
 
     package var runtimeResourceLimits: RuntimeResourceLimits {
         RuntimeResourceLimits(
             maxToolCallsPerTurn: RuntimeResourceLimits.supportedMaximumToolCallsPerTurn,
-            maxTranscriptMessages: RuntimeResourceLimits.supportedMaximumTranscriptMessages
+            maxTranscriptMessages: RuntimeResourceLimits.supportedMaximumTranscriptMessages,
+            maxMessageBinaryBytes: maxMessageBinaryBytes
         )
     }
 

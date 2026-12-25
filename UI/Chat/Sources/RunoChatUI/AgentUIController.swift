@@ -222,7 +222,8 @@ public final class AgentUIController {
     ) {
         self.init(manager: AgentManager(dataStore: dataStore, providers: providers, capabilities: capabilities,
                                        toolPacks: toolPacks, tools: tools, skillScriptRunner: skillScriptRunner,
-                                       skillIntentService: skillIntentRouter, approval: .deferToHost),
+                                       skillIntentService: skillIntentRouter, approval: .deferToHost,
+                                       configuration: AgentConfiguration(maxMessageBinaryBytes: ComposerItem.maxBytes)),
                   agentID: agentID, context: context, initialProvider: initialProvider, knowledgeOwnership: knowledgeOwnership,
                   initialResponse: initialResponse,
                   providerActions: providerActions, localModels: localModels, modelInstaller: modelInstaller,
@@ -464,6 +465,10 @@ public final class AgentUIController {
         }
         var remaining = ComposerItem.maxBytes
         for part in attachments {
+            if case .text(let text) = part, text.utf8.count > 128 * 1024 + ComposerItem.prefix.utf8.count {
+                errorMessage = ComposerItem.Failure.tooLarge.localizedDescription
+                return false
+            }
             remaining -= ComposerItem.size(of: part)
             guard remaining >= 0 else {
                 errorMessage = ComposerItem.Failure.tooLarge.localizedDescription

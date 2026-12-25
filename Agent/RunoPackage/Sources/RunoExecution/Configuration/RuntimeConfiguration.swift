@@ -182,6 +182,7 @@ public struct RuntimeResourceLimits: Sendable, Equatable {
     public let maxTranscriptMessages: Int
     public let maxSessionHydrationPayloadBytes: Int
     public let maxMessageUTF8Bytes: Int
+    public let maxMessageBinaryBytes: Int
     public let maxIdentifierUTF8Bytes: Int
     public let maxFailureMessageUTF8Bytes: Int
     public let maxToolArgumentsUTF8Bytes: Int
@@ -206,6 +207,7 @@ public struct RuntimeResourceLimits: Sendable, Equatable {
         maxTranscriptMessages: Int = Self.standardMaxTranscriptMessages,
         maxSessionHydrationPayloadBytes: Int = Self.standardMaxSessionHydrationPayloadBytes,
         maxMessageUTF8Bytes: Int = Self.standardMaxMessageUTF8Bytes,
+        maxMessageBinaryBytes: Int? = nil,
         maxIdentifierUTF8Bytes: Int = Self.standardMaxIdentifierUTF8Bytes,
         maxFailureMessageUTF8Bytes: Int = Self.standardMaxFailureMessageUTF8Bytes,
         maxToolArgumentsUTF8Bytes: Int = Self.standardMaxToolArgumentsUTF8Bytes,
@@ -217,6 +219,7 @@ public struct RuntimeResourceLimits: Sendable, Equatable {
         self.maxTranscriptMessages = maxTranscriptMessages
         self.maxSessionHydrationPayloadBytes = maxSessionHydrationPayloadBytes
         self.maxMessageUTF8Bytes = maxMessageUTF8Bytes
+        self.maxMessageBinaryBytes = maxMessageBinaryBytes ?? maxMessageUTF8Bytes
         self.maxIdentifierUTF8Bytes = maxIdentifierUTF8Bytes
         self.maxFailureMessageUTF8Bytes = maxFailureMessageUTF8Bytes
         self.maxToolArgumentsUTF8Bytes = maxToolArgumentsUTF8Bytes
@@ -284,6 +287,7 @@ public struct RuntimeConfiguration: Sendable, Equatable {
         try validate(resourceLimits.maxToolCallsPerTurn, name: "maxToolCallsPerTurn", maximum: RuntimeResourceLimits.supportedMaximumToolCallsPerTurn)
         try validate(resourceLimits.maxTranscriptMessages, name: "maxTranscriptMessages", maximum: RuntimeResourceLimits.supportedMaximumTranscriptMessages)
         try validate(resourceLimits.maxSessionHydrationPayloadBytes, name: "maxSessionHydrationPayloadBytes", maximum: RuntimeResourceLimits.supportedMaximumSessionHydrationPayloadBytes)
+        try validate(resourceLimits.maxMessageBinaryBytes, name: "maxMessageBinaryBytes", maximum: RuntimeResourceLimits.supportedMaximumMessageUTF8Bytes)
         try validate(resourceLimits.maxMessageUTF8Bytes, name: "maxMessageUTF8Bytes", maximum: RuntimeResourceLimits.supportedMaximumMessageUTF8Bytes)
         try validate(resourceLimits.maxIdentifierUTF8Bytes, name: "maxIdentifierUTF8Bytes", maximum: RuntimeResourceLimits.supportedMaximumIdentifierUTF8Bytes)
         try validate(resourceLimits.maxFailureMessageUTF8Bytes, name: "maxFailureMessageUTF8Bytes", maximum: RuntimeResourceLimits.supportedMaximumFailureMessageUTF8Bytes)
