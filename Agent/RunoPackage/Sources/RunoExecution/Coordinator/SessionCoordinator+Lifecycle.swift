@@ -227,6 +227,7 @@ extension SessionCoordinator {
   public func continueSession(
     sessionID: String,
     userContentParts: [ModelContentPart],
+    expectedRevision: Int64? = nil,
     requestMetadata: [String: JSONValue] = [:],
     responseContinuation: ResponseContinuationPolicy? = nil
   ) async throws -> SessionSnapshot {
@@ -239,6 +240,7 @@ extension SessionCoordinator {
         createdAt: now(),
         metadata: requestMetadata
       ),
+      expectedRevision: expectedRevision,
       responseContinuation: responseContinuation
     )
   }

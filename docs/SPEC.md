@@ -34,6 +34,8 @@
 
 [캐릭터 대화](CHARACTER_AGENTS.md)는 호스트가 확정한 인물별 지식과 현재 장면에 한정한다. 장면의 Agent·대화 ID가 맞지 않으면 실행을 거부한다. 이전 차례의 장면과 출처 ID는 모델 요청 부가 데이터로 전달하지 않는다. 행동 제안은 실행 승인이나 완료 증거가 아니다.
 
+기본 [Folio 질문](../Knowledge/FolioReadingAgent/README.md)은 직접 선택한 구절만 사용한다. 구독 모델과 기기 모델을 자동 전환하지 않는다.
+
 [FolioAgentTools](../Knowledge/FolioAgentTools/README.md)는 앱이 연 자료함 또는 지정 문서의 조회만 제공한다. 관리형 Agent는 개인 지식 도구를 외부 지식 모드와 도구 호출이 가능한 기기 내 모델에서만 실행한다. 읽기마다 승인이 필요하다. 도구를 제거하거나 범위를 바꾸면 기존 실행 계약으로 다른 자료를 읽을 수 없다. 기존 대화 조회와 미확정 효과의 확인은 유지한다.
 
 Runo를 선택하면 [Agent SPEC](../Agent/RunoPackage/docs/SPEC.md)의 approval/effect identity/revision/persistence/recovery 의미를 지킨다. 모델의 tool suggestion은 실행 승인이 아니다. ASK를 선택하면 [ASK SPEC](../Knowledge/ASK/docs/SPEC.md)의 source/evidence/plan/receipt/journal 의미를 지킨다.

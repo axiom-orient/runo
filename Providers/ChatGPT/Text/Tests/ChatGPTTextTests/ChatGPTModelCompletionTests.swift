@@ -5,7 +5,7 @@ import FoundationNetworking
 import Testing
 import LanguageModelCore
 @testable @_spi(Service) import ChatGPTAccount
-@testable import ChatGPTText
+@testable @_spi(Service) import ChatGPTText
 
 // These fixtures qualify the real ModelClient/Account composition, not a live service.
 @Test(arguments: [true, false])
@@ -81,11 +81,13 @@ private final class FixtureCredentials: ChatGPTCredentialStoring, @unchecked Sen
 
 private actor ResponseFixture: ChatGPTTransport {
   let frames: [String]
+  let postStatus: Int
   let onDrain: @Sendable () async throws -> Void
   private(set) var posts = 0
 
-  init(_ frames: [String], onDrain: @escaping @Sendable () async throws -> Void = {}) {
+  init(_ frames: [String], postStatus: Int = 200, onDrain: @escaping @Sendable () async throws -> Void = {}) {
     self.frames = frames
+    self.postStatus = postStatus
     self.onDrain = onDrain
   }
 
@@ -105,7 +107,7 @@ private actor ResponseFixture: ChatGPTTransport {
       ? frames.map { "data: \($0)\n\n" }.joined()
       : #"{"models":[{"slug":"chosen","visibility":"list"}]}"#
     let events = AsyncThrowingStream<ChatGPTTransportElement, any Error> { sink in
-      sink.yield(.response(statusCode: 200, headers: [:]))
+      sink.yield(.response(statusCode: post ? postStatus : 200, headers: [:]))
       sink.yield(.body(Data(payload.utf8)))
       sink.finish()
     }
@@ -140,6 +142,15 @@ struct SubscriptionResponseTests {
 
   private func client(_ fixture: ResponseFixture) throws -> ChatGPTModelClient {
     try ChatGPTModelClient(account: account(fixture), model: .exact("chosen"), transport: fixture)
+  }
+
+  @Test func singleSubmissionDoesNotReplayOrRefreshOnUnauthorized() async throws {
+    let fixture = ResponseFixture([], postStatus: 401)
+    let text = ChatGPTTextSession(account: account(fixture))
+    let client = try ChatGPTModelClient(text: text, model: .exact("chosen"), transport: fixture,
+      retryAfterUnauthorized: false)
+    await #expect(throws: ModelGenerationFailure.self) { try await client.generate(request: turn()) }
+    #expect(await fixture.posts == 1)
   }
 
   @Test func conflictingRequestCannotDispatch() async throws {
@@ -296,4 +307,26 @@ struct SubscriptionResponseTests {
     }
     try await invocation.waitForCompletion()
   }
+}
+
+#if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+@Test func directCatalogKeepsOnlyVisibleModelsInAccountOrder() throws {
+  let data = Data(#"{"models":[{"slug":"b","visibility":"list"},{"slug":"c","visibility":"hide"},{"slug":"a","visibility":"list"}]}"#.utf8)
+  #expect(try ChatGPTModelClient.visibleModels(data).map(\.slug) == ["b", "a"])
+  #expect(throws: (any Error).self) { try ChatGPTModelClient.visibleModels(Data("{}".utf8)) }
+}
+#endif
+
+@Test func subscriptionUsesOnlyTheLeadingSystemMessageAsInstructions() throws {
+  let request = ModelRequest(sessionID: "single", messages: [
+    .init(role: .system, content: "cite exactly"), .init(role: .user, content: "selected passage")
+  ], tools: [])
+  let data = try ChatGPTModelClient.body(model: "chosen", request: request)
+  let wire = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+  #expect(wire["instructions"] as? String == "cite exactly")
+  let input = try #require(wire["input"] as? [[String: Any]])
+  #expect(input.count == 1)
+  #expect((input.first?["role"] as? String) == "user")
+  #expect(input.first?["content"] as? String == "selected passage")
+  #expect(wire["store"] as? Bool == false)
 }

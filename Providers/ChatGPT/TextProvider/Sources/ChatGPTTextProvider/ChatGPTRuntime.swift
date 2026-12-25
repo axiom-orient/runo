@@ -30,7 +30,8 @@ public enum ChatGPTRuntime {
     text: ChatGPTTextSession,
     model selection: ChatGPTModelSelection = .recommended,
     runtimeID: ModelRuntimeID? = nil,
-    policy: ModelRuntimePolicy = .default
+    policy: ModelRuntimePolicy = .default,
+    retryAfterUnauthorized: Bool = true
   ) async throws -> ModelRuntime {
     let account = text.account
     try admitRuntimeCreation(for: try await account.status())
@@ -38,14 +39,14 @@ public enum ChatGPTRuntime {
     // Bind the catalog lookup and every subsequent turn to this login.
     let identity = try await account.requestAuthorization().identity
     let resolved = try await resolveModel(text: text, selection: selection)
-    let descriptor = try descriptor(for: resolved)
+    let descriptor = try descriptor(for: resolved, direct: account.usesDirectSubscription)
 
     let client = try ChatGPTModelClient(
       text: text,
       model: .exact(resolved.slug),
       transport: account.transport,
       providerID: providerID,
-      modelDescriptor: descriptor
+      modelDescriptor: descriptor, retryAfterUnauthorized: retryAfterUnauthorized
     )
     try await client.bind(to: identity)
 
@@ -58,12 +59,12 @@ public enum ChatGPTRuntime {
     )
   }
 
-  static func descriptor(for model: ChatGPTModelInfo) throws -> ModelDescriptor {
+  static func descriptor(for model: ChatGPTModelInfo, direct: Bool = false) throws -> ModelDescriptor {
     let descriptor = ModelDescriptor(
       id: model.slug,
       providerID: providerID,
       displayName: model.displayName ?? model.slug,
-      capabilities: capabilities,
+      capabilities: direct ? [.textInput, .textOutput, .streaming] : capabilities,
       contextWindowTokens: model.contextWindow.flatMap(Int.init(exactly:))
     )
     try descriptor.validateGenerationContract()

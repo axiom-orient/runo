@@ -51,6 +51,7 @@ let package = Package(
         .library(name: "ChatGPTImage", targets: ["ChatGPTImage"]),
         .library(name: "ChatGPTImageCapability", targets: ["ChatGPTImageCapability"]),
         .library(name: "AppleSystemModelProvider", targets: ["AppleSystemModelProvider"]),
+        .library(name: "FolioReadingAgent", targets: ["FolioReadingAgent"]),
         .library(name: "ASK", targets: ["ASK"]),
         .library(name: "RunoUI", targets: ["RunoUI"]),
         .library(name: "RunoChatUI", targets: ["RunoChatUI"]),
@@ -65,6 +66,11 @@ let package = Package(
         .package(url: "https://github.com/huggingface/swift-transformers", exact: "1.4.0"),
     ],
     targets: [
+        .target(name: "FolioReadingAgent", dependencies: [
+            .target(name: "ChatGPTAccount"), .target(name: "ChatGPTTextProvider"),
+            .target(name: "AppleSystemModelProvider"), .target(name: "LanguageModelCore"),
+            .target(name: "LanguageModelRuntime")
+        ], path: "Knowledge/FolioReadingAgent/Sources/FolioReadingAgent"),
         .target(name: "RunoPersona", path: "Agent/RunoPersona/Sources/RunoPersona"),
         .target(
             name: "MLXModelRegistry",

@@ -142,6 +142,20 @@ class DistributionManifestTests(unittest.TestCase):
                                             if edge.get('product') != product]
                     self.assertTrue(distribution_errors(mutant, leaf, target))
 
+    def test_folio_reading_agent_uses_one_source_and_only_the_read_path(self):
+        leaf = dump(ROOT / 'Knowledge/FolioReadingAgent')
+        for manifest in (self.root, leaf):
+            self.assertIn('FolioReadingAgent', [p['name'] for p in manifest['products']])
+            target = next(t for t in manifest['targets'] if t['name'] == 'FolioReadingAgent')
+            self.assertEqual(set(dependency_names(target)), {
+                'ChatGPTAccount', 'ChatGPTTextProvider',
+                'AppleSystemModelProvider', 'LanguageModelCore', 'LanguageModelRuntime'})
+        root_target = next(t for t in self.root['targets'] if t['name'] == 'FolioReadingAgent')
+        self.assertEqual(root_target['path'], 'Knowledge/FolioReadingAgent/Sources/FolioReadingAgent')
+        for module in ('Runo', 'RunoDomain', 'LanguageModelCore', 'LanguageModelRuntime', 'ChatGPTTextProvider'):
+            dependencies = dependency_names(next(t for t in self.root['targets'] if t['name'] == module))
+            self.assertFalse(any(d.startswith(('Folio', 'ASK')) for d in dependencies))
+
     def test_optional_agent_tools_match_leaf_products(self):
         leaf = dump(ROOT / "Agent/RunoPackage")
         for name in ("RunoSkills", "RunoSkillsWeb", "RunoTools", "RunoBrowser", "RunoHTML", "RunoWeb"):

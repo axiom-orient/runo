@@ -12,6 +12,7 @@ public actor ChatGPTAccountSession {
 
   private struct SignInPresentation {
     let session: ChatGPTSignInSession
+    var registration: DirectRegistration? = nil
     let generation: UInt64
     var authorization: ChatGPTWebAuthorization { session.authorization }
   }
@@ -39,6 +40,17 @@ public actor ChatGPTAccountSession {
   // operations can fail concurrently; preserving only the latest error loses owners.
   // Failure identity deduplicates repeated cleanup observations. Never auto-release.
   private var unprovedCompletionOwners: [UUID: any Error] = [:]
+  #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+  private var direct: DirectFlow?
+  #endif
+  public nonisolated let usesDirectSubscription: Bool
+  @_spi(Service) public nonisolated var responsesURL: URL {
+    usesDirectSubscription ? DirectRegistration.responsesEndpoint : profile.responsesEndpoint
+  }
+  @_spi(Service) public nonisolated var modelsURL: URL {
+    usesDirectSubscription ? DirectRegistration.modelsEndpoint : profile.modelsEndpoint.appending(
+      queryItems: [URLQueryItem(name: "client_version", value: profile.clientVersion)])
+  }
   private let profile: ChatGPTProtocolProfile
   private let now: @Sendable () -> Date
   private let store: any ChatGPTCredentialStoring
@@ -64,7 +76,34 @@ public actor ChatGPTAccountSession {
     didSet { temporaryLogin = nil }
   }
 
+  /// Hosts pass this same session to all features. One namespace identifies one local account slot.
+  #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+  public init(directApplicationName: String, credentialNamespace: String) throws {
+    guard !directApplicationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { throw ChatGPTFailure(.invalidConfiguration) }
+    try self.init(direct: DirectFlow(app: directApplicationName, namespace: credentialNamespace),
+      store: ChatGPTKeychainStore(localNamespace: credentialNamespace, account: "direct.credentials"),
+      transport: URLSessionChatGPTTransport())
+  }
+
+  init(direct: DirectFlow, store: any ChatGPTCredentialStoring, transport: any ChatGPTTransport) {
+    usesDirectSubscription = true
+    profile = .codexSubscription
+    now = Date.init
+    self.store = store
+    self.direct = direct
+    self.transport = transport
+    startAuthorization = ChatGPTSignInSession.start
+  }
+
+  public func hasRegistration() throws -> Bool {
+    guard let direct else { return try store.load() != nil }
+    return try direct.read()?.client != nil
+  }
+  #endif
+
   public init(credentialNamespace: String) throws {
+    usesDirectSubscription = false
     profile = .codexSubscription
     now = Date.init
     #if canImport(Security)
@@ -84,6 +123,7 @@ public actor ChatGPTAccountSession {
     now: @escaping @Sendable () -> Date = Date.init,
     startAuthorization: @escaping @Sendable (ChatGPTProtocolProfile) async throws -> ChatGPTSignInSession = ChatGPTSignInSession.start
   ) {
+    usesDirectSubscription = false
     self.profile = profile
     self.store = store
     self.transport = transport
@@ -110,13 +150,20 @@ public actor ChatGPTAccountSession {
   }
 
   public func beginSignIn() async throws -> ChatGPTWebAuthorization {
+    try await beginSignIn(allowRegistration: true)
+  }
+
+  public func beginSignIn(allowRegistration: Bool) async throws -> ChatGPTWebAuthorization {
     while true {
       try await awaitCredentialAdmission()
       try Task.checkCancellation()
       switch signInState {
       case .starting(_, let operation):
+        guard allowRegistration || !usesDirectSubscription else { throw ChatGPTFailure(.signInRequired) }
         return try await operation.value()
       case .presenting(let presentation), .completing(let presentation, _):
+        guard allowRegistration || !usesDirectSubscription || presentation.registration?.client != nil
+        else { throw ChatGPTFailure(.signInRequired) }
         if presentation.authorization.expiresAt > now() { return presentation.authorization }
         try await cancelSignIn()
       case .cancelling:
@@ -129,7 +176,7 @@ public actor ChatGPTAccountSession {
         let generation = authorizationGeneration
         let task = Task { [weak self] in
           guard let self else { throw ChatGPTFailure(.signInCancelled) }
-          return try await self.startSignIn(generation: generation)
+          return try await self.startSignIn(generation: generation, allowRegistration: allowRegistration)
         }
         let operation = ChatGPTSharedOperation(task: task)
         signInState = .starting(generation: generation, operation: operation)
@@ -248,7 +295,19 @@ public actor ChatGPTAccountSession {
       }
       if failure == nil, refreshTask === refresh { refreshTask = nil }
     }
-    // Revocation is attempted even when another cleanup boundary failed.
+    #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+    if let direct {
+      do {
+        if let token = try store.load() {
+          let response = try await Self.sendJSON(transport: transport, method: "POST",
+            url: URL(string: "https://auth.openai.com/api/accounts/oauth/revoke")!,
+            body: direct.rotation(token, revoke: true), contentType: "application/x-www-form-urlencoded", authorization: nil)
+          guard response.statusCode == 200 else { throw ChatGPTFailure(.serviceRejected) }
+        }
+      } catch { if failure == nil { failure = error } }
+    }
+    #endif
+    // Clear local credentials even when remote revocation cannot be confirmed.
     do { try store.delete() } catch { if failure == nil { failure = error } }
     // A service request admitted before logout may fail while auth cleanup awaits.
     if failure == nil { failure = unprovedCompletionOwners.values.first }
@@ -283,6 +342,23 @@ public actor ChatGPTAccountSession {
     let loginID = scope(for: current)
     let generation = credentialGeneration
     let task = Task { [profile, transport] in
+      #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+      if let direct = self.direct {
+        let response = try await Self.sendJSON(transport: transport, method: "POST",
+          url: DirectRegistration.tokenEndpoint, body: direct.rotation(current),
+          contentType: "application/x-www-form-urlencoded", authorization: nil)
+        guard response.statusCode == 200 else {
+          if Self.isPermanentRefreshRejection(response) {
+            try self.deleteCredentialIfCurrent(generation: generation, refreshToken: staleRefresh)
+            throw ChatGPTFailure(.tokenRefreshFailed)
+          }
+          throw ChatGPTFailure(.tokenRefreshUnavailable)
+        }
+        let refreshed = try await direct.credentials(response.body, previous: current, loginID: loginID,
+          nonce: nil, transport: transport)
+        return try self.commitRefresh(refreshed, generation: generation, refreshToken: staleRefresh)
+      }
+      #endif
       let endpoint = try profile.issuer.appendingValidated(path: "oauth/token")
       let body = try chatGPTJSONData([
         "client_id": profile.clientID,
@@ -346,17 +422,26 @@ public actor ChatGPTAccountSession {
     credentialState = .blocked(error)
   }
 
-  private func startSignIn(generation: UInt64) async throws -> ChatGPTWebAuthorization {
+  private func startSignIn(generation: UInt64, allowRegistration: Bool) async throws -> ChatGPTWebAuthorization {
     var started: ChatGPTSignInSession?
     do {
-      let session = try await startAuthorization(profile)
+      let registration: DirectRegistration?
+      #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+      registration = try direct?.start(previous: store.load(), allowRegistration: allowRegistration)
+      #else
+      registration = nil
+      #endif
+      let session: ChatGPTSignInSession
+      if let registration {
+        session = try await ChatGPTSignInSession.start(profile: profile, registration: registration)
+      } else { session = try await startAuthorization(profile) }
       started = session
       try Task.checkCancellation()
       guard generation == authorizationGeneration,
         case .starting(let currentGeneration, _) = signInState,
         currentGeneration == generation
       else { throw ChatGPTFailure(.signInCancelled) }
-      signInState = .presenting(SignInPresentation(session: session, generation: generation))
+      signInState = .presenting(SignInPresentation(session: session, registration: registration, generation: generation))
       started = nil
       return session.authorization
     } catch {
@@ -396,14 +481,25 @@ public actor ChatGPTAccountSession {
       throw callbackFailure
     }
     try Task.checkCancellation()
-    let code = try Self.authorizationCode(
-      from: callbackURL, matching: presentation.authorization)
     let token: ChatGPTTokenSet
     do {
-      token = try await exchangeCode(
-        code: code,
-        verifier: presentation.authorization.verifier,
-        redirectURI: presentation.authorization.redirectURI)
+      if let registration = presentation.registration {
+        #if canImport(Security) && canImport(Network) && canImport(CryptoKit)
+        guard let direct else { throw ChatGPTFailure(.invalidConfiguration) }
+        let body = try direct.accept(callbackURL, pending: presentation.authorization, registration: registration)
+        let response = try await Self.sendJSON(transport: transport, method: "POST",
+          url: DirectRegistration.tokenEndpoint, body: body, contentType: "application/x-www-form-urlencoded", authorization: nil)
+        guard response.statusCode == 200 else { throw ChatGPTFailure(.serviceRejected) }
+        token = try await direct.credentials(response.body, previous: nil, loginID: UUID(),
+          nonce: registration.nonce, transport: transport)
+        #else
+        throw ChatGPTFailure(.invalidConfiguration)
+        #endif
+      } else {
+        let code = try Self.authorizationCode(from: callbackURL, matching: presentation.authorization)
+        token = try await exchangeCode(code: code, verifier: presentation.authorization.verifier,
+          redirectURI: presentation.authorization.redirectURI)
+      }
     } catch let error as ChatGPTTransportDrainFailure {
       blockCredentialAdmission(error)
       throw error
@@ -527,7 +623,7 @@ public actor ChatGPTAccountSession {
       accessToken: token.accessToken,
       accountID: token.account.accountID,
       credentialGeneration: credentialGeneration, scope: scope(for: token),
-      profile: profile)
+      profile: profile, direct: usesDirectSubscription)
   }
 
   /// Account replacement/sign-out invalidates derived catalog state and authenticated retries.
@@ -555,13 +651,15 @@ public actor ChatGPTAccountSession {
   @_spi(Service) public func authenticatedGET(to url: URL) async throws
     -> ChatGPTAuthenticatedResponse
   {
-    try profile.validateServiceEndpoint(url)
+    if usesDirectSubscription {
+      guard url == DirectRegistration.modelsEndpoint else { throw ChatGPTFailure(.invalidConfiguration) }
+    } else { try profile.validateServiceEndpoint(url) }
     let generation = credentialGeneration
     var token = try await access()
     guard generation == credentialGeneration else { throw ChatGPTFailure(.signInRequired) }
     let authorization = ChatGPTRequestAuthorization(
       accessToken: token.accessToken, accountID: token.account.accountID,
-      credentialGeneration: generation, scope: scope(for: token), profile: profile)
+      credentialGeneration: generation, scope: scope(for: token), profile: profile, direct: usesDirectSubscription)
     let initialAuthorization = authorization
     for attempt in 0..<ChatGPTSubscriptionRetryPolicy.authenticationAttemptCount {
       try Task.checkCancellation()
@@ -674,8 +772,14 @@ public actor ChatGPTAccountSession {
     request.httpBody = body
     if let authorization {
       request.setValue("Bearer \(authorization.accessToken)", forHTTPHeaderField: "Authorization")
-      request.setValue(authorization.account.accountID, forHTTPHeaderField: "Chatgpt-Account-Id")
+      if url != DirectRegistration.modelsEndpoint {
+        request.setValue(authorization.account.accountID, forHTTPHeaderField: "Chatgpt-Account-Id")
+      }
     }
+    return try await send(request, transport: transport)
+  }
+
+  static func send(_ request: URLRequest, transport: any ChatGPTTransport) async throws -> ChatGPTHTTPResponse {
     do {
       try Task.checkCancellation()
       let operation = try await transport.invocation(
@@ -797,12 +901,12 @@ public actor ChatGPTAccountSession {
   }
 }
 
-private struct ChatGPTHTTPResponse: Sendable {
+struct ChatGPTHTTPResponse: Sendable {
   let statusCode: Int
   let body: Data
 }
 
-private enum ChatGPTValidation {
+enum ChatGPTValidation {
   static func tokenLike(_ value: String, maxBytes: Int) -> Bool {
     !value.isEmpty && value.utf8.count <= maxBytes
       && !value.unicodeScalars.contains(where: { $0.value < 0x21 || $0.value == 0x7F })
@@ -822,7 +926,7 @@ extension URL {
 }
 
 extension String {
-  fileprivate func formEncoded() throws -> String {
+  func formEncoded() throws -> String {
     let unreserved = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
     guard let encoded = addingPercentEncoding(withAllowedCharacters: unreserved) else {
       throw ChatGPTFailure(.invalidConfiguration)
@@ -856,9 +960,15 @@ private func chatGPTJSONData(_ object: Any) throws -> Data {
   fileprivate let credentialGeneration: UInt64
   fileprivate let scope: UUID
   fileprivate let profile: ChatGPTProtocolProfile
+  fileprivate let direct: Bool
 
   public func apply(to request: inout URLRequest) throws {
     guard let url = request.url else { throw ChatGPTFailure(.invalidConfiguration) }
+    if direct {
+      guard url == DirectRegistration.responsesEndpoint else { throw ChatGPTFailure(.invalidConfiguration) }
+      request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+      return
+    }
     try profile.validateServiceEndpoint(url)
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
     request.setValue(accountID, forHTTPHeaderField: "Chatgpt-Account-Id")

@@ -4,6 +4,155 @@ import XCTest
 final class ConsumerUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    // No launch arguments or injected service. The first run requires a clean local library.
+    func testPersonalLibraryFromComposer() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Requires a physical iPhone")
+        #else
+        let mode = ProcessInfo.processInfo.environment["RUNO_FOLIO_DEVICE"]
+        guard mode == "create" || mode == "review" || mode == "send" || mode == "miss" || mode == "cleanup" else {
+            throw XCTSkip("Use an empty qualification library and opt in on device")
+        }
+        let app = XCUIApplication()
+        app.launch()
+        let source = "HorizonPool47 admits nonmembers on Saturdays starting at 14:00."
+        let question = "HorizonPool47: Can nonmembers enter Saturday at 13:00 and 15:00? Use two digits and YES or NO for each hour. Include the cutoff and cite the full sentence."
+        let library = app.buttons["runo.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 30))
+        if mode != "create" {
+            XCTAssertTrue(app.staticTexts["runo.libraryPrompt"].waitForExistence(timeout: 10))
+        }
+        captureScreen("home")
+        if mode == "cleanup" {
+            library.tap()
+            let note = app.buttons.matching(NSPredicate(format: "label == %@ AND value == %@", "제목 없음", source))
+            guard note.firstMatch.waitForExistence(timeout: 8), note.count == 1,
+                  app.buttons.matching(NSPredicate(format: "label == %@", "제목 없음")).count == 1
+            else { XCTFail("No unique synthetic note"); return }
+            note.firstMatch.press(forDuration: 1)
+            let trash = app.buttons["휴지통으로 이동…"]
+            XCTAssertTrue(trash.waitForExistence(timeout: 5))
+            trash.tap()
+            let action = app.buttons["file-action-submit"]
+            XCTAssertTrue(action.waitForExistence(timeout: 8))
+            XCTAssertEqual(action.label, "휴지통으로 이동")
+            action.tap()
+            XCTAssertTrue(app.buttons["folio.firstNote"].waitForExistence(timeout: 12))
+            captureScreen("clean-library")
+            return
+        }
+        if mode == "create" {
+            let add = app.buttons["runo.add"]
+            XCTAssertTrue(add.waitForExistence(timeout: 6))
+            add.tap()
+            let text = app.buttons["텍스트"]
+            XCTAssertTrue(text.waitForExistence(timeout: 5))
+            captureScreen("attachments")
+            text.tap()
+            let attachmentEditor = app.textViews["runo.textAttachment"]
+            XCTAssertTrue(attachmentEditor.waitForExistence(timeout: 5))
+            attachmentEditor.tap()
+            attachmentEditor.typeText("Local attachment only 47")
+            app.buttons["추가"].tap()
+            let remove = app.buttons["runo.removeAttachment"]
+            XCTAssertTrue(remove.waitForExistence(timeout: 8))
+            captureScreen("text-added")
+            remove.tap()
+            XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+            library.tap()
+            let first = app.buttons["folio.firstNote"]
+            XCTAssertTrue(first.waitForExistence(timeout: 12))
+            captureScreen("library")
+            first.tap()
+            let editor = app.descendants(matching: .any).matching(identifier: "document-editor").firstMatch
+            XCTAssertTrue(editor.waitForExistence(timeout: 12))
+            editor.tap()
+            editor.typeText(source)
+            let save = app.buttons["document-save"]
+            XCTAssertTrue(save.isEnabled)
+            save.tap()
+            XCTAssertTrue(app.buttons["document-edit"].waitForExistence(timeout: 12))
+            app.buttons["folio.close"].tap()
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(library.waitForExistence(timeout: 30))
+        }
+        if mode == "review" {
+            library.tap()
+            let close = app.buttons["folio.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["knowledge-search-open"].waitForExistence(timeout: 8))
+            XCTAssertLessThanOrEqual(close.frame.maxY, app.buttons["library-picker"].frame.minY)
+            captureScreen("reopened-library")
+            close.tap()
+        }
+        let field = input(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText(mode == "miss" ? "zzunmatched907" : question)
+        if mode == "miss" {
+            app.buttons["runo.mode.chat"].tap()
+            let prompt = app.staticTexts["runo.libraryPrompt"]
+            let changed = prompt.waitForNonExistence(timeout: 5)
+            captureScreen("general")
+            XCTAssertTrue(changed)
+            XCTAssertFalse((input(app).value as? String ?? "").contains("zzunmatched907"))
+            XCTAssertFalse(app.buttons["runo.submit"].isEnabled)
+            app.buttons["runo.mode.library"].tap()
+            XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+            XCTAssertEqual(input(app).value as? String, "zzunmatched907")
+            XCTAssertFalse(app.buttons["runo.submit"].isEnabled)
+        }
+        let submit = app.buttons["runo.submit"]
+        let passage = app.buttons["runo.evidence"]
+        XCTAssertTrue(app.staticTexts["runo.libraryPrompt"].exists)
+        XCTAssertFalse(app.buttons["knowledge-ask-submit"].exists)
+        if mode == "miss" {
+            XCTAssertTrue(app.staticTexts["runo.readingNotice"].waitForExistence(timeout: 15))
+            XCTAssertFalse(submit.isEnabled)
+            XCTAssertFalse(app.staticTexts["runo.userMessage"].exists)
+            return
+        }
+        XCTAssertTrue(passage.waitForExistence(timeout: 20))
+        let enabled = NSPredicate(format: "enabled == true")
+        let readyToSend = XCTNSPredicateExpectation(predicate: enabled, object: submit)
+        let result = XCTWaiter.wait(for: [readyToSend], timeout: 12)
+        captureScreen("preview")
+        guard result == .completed, passage.label == source, field.value as? String == question,
+              !app.buttons["runo.removeAttachment"].exists, submit.value as? String == "ChatGPT",
+              app.buttons.matching(identifier: "runo.evidence").count == 1 else {
+            XCTFail("Check the inline original, question and send state")
+            return
+        }
+        guard mode == "send" else { return }
+        submit.tap()
+        let answer = app.staticTexts["knowledge-answer"]
+        let ready = answer.waitForExistence(timeout: 95)
+        captureScreen("answer")
+        guard ready else { XCTFail("No answer. Do not retry this request."); return }
+        let compact = answer.label.uppercased().replacingOccurrences(of: ":00", with: "")
+            .filter { $0.isLetter || $0.isNumber }
+        let link = app.buttons["knowledge-answer-source"].firstMatch
+        let quoted = link.value as? String
+        if !link.isHittable { app.swipeUp() }
+        link.tap()
+        let original = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", source)).firstMatch
+        let opened = original.waitForExistence(timeout: 8)
+        captureScreen("source")
+        XCTAssertTrue(opened)
+        XCTAssertTrue(quoted?.utf8.elementsEqual(source.utf8) == true)
+        XCTAssertTrue(compact.contains("13NO") && compact.contains("15YES") && compact.contains("14")
+                      && !compact.contains("13YES") && !compact.contains("15NO"))
+        #endif
+    }
+
+    private func captureScreen(_ name: String) {
+        let image = XCTAttachment(screenshot: XCUIApplication().screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
     func testFreeAIRealFirstUseAndHistory() throws {
         try requireLinoLive()
         let app = XCUIApplication()

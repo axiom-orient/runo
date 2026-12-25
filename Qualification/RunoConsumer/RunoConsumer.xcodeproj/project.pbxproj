@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F01000000000000000000035 /* RunoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01000000000000000000034; };
+		F0100000000000000000001C /* RunoUI in Frameworks */ = {isa = PBXBuildFile; productRef = F01000000000000000000008; };
+		F01000000000000000000029 /* InstallReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01000000000000000000028; };
+		F0100000000000000000001A /* FolioKnowledgeApple in Frameworks */ = {isa = PBXBuildFile; productRef = F01000000000000000000006; };
+		F01000000000000000000019 /* FolioKnowledge in Frameworks */ = {isa = PBXBuildFile; productRef = F01000000000000000000005; };
+		F01000000000000000000018 /* FolioUI in Frameworks */ = {isa = PBXBuildFile; productRef = F01000000000000000000004; };
+		F01000000000000000000017 /* FolioReadingAgent in Frameworks */ = {isa = PBXBuildFile; productRef = F01000000000000000000003; };
 		85B523EF401B48F6906C2410 /* ChatObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5282CD407AA461497F43D10 /* ChatObservation.swift */; };
 		1B62CF23B85E9A8FBA24700D /* ConsumerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1B042FB34073C5DC79DD6C /* ConsumerUITests.swift */; };
 		2339A0D7CB657A2A304D407B /* ChatGPTAccount in Frameworks */ = {isa = PBXBuildFile; productRef = 2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */; };
@@ -33,6 +40,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F01000000000000000000034 /* RunoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../Apps/Runo/RunoApp.swift; sourceTree = SOURCE_ROOT; };
+		F01000000000000000000028 /* InstallReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../../Folio/AgentIntegration/Sources/FolioReadingIntegration/InstallReading.swift; sourceTree = SOURCE_ROOT; };
 		F5282CD407AA461497F43D10 /* ChatObservation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatObservation.swift; sourceTree = "<group>"; };
 		23C03BCB761DE406909B62F4 /* ConsumerHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerHost.swift; sourceTree = "<group>"; };
 		26942069D215E9D2C08152EF /* ConsumerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsumerApp.swift; sourceTree = "<group>"; };
@@ -51,6 +60,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				F8A057FCA901510F0B8773C5 /* RunoUIIntegration in Frameworks */,
+				F0100000000000000000001C /* RunoUI in Frameworks */,
+				F0100000000000000000001A /* FolioKnowledgeApple in Frameworks */,
+				F01000000000000000000019 /* FolioKnowledge in Frameworks */,
+				F01000000000000000000018 /* FolioUI in Frameworks */,
+				F01000000000000000000017 /* FolioReadingAgent in Frameworks */,
 				BDD9423CB76599A88908E41A /* Runo in Frameworks */,
 				326A32EC4A259BB8E9EE1B56 /* RunoManager in Frameworks */,
 				B49B051240AE2884392F1861 /* LanguageModelCore in Frameworks */,
@@ -69,6 +83,8 @@
 				26942069D215E9D2C08152EF /* ConsumerApp.swift */,
 				F5282CD407AA461497F43D10 /* ChatObservation.swift */,
 				23C03BCB761DE406909B62F4 /* ConsumerHost.swift */,
+				F01000000000000000000034 /* RunoApp.swift */,
+				F01000000000000000000028 /* InstallReading.swift */,
 				36C3615CA19AD3D031CF3D0E /* ControlledClient.swift */,
 				9441EF0251AEF4399D03CABE /* DocumentFixture.swift */,
 			);
@@ -137,6 +153,11 @@
 			name = RunoConsumer;
 			packageProductDependencies = (
 				469F3628FA981885FAF41C65 /* RunoUIIntegration */,
+				F01000000000000000000008 /* RunoUI */,
+				F01000000000000000000006 /* FolioKnowledgeApple */,
+				F01000000000000000000005 /* FolioKnowledge */,
+				F01000000000000000000004 /* FolioUI */,
+				F01000000000000000000003 /* FolioReadingAgent */,
 				61D2E09A5EA510DB595556B1 /* Runo */,
 				C47571128BD2FB06BFA47351 /* RunoManager */,
 				B8170153F51EE9BC43142BBB /* LanguageModelCore */,
@@ -190,6 +211,7 @@
 			mainGroup = 94EFA0C01FF5D23BFAFB77F7;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				F01000000000000000000001 /* Folio */,
 				679A87CDC805CB48CCA7A859 /* XCLocalSwiftPackageReference "../.." */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -218,6 +240,8 @@
 			files = (
 				FAABE50A5FEA858490D0352E /* ConsumerApp.swift in Sources */,
 				E86F4BC428316656D3E2F83E /* ConsumerHost.swift in Sources */,
+				F01000000000000000000035 /* RunoApp.swift in Sources */,
+				F01000000000000000000029 /* InstallReading.swift in Sources */,
 				DC38B836D1305452FA49258D /* ControlledClient.swift in Sources */,
 				2C2666547EF53689C46A3A69 /* DocumentFixture.swift in Sources */,
 				85B523EF401B48F6906C2410 /* ChatObservation.swift in Sources */,
@@ -333,7 +357,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
-				INFOPLIST_KEY_CFBundleDisplayName = "Runo UI";
+				INFOPLIST_KEY_CFBundleDisplayName = Runo;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AI 계정 연결의 로컬 콜백을 수신합니다.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -356,7 +380,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
-				INFOPLIST_KEY_CFBundleDisplayName = "Runo UI";
+				INFOPLIST_KEY_CFBundleDisplayName = Runo;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "AI 계정 연결의 로컬 콜백을 수신합니다.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -485,6 +509,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		F01000000000000000000001 /* Folio */ = {isa = XCLocalSwiftPackageReference; relativePath = ../../../Folio; };
 		679A87CDC805CB48CCA7A859 /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../..;
@@ -492,6 +517,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		F01000000000000000000008 /* RunoUI */ = {isa = XCSwiftPackageProductDependency; productName = RunoUI; };
+		F01000000000000000000006 /* FolioKnowledgeApple */ = {isa = XCSwiftPackageProductDependency; productName = FolioKnowledgeApple; };
+		F01000000000000000000005 /* FolioKnowledge */ = {isa = XCSwiftPackageProductDependency; productName = FolioKnowledge; };
+		F01000000000000000000004 /* FolioUI */ = {isa = XCSwiftPackageProductDependency; productName = FolioUI; };
+		F01000000000000000000003 /* FolioReadingAgent */ = {isa = XCSwiftPackageProductDependency; productName = FolioReadingAgent; };
 		2F5C72428AFFCCBAA476E3F5 /* ChatGPTAccount */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ChatGPTAccount;

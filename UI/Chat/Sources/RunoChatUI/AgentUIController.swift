@@ -116,6 +116,7 @@ public final class AgentUIController {
     public private(set) var isConnecting = false
     public private(set) var connectionProviderID: String?
     public private(set) var connectionAttemptID: UUID?
+    private(set) var authenticationAttemptID: UUID?
     public private(set) var isDisconnecting = false
     public private(set) var isUpdatingTools = false
     public var localModelCatalog: [String: [ModelDescriptor]] { catalog.localModels }
@@ -188,7 +189,7 @@ public final class AgentUIController {
         self.context = context
         self.initialProvider = initialProvider
         self.initialResponse = initialResponse
-        self.knowledgeOwnership = knowledgeOwnership ?? (manager.requiresPrivateKnowledge ? .externalKnowledgeBase : nil)
+        self.knowledgeOwnership = knowledgeOwnership ?? (manager.requiresPrivateKnowledge ? manager.defaultKnowledgeOwnership : nil)
         self.agentName = agentName
         self.providerActions = providerActions
         self.localModels = localModels; self.modelInstaller = modelInstaller; self.physicalMemoryBytes = physicalMemoryBytes
@@ -383,7 +384,7 @@ public final class AgentUIController {
         do {
             definition = try await manager.createAgent(id: agentID, name: agentName, provider: selection,
                                                        user: AgentUIAnswerLength.concise.directive,
-                                                       knowledgeOwnership: knowledgeOwnership ?? .localCuratedMemory,
+                                                       knowledgeOwnership: knowledgeOwnership,
                                                        response: initialResponse,
                                                        allowsAutomaticProviderSelection: allowsAutomaticProviderSelection)
         } catch ManagedAgentError.alreadyExists { definition = try await readDefinition() }
@@ -450,7 +451,16 @@ public final class AgentUIController {
     }
 
     public func submit() {
-        guard canSubmit else { return }
+        _ = submit(attachments: [])
+    }
+
+    @discardableResult
+    public func submit(attachments: [ModelContentPart]) -> Bool {
+        guard canSubmit else { return false }
+        if !attachments.isEmpty, firstTextSkill != nil {
+            errorMessage = "선택한 스킬과 첨부 파일은 함께 보낼 수 없습니다. 스킬을 해제하거나 첨부를 제거해 주세요."
+            return false
+        }
         // A completed result belongs to its original input. A changed source starts
         // a new run explicitly labelled by the composer, without an extra screen.
         if isContextStale {
@@ -460,16 +470,16 @@ public final class AgentUIController {
                   next.providerID == displayed.providerID,
                   next.modelID == nil || next.modelID == displayed.modelID else {
                 errorMessage = "model.changed_destination"
-                return
+                return false
             }
-            guard canSubmit else { return }
+            guard canSubmit else { return false }
         }
-        guard let destination = activeProviderSelection else { return }
+        guard let destination = activeProviderSelection else { return false }
         let request = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let existing = snapshot, target = context, skill = firstTextSkill
         if let skill, existing != nil || target != nil || skill.destination != destination {
             errorMessage = "composer.first_skill_destination_changed"
-            return
+            return false
         }
         let id = existing?.sessionID ?? UUID().uuidString
         sessionID = id
@@ -490,8 +500,13 @@ public final class AgentUIController {
                     throw AgentError.invariantViolation("작업 대상이 바뀌었어요. 요청은 그대로 남겨 뒀어요.")
                 }
                 if let existing {
-                    _ = try await self.manager.send(agentID: self.agentID, input: request, to: id,
-                                                    expectedRevision: existing.revision)
+                    if attachments.isEmpty {
+                        _ = try await self.manager.send(agentID: self.agentID, input: request, to: id,
+                                                        expectedRevision: existing.revision)
+                    } else {
+                        _ = try await self.manager.send(agentID: self.agentID, contentParts: [.text(request)] + attachments,
+                                                        to: id, expectedRevision: existing.revision)
+                    }
                 } else {
                     var input = request
                     var metadata: [String: JSONValue] = [:]
@@ -504,7 +519,10 @@ public final class AgentUIController {
                         metadata[Self.initialRequestMetadataKey] = .string(request)
                     }
                     let title = String((target?.title ?? request).prefix(96))
-                    if let choice {
+                    if !attachments.isEmpty {
+                        _ = try await self.manager.run(agentID: self.agentID, contentParts: [.text(input)] + attachments,
+                                                       expectedProvider: destination, sessionID: id, title: title, metadata: metadata)
+                    } else if let choice {
                         _ = try await self.manager.run(agentID: self.agentID, input: input, using: choice,
                                                        expectedProvider: destination, sessionID: id, title: title, metadata: metadata)
                     } else {
@@ -522,6 +540,7 @@ public final class AgentUIController {
                 throw error
             }
         }
+        return true
     }
 
     public func decideApproval(approved: Bool) {
@@ -1113,7 +1132,11 @@ public final class AgentUIController {
         openURL: @escaping @MainActor @Sendable (URL) async -> Bool) -> Task<Void, Never>? {
         beginConnection(providerID: selection.providerID, continueRequest: continueRequest, knownTarget: selection) {
             if try await self.manager.providerAvailability(providerID: selection.providerID) != .available,
-               let actions = self.providerActions[selection.providerID] { try await actions.prepare(openURL) }
+               let actions = self.providerActions[selection.providerID] {
+                self.authenticationAttemptID = self.connectionAttemptID
+                defer { self.authenticationAttemptID = nil }
+                try await actions.prepare(openURL)
+            }
             return selection
         }
     }

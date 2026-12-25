@@ -41,12 +41,13 @@ final class ChatGPTLocalhostCallbackServer: @unchecked Sendable {
   private var callbackDeadline: DispatchWorkItem?
   private var shutdownDeadline: DispatchWorkItem?
 
-  init(port: UInt16) throws {
+  init(port: UInt16, numericLoopback: Bool = false) throws {
     guard Self.registeredPorts.contains(port), let endpointPort = NWEndpoint.Port(rawValue: port) else {
       throw ChatGPTFailure(.invalidConfiguration)
     }
     self.port = port
-    redirectURI = try ChatGPTProtocolProfile.callbackRedirectURI(port: port)
+    redirectURI = try numericLoopback ? URL(string: "http://127.0.0.1:\(port)/auth/callback")!
+      : ChatGPTProtocolProfile.callbackRedirectURI(port: port)
     let parameters = NWParameters.tcp
     parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: endpointPort)
     parameters.allowLocalEndpointReuse = false
@@ -275,10 +276,10 @@ final class ChatGPTLocalhostCallbackServer: @unchecked Sendable {
     switch result {
     case .success:
       status = "200 OK"
-      body = "Sign-in callback received. You can return to the app."
+      body = "로그인 응답을 받았습니다. 앱에서 계정 연결을 확인하고 있습니다. 이 창이 닫히지 않으면 앱으로 돌아가 주세요."
     case .failure:
       status = "400 Bad Request"
-      body = "Invalid sign-in callback."
+      body = "로그인 응답을 확인하지 못했습니다. 앱으로 돌아가 연결 상태를 확인해 주세요."
     }
     let response = Data(("HTTP/1.1 \(status)\r\nContent-Type: text/plain; charset=utf-8\r\n"
       + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n" + body).utf8)

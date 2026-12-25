@@ -4,6 +4,8 @@
 
 | 필요한 기능 | 제품과 책임 |
 | --- | --- |
+| 대화 화면 | `RunoView(controller: controller).agentUIStyle(style)`에 [AgentUIStyle](UI/Sources/RunoUI/AIStyle.swift)을 전달한다. 제목·색·글꼴·너비를 앱이 선택한다. 자료함이 필요할 때만 [Runo 앱](Apps/Runo/RunoApp.swift)처럼 자료함 열기와 질문 처리를 연결한다. |
+| 개인 지식 질문 | [FolioReadingAgent](Knowledge/FolioReadingAgent/README.md)는 실제 iPhone에서 선택한 Folio 구절만 읽는다. 기존 호스트는 같은 ChatGPTAccountSession을 전달한다. |
 | 모델 요청과 실행 | LanguageModelCore와 LanguageModelRuntime에 필요한 공급자를 연결한다. |
 | 승인과 복구 | Runo가 세션, 도구 승인과 효과 원장을 관리한다. RunoManager를 선택하면 스킬과 관리형 세션을 조립할 수 있다. |
 | 스킬과 웹 | RunoSkills는 스킬 계약을 제공한다. WebKit 실행은 RunoSkillsWeb, 브라우저는 RunoBrowser를 명시적으로 선택한다. |
@@ -20,3 +22,9 @@
 ## 전체 제품
 
 `Runo`, `RunoDomain`, `RunoManager`, `RunoSkills`, `RunoTools`, `RunoSkillsWeb`, `RunoBrowser`, `RunoHTML`, `RunoWeb`, `RunoMemory`, `RunoPersona`, `LanguageModelCore`, `LanguageModelRuntime`, `ModelHub`, `ModelArtifactStore`, `EmbeddingCore`, `LiteRTEmbeddingProvider`, `LiteRTProvider`, `LEAPProvider`, `LinoProvider`, `ClaudeMessagesProvider`, `GoogleInteractionsProvider`, `MLXProvider`, `MLXModelRegistry`, `ChatGPTAccount`, `ChatGPTText`, `ChatGPTTextProvider`, `ChatGPTImage`, `ChatGPTImageCapability`, `AppleSystemModelProvider`, `ASK`, `RunoUI`, `RunoChatUI`, `RunoUIIntegration`, `RunoPresentation`
+
+## iPhone 첨부
+
+- iOS의 [입력창](UI/Chat/Sources/RunoChatUI/RunoView.swift)은 [첨부 선택기](UI/Chat/Sources/RunoChatUI/ComposerAttachments.swift)를 제공한다. 질문과 함께 최대 네 개, 합계 1,800,000바이트까지 보낸다. 입력창에 바로 붙여넣으면 편집할 수 있다. **+ → 붙여넣기**는 그때만 클립보드에서 글 또는 사진을 읽고 첨부한다.
+- 사진은 긴 변 최대 1,600픽셀 JPEG로 다시 인코딩한다. 이미지가 지원되지 않으면 다른 모델로 재전송하지 않는다. 파일은 UTF-8 글, 사진 또는 복사 가능한 PDF를 받는다. PDF는 100쪽까지 각 쪽의 텍스트를 추출한다. 비어 있는 쪽이 있으면 알리고 중단한다. 글은 항목당 최대 128 KiB다. 원본 파일 경로나 사진 위치를 별도로 보내지 않는다.
+- 일반 대화는 `AgentUIController.submit(attachments:)`으로 질문 다음에 첨부를 넣고 세션에 보관한다. 텍스트 전용 첫 스킬과 함께 보낼 수 없다. [앱](Apps/Runo/RunoApp.swift)은 자료 모드에서 선택한 구절 하나를 기준으로 답변을 요청한다. 첨부물은 비교 자료로만 사용한다. 책 버튼을 끄면 원문 없이 첨부로 질문할 수 있다. 두 모드의 초안과 첨부는 분리한다.

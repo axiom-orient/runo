@@ -25,6 +25,8 @@ extension AgentUIController {
         initialResponse: AgentResponseConfiguration = .standard,
         account: ChatGPTAccountSession? = nil,
         server: LinoProviderConfiguration? = .kilo,
+        preferChatGPT: Bool = false,
+        configureReading: ((AgentUIController, [any ModelProviderConnector]) -> Void)? = nil,
         tools: [any ToolExecutor] = [],
         capabilities: [any AgentCapability] = [],
         toolPacks: [any ToolPack] = [],
@@ -66,7 +68,7 @@ extension AgentUIController {
         let leapRuntime = try LeapRuntime(store: ModelArtifactStore(rootURL: qadRoot))
         let qad = try LEAPHuggingFaceModelProviderConnector(runtime: leapRuntime,
             catalogPersistenceURL: qadRoot.appendingPathComponent("catalog.json"))
-        let initialID = connectors.first?.descriptor.id ?? mlx.descriptor.id
+        let initialID = preferChatGPT && account != nil ? ChatGPTRuntime.providerID : (connectors.first?.descriptor.id ?? mlx.descriptor.id)
         connectors += [qad, mlx, liteRT]
         var actions: [String: AgentUIProviderActions] = [:]
         if let server {
@@ -76,7 +78,7 @@ extension AgentUIController {
             actions[remote.descriptor.id] = .freeAI(remote)
         }
         if let account {
-            let remote = try ChatGPTProviderConnector(account: account)
+            let remote = try ChatGPTProviderConnector(account: account, retryAfterUnauthorized: configureReading == nil)
             connectors.append(remote)
             actions[remote.descriptor.id] = .chatGPT(account: account)
         }
@@ -90,8 +92,9 @@ extension AgentUIController {
                     residentReleases: [
                         mlx.descriptor.id: { try await mlxRuntime.unload() },
                         qad.descriptor.id: { try await leapRuntime.unload() },
-                    ], allowsAutomaticProviderSelection: true, reconcileEffect: reconcileEffect)
+                    ], allowsAutomaticProviderSelection: !(preferChatGPT && account != nil), reconcileEffect: reconcileEffect)
         controller.providerPresentation = presentation
+        configureReading?(controller, connectors)
         return controller
     }
 }

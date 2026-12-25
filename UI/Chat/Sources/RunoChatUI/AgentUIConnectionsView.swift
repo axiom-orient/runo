@@ -4,7 +4,7 @@ import LanguageModelCore
 import LanguageModelRuntime
 #if os(iOS)
 import SafariServices
-import OSLog
+import Observation
 #endif
 
 struct AgentUIConnectionsView: View {
@@ -12,7 +12,7 @@ struct AgentUIConnectionsView: View {
     @Bindable var controller: AgentUIController
     @Environment(\.agentUIStyle) private var style
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
+    var authentication = AgentUIProviderAuthentication()
     @State private var models: [ModelDescriptor] = []
     @State private var loadingModels = false
     @State private var modelError: String?
@@ -87,6 +87,7 @@ struct AgentUIConnectionsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .background { authentication.presenter(for: controller) }
         .task { await controller.refreshLocalModels() }
         .task(id: catalogProviderID) {
             models = []; modelError = nil; loadingModels = false
@@ -125,7 +126,7 @@ struct AgentUIConnectionsView: View {
             let selection = try ModelProviderSelection(providerID: providerID, modelID: modelID)
             Task {
                 if await controller.useProvider(selection, openURL: { url in
-                    await withCheckedContinuation { c in openURL(url) { c.resume(returning: $0) } }
+                    await authentication.open(url, for: providerID, controller: controller)
                 }) { dismiss() }
             }
         } catch { controller.reportSettingsError(error) }
@@ -230,10 +231,7 @@ struct AgentUIConnectionAction: View {
     var continuesRequest = false
     var chooseAnother: (() -> Void)?
     var onReady: (() -> Void)?
-    @Environment(\.openURL) private var openURL
-    #if os(iOS)
-    @State private var browser: AuthenticationBrowser?
-    #endif
+    var authentication = AgentUIProviderAuthentication()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -263,15 +261,7 @@ struct AgentUIConnectionAction: View {
             }
             if let error = controller.connectionError { WorkspaceFeedback(error: error, notice: nil) }
         }
-        #if os(iOS)
-        .background {
-            AuthenticationSafari(session: browser) { previous in
-                if browser?.id == previous.id { browser = nil }
-                Task { await controller.cancelPreparation(providerID: previous.providerID, attemptID: previous.id) }
-            }.frame(width: 0, height: 0).accessibilityHidden(true)
-        }
-        .onChange(of: controller.isConnecting) { _, active in if !active { browser = nil } }
-        #endif
+        .background { authentication.presenter(for: controller) }
     }
 
     private var actionTitle: String {
@@ -287,13 +277,7 @@ struct AgentUIConnectionAction: View {
             let selection = try ModelProviderSelection(providerID: provider.id)
             Task {
                 if await controller.useProvider(selection, continueRequest: continuesRequest, openURL: { url in
-                #if os(iOS)
-                if ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let attempt = controller.connectionAttemptID {
-                    browser = AuthenticationBrowser(id: attempt, url: url, providerID: provider.id)
-                    return true
-                }
-                #endif
-                return await withCheckedContinuation { continuation in openURL(url) { continuation.resume(returning: $0) } }
+                    await authentication.open(url, for: provider.id, controller: controller)
                 }) { onReady?() }
             }
         } catch { controller.reportSettingsError(error) }
@@ -325,6 +309,48 @@ private extension AgentUIController {
     }
 }
 
+/// Both the quick picker and the detail screen may discover a stale login.
+/// A browser belongs to exactly one controller attempt, never to a provider name alone.
+@MainActor
+struct AgentUIProviderAuthentication: DynamicProperty {
+    @Environment(\.openURL) private var openURL
+    #if os(iOS)
+    @State private var browser: AuthenticationBrowser?
+    #endif
+
+    func open(_ url: URL, for providerID: String, controller: AgentUIController) async -> Bool {
+        #if os(iOS)
+        if ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+            guard !Task.isCancelled, controller.connectionProviderID == providerID,
+                  let attempt = controller.authenticationAttemptID, !controller.isDisconnecting else { return false }
+            browser = AuthenticationBrowser(id: attempt, url: url, providerID: providerID)
+            return true
+        }
+        #endif
+        return await withCheckedContinuation { continuation in
+            openURL(url) { continuation.resume(returning: $0) }
+        }
+    }
+
+    @ViewBuilder func presenter(for controller: AgentUIController) -> some View {
+        #if os(iOS)
+        let current = browser.flatMap { $0.id == controller.authenticationAttemptID ? $0 : nil }
+        AuthenticationSafari(session: current, owner: controller) { previous in
+            guard browser?.id == previous.id else { return }
+            browser = nil
+            Task { await controller.cancelPreparation(providerID: previous.providerID, attemptID: previous.id) }
+        }
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+        .onChange(of: controller.authenticationAttemptID) { _, attempt in
+            if browser?.id != attempt { browser = nil }
+        }
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
 #if os(iOS)
 private struct AuthenticationBrowser: Identifiable {
     let id: UUID
@@ -334,13 +360,13 @@ private struct AuthenticationBrowser: Identifiable {
 
 private struct AuthenticationSafari: UIViewControllerRepresentable {
     let session: AuthenticationBrowser?
+    let owner: AgentUIController
     let onClose: (AuthenticationBrowser) -> Void
     func makeUIViewController(context: Context) -> Presenter { Presenter(onClose: onClose) }
-    func updateUIViewController(_ controller: Presenter, context: Context) { controller.update(session) }
+    func updateUIViewController(_ controller: Presenter, context: Context) { controller.update(session, owner: owner) }
     static func dismantleUIViewController(_ controller: Presenter, coordinator: ()) { controller.close() }
 
     @MainActor final class Presenter: UIViewController, SFSafariViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-        private let logger = Logger(subsystem: "RunoUIIntegration", category: "Authentication")
         private var desired: AuthenticationBrowser?
         private var active: AuthenticationBrowser?
         private var safari: SFSafariViewController?
@@ -351,9 +377,31 @@ private struct AuthenticationSafari: UIViewControllerRepresentable {
         }
         required init?(coder: NSCoder) { nil }
         override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); reconcile() }
-        func update(_ value: AuthenticationBrowser?) { desired = value; reconcile() }
+        func update(_ value: AuthenticationBrowser?, owner: AgentUIController) {
+            let changed = value?.id != desired?.id
+            desired = value
+            if changed, let attempt = value?.id {
+                // Safari can suspend SwiftUI updates underneath it. Dismiss when account preparation ends.
+                let current = withObservationTracking {
+                    owner.authenticationAttemptID
+                } onChange: { [weak self] in
+                    Task { @MainActor in
+                        guard let self, self.desired?.id == attempt else { return }
+                        self.close()
+                    }
+                }
+                if current != attempt { desired = nil }
+            }
+            reconcile()
+        }
         private func reconcile() {
-            if desired == nil { if safari != nil { close() }; return }
+            if let safari, active?.id != desired?.id {
+                // A completed attempt may be replaced before SwiftUI renders an idle frame.
+                active = nil
+                self.safari = nil
+                safari.dismiss(animated: true) { [weak self] in self?.reconcile() }
+                return
+            }
             guard let window = viewIfLoaded?.window, safari == nil, let desired,
                   var host = window.rootViewController else { return }
             // The zero-size representable is an anchor, never the modal host.
@@ -364,14 +412,13 @@ private struct AuthenticationSafari: UIViewControllerRepresentable {
             let browser = SFSafariViewController(url: desired.url)
             browser.delegate = self
             browser.dismissButtonStyle = .cancel
-            browser.modalPresentationStyle = .fullScreen
+            browser.modalPresentationStyle = .pageSheet
             active = desired; safari = browser
-            logger.info("Presenting authentication browser")
             host.present(browser, animated: true)
             browser.presentationController?.delegate = self
         }
         func close(notifyUser: Bool = false) {
-            logger.info("Closing authentication browser")
+            desired = nil
             let controller = safari
             finish(notifyUser: notifyUser)
             controller?.dismiss(animated: true)
@@ -387,11 +434,13 @@ private struct AuthenticationSafari: UIViewControllerRepresentable {
             let identity = ObjectIdentifier(controller)
             Task { @MainActor [weak self] in
                 guard let self, self.safari.map(ObjectIdentifier.init) == identity else { return }
-                self.logger.info("Authentication browser cancel delegate received")
                 self.close(notifyUser: true)
             }
         }
-        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(notifyUser: true) }
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            guard presentationController.presentedViewController === safari else { return }
+            finish(notifyUser: true)
+        }
     }
 }
 #endif

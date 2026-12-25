@@ -27,6 +27,10 @@ public actor AgentManager {
   public let dataStore: AgentDataStore
   public let providers: ModelProviderRegistry
   public nonisolated let requiresPrivateKnowledge: Bool
+  /// An attached private reader replaces local curated memory. No provider or source is opened implicitly.
+  public nonisolated var defaultKnowledgeOwnership: AgentKnowledgeOwnership {
+    requiresPrivateKnowledge ? .externalKnowledgeBase : .localCuratedMemory
+  }
   private let workspace: AgentWorkspace
   private let skillChoiceIssuer = UUID()
 
@@ -75,10 +79,11 @@ public actor AgentManager {
     soul: String = AgentSoul.default,
     user: String = "",
     memory: String = "",
-    knowledgeOwnership: AgentKnowledgeOwnership = .localCuratedMemory,
+    knowledgeOwnership: AgentKnowledgeOwnership? = nil,
     response: AgentResponseConfiguration = .standard,
     allowsAutomaticProviderSelection: Bool = false
   ) async throws -> AgentDefinition {
+    let knowledgeOwnership = knowledgeOwnership ?? defaultKnowledgeOwnership
     try assembler.knowledge.validate(agentID: id, mode: response.conversationMode, ownership: knowledgeOwnership)
     try await validateProvider(provider.providerID)
     return try await workspace.create(
@@ -293,12 +298,13 @@ public actor AgentManager {
   public func run(
     agentID: String,
     contentParts: [ModelContentPart],
+    expectedProvider: ModelProviderSelection? = nil,
     sessionID: String? = nil,
     title: String? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
     let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID)
-    let assembly = try await currentAssembly(agentID: agentID, turn: metadata)
+    let assembly = try await currentAssembly(agentID: agentID, expectedProvider: expectedProvider, turn: metadata)
     return try await withAssembly(assembly) { assembly in
       let prepared = try ManagedRunMetadata(
         caller: metadata,
@@ -401,14 +407,16 @@ public actor AgentManager {
     agentID: String,
     contentParts: [ModelContentPart],
     to sessionID: String,
+    expectedRevision: Int64? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
     let metadata = try ManagedRunMetadata.validateTurn(metadata, agentID: agentID, sessionID: sessionID)
-    let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID, turn: metadata)
+    let assembly = try await pinnedAssembly(agentID: agentID, sessionID: sessionID, expectedRevision: expectedRevision, turn: metadata)
     return try await withAssembly(assembly) { assembly in
       try await assembly.agent.send(
         contentParts: contentParts,
         to: sessionID,
+        expectedRevision: expectedRevision,
         metadata: metadata
       )
     }
@@ -927,6 +935,9 @@ public actor AgentManager {
   private func validateSessionOwner(metadata: [String: JSONValue], agentID: String) throws {
     guard metadata[Self.agentMetadataKey]?.stringValue == agentID else {
       throw ManagedAgentError.sessionOwnedByDifferentAgent
+    }
+    guard metadata[ToolDefinition.privateKnowledgeScopeKey] == assembler.knowledge.scope else {
+      throw ManagedAgentError.toolSnapshotChanged
     }
   }
 

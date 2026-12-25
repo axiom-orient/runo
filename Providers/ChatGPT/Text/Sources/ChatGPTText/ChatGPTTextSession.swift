@@ -48,16 +48,21 @@ public actor ChatGPTTextSession {
     }
     catalogGeneration &+= 1
     let generation = catalogGeneration
-    let profile = await account.protocolProfile()
-    let url = profile.modelsEndpoint.appending(
-      queryItems: [URLQueryItem(name: "client_version", value: profile.clientVersion)])
-    let response = try await account.authenticatedGET(to: url)
+    let response = try await account.authenticatedGET(to: account.modelsURL)
     guard response.statusCode == 200 else { throw Self.failure(response.statusCode) }
-    let object = try ChatGPTTextPayload.object(response.body)
-    guard let rawModels = object["models"] as? [[String: Any]] else {
-      throw ChatGPTFailure(.malformedResponse)
+    let models: [ChatGPTModelInfo]
+    if account.usesDirectSubscription {
+      models = try ChatGPTModelClient.visibleModels(response.body)
+      guard !models.isEmpty, Set(models.map(\.slug)).count == models.count else {
+        throw ChatGPTFailure(.modelUnavailable)
+      }
+    } else {
+      let object = try ChatGPTTextPayload.object(response.body)
+      guard let rawModels = object["models"] as? [[String: Any]] else {
+        throw ChatGPTFailure(.malformedResponse)
+      }
+      models = rawModels.compactMap(ChatGPTModelInfo.init)
     }
-    let models = rawModels.compactMap(ChatGPTModelInfo.init)
     try await account.validateAuthorization(response.authorization)
     try Task.checkCancellation()
     if generation == catalogGeneration {

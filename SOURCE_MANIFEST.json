@@ -6,8 +6,8 @@
     "SOURCE_MANIFEST.json"
   ],
   "note": "Self-excluding SHA-256 inventory of the main Git tree. Includes public development sources, documentation and tests. SDK-only archives have a separate inventory. No runtime qualification is implied.",
-  "fileCount": 1754,
-  "uncompressedBytes": 12298972,
+  "fileCount": 1771,
+  "uncompressedBytes": 12450426,
   "files": [
     {
       "path": ".github/workflows/macos-native.yml",
@@ -530,6 +530,31 @@
       "sha256": "5051420717679ef7470c0fc956da4f627b576916265fb323b55989cd2213be61"
     },
     {
+      "path": "Agent/RunoPackage/Packages/KnowledgeAgent/Package.swift",
+      "bytes": 1593,
+      "sha256": "c7aeb21efdf4cd460bb9959b8467909d4eb0a737857108ecc34cfd0200a591bd"
+    },
+    {
+      "path": "Agent/RunoPackage/Packages/KnowledgeAgent/README.md",
+      "bytes": 850,
+      "sha256": "ad9de231c6449e4329e5ef9a06f450d56bb1f45aa7f6276a9182100a07f7a8e2"
+    },
+    {
+      "path": "Agent/RunoPackage/Packages/KnowledgeAgent/Sources/CitationTool/CitationTool.swift",
+      "bytes": 3113,
+      "sha256": "d30e3e823ce3f69d7c07f825418ddd2aad9018fbd6d049fa5aebf2c030687b72"
+    },
+    {
+      "path": "Agent/RunoPackage/Packages/KnowledgeAgent/Sources/KnowledgeAgent/PrivateReadingAgent.swift",
+      "bytes": 8305,
+      "sha256": "5244904cb1d7ecebce29b0801fb3804a8a461d2c3a9c226cc1125403d55571b0"
+    },
+    {
+      "path": "Agent/RunoPackage/Packages/KnowledgeAgent/Tests/CitationToolTests/CitationToolTests.swift",
+      "bytes": 1278,
+      "sha256": "9fc7ef54a5d3860a22d14241093be3f0ae80ffa7d103d6f19163fef3ec83cb80"
+    },
+    {
       "path": "Agent/RunoPackage/Packages/README.md",
       "bytes": 4331,
       "sha256": "a4e629dbdbf64e218dd1d7c94ab19cc871fd265eb4a85022721042a4b8ceff75"
@@ -646,8 +671,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/Runo/Public/Agent.swift",
-      "bytes": 16652,
-      "sha256": "d269364602c7fc85475c9507369a8fa916ad9be709c1e92d74a9d02e4d9d159b"
+      "bytes": 16732,
+      "sha256": "2adadbbe54f7cb931f79499ff621ae9340ed76e6f78402d018f967084c63eb29"
     },
     {
       "path": "Agent/RunoPackage/Sources/Runo/Public/AgentApproval.swift",
@@ -1246,8 +1271,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoExecution/Coordinator/SessionCoordinator+Lifecycle.swift",
-      "bytes": 21623,
-      "sha256": "95c9b55f578f5e4c8567443aee792b6600f509bd7cfa1e051dd8b8391a3935c3"
+      "bytes": 21701,
+      "sha256": "3273eae73ff0eb763f7e2380b0ae1e977b6ba8b2e686c4b0def6fbb440363da5"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoExecution/Coordinator/SessionCoordinator+ProviderTransition.swift",
@@ -1536,8 +1561,8 @@
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/AgentManager.swift",
-      "bytes": 39206,
-      "sha256": "a7d93c197b61e5be825ce72ca954283cbf550d049a7914ef3b15f202273bd2fa"
+      "bytes": 39891,
+      "sha256": "9abcc99a05792689cc7ce5e026d70388afb3126e27234506356f7cf0feac7535"
     },
     {
       "path": "Agent/RunoPackage/Sources/RunoManager/AgentSkillSnapshot.swift",
@@ -2801,8 +2826,8 @@
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/ConversationMemoryTests.swift",
-      "bytes": 13265,
-      "sha256": "0b2fd1141d635b39d98d8e92d4639119a1956c2490ab93aa43db4947ea083974"
+      "bytes": 13688,
+      "sha256": "16c548856c05e4e0b530b7bbe5f1c897cab56e43176404f75e3d3280afaee1ae"
     },
     {
       "path": "Agent/RunoPackage/Tests/RunoManagerTests/Fixtures/prose-guard-parity.json",
@@ -3358,6 +3383,11 @@
       "path": "Agent/RunoPersona/Tests/RunoPersonaTests/PersonaTests.swift",
       "bytes": 8402,
       "sha256": "641d433f9fa6be04d6dd5ccc086479d0021f609b1fa013c964838f043134b0c7"
+    },
+    {
+      "path": "Apps/Runo/RunoApp.swift",
+      "bytes": 7243,
+      "sha256": "c9ac55770b628651ed31e5b84eaef5a22134d5fbc07f6a899062d5311895709c"
     },
     {
       "path": "DEPENDENCIES.md",
@@ -6681,8 +6711,8 @@
     },
     {
       "path": "Knowledge/FolioAgentTools/README.md",
-      "bytes": 4487,
-      "sha256": "253b518754d4da94b8f8984005f3ccf530b1373dafb60f8a7f03f07354f954d4"
+      "bytes": 4786,
+      "sha256": "ef4b40af81e69c99649f7bd2f9f3d8492e1790e34074a5f9237366b31662d445"
     },
     {
       "path": "Knowledge/FolioAgentTools/Sources/FolioAgentTools/FolioAgentTools.swift",
@@ -6693,6 +6723,26 @@
       "path": "Knowledge/FolioAgentTools/Tests/FolioAgentToolsTests/FolioAgentToolsTests.swift",
       "bytes": 2385,
       "sha256": "efc6bb67b2b21133c6c02746b72d5cb4dbf5bd57c0daad4d781e35655e547d23"
+    },
+    {
+      "path": "Knowledge/FolioReadingAgent/Package.swift",
+      "bytes": 1386,
+      "sha256": "fce57230e83b792e01c6bc51aaceebff42215658687731c7fd332413d5edd07d"
+    },
+    {
+      "path": "Knowledge/FolioReadingAgent/README.md",
+      "bytes": 2650,
+      "sha256": "b03b8ebfc32a1a8dde19ee2bc1ed6de9713bfedf6b293e5bcb6437e33f3f5d06"
+    },
+    {
+      "path": "Knowledge/FolioReadingAgent/Sources/FolioReadingAgent/FolioReadingAgent.swift",
+      "bytes": 14894,
+      "sha256": "44b5806120231f1933fe7a04029362e75e7e939a15f9e8e332159a4b271e8831"
+    },
+    {
+      "path": "Knowledge/FolioReadingAgent/Tests/ReadingTests/ReadingTests.swift",
+      "bytes": 6560,
+      "sha256": "ad08e8aafd482b87335d3d404e43d4dfa14e8de9a210d79c2c5a202a7ddc16b3"
     },
     {
       "path": "Model/EmbeddingCore/Package.swift",
@@ -7186,8 +7236,8 @@
     },
     {
       "path": "Package.swift",
-      "bytes": 24352,
-      "sha256": "075a938f7bab00e1bcd07b223bd20ac580343ecb98036d5f80fb8439395827a2"
+      "bytes": 24787,
+      "sha256": "22f9d89f1b75f8f62c625b87d60310f5651c6882b3cd03dea0baf7510bc7c060"
     },
     {
       "path": "Providers/ANALYSIS.md",
@@ -7266,8 +7316,8 @@
     },
     {
       "path": "Providers/ChatGPT/Account/README.md",
-      "bytes": 8277,
-      "sha256": "76a4a5282b37cc7f1c451a64b5d9ccfdb803b34b0402f47548d3001df556ddea"
+      "bytes": 10559,
+      "sha256": "f8154deab0d4b629b3346f465b91a171b216632ab0bafc7a632a4c2eb5914119"
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTAccountPayload.swift",
@@ -7276,8 +7326,8 @@
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTAccountSession.swift",
-      "bytes": 34033,
-      "sha256": "03d2765794a5ec635f4f824453b6b1d6d2f4bcca06659e161be86b441fcb9581"
+      "bytes": 39966,
+      "sha256": "ef7cd47b643bcf3e9a3dbf2b7b61f3586575bc19d8d9f976688e502c2828b5de"
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTCallbackRequest.swift",
@@ -7296,8 +7346,8 @@
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTKeychainStore.swift",
-      "bytes": 5424,
-      "sha256": "7ba0f0e0d4f5d6551fa6bea986ff885e0b1c233cc1741aa3bb266c7481937149"
+      "bytes": 6227,
+      "sha256": "d1c5880696c8218b82948b4c4a05b42ea98b213b53dc4e6f5ef87a1346b4835f"
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTProtocol.swift",
@@ -7311,8 +7361,8 @@
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTSignInSession.swift",
-      "bytes": 4920,
-      "sha256": "1c00cefabb22183efbd3e462bb530aad18f9110825df2d89aa76bc15cc27745d"
+      "bytes": 5441,
+      "sha256": "7783b615194b75fe9568bbc67e2ac301a699404793cff27644de7ed07c31b248"
     },
     {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/ChatGPTTransport.swift",
@@ -7320,9 +7370,19 @@
       "sha256": "ac7972a5f001310702c27bd51ad402b1686d3b89c35aa4cee0453b46daee26ff"
     },
     {
+      "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/DirectIdentity.swift",
+      "bytes": 3836,
+      "sha256": "22e27984991cbe7fe66e494391d8e067a8539dd687c0a3a4d8ce2e594aef0722"
+    },
+    {
+      "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/DirectRegistration.swift",
+      "bytes": 9544,
+      "sha256": "58c91e501bb2ea82ff042b192534980b5f491a980027b037a43b990c2f4c8c74"
+    },
+    {
       "path": "Providers/ChatGPT/Account/Sources/ChatGPTAccount/LocalhostCallbackServer.swift",
-      "bytes": 15795,
-      "sha256": "6c311dcd2586d8192d86a25dc338322491f8570c91088b77b9066e7dcab408be"
+      "bytes": 16088,
+      "sha256": "2a5be09143b9a914c5adff85bc7d75dc21e22baf1f5f1f7ce13a9b01bb6596ad"
     },
     {
       "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/AccountLifecycleTests.swift",
@@ -7341,8 +7401,8 @@
     },
     {
       "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/CallbackRequestTests.swift",
-      "bytes": 4756,
-      "sha256": "247b4e896bf5c4e803cf4fc7b75ad66bde31eddb653cb8da780cf621de1015b7"
+      "bytes": 6737,
+      "sha256": "7e99773e6955385574cb2aade8c8ceb076f3470e1faf33523034ef2956af41fb"
     },
     {
       "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/CallbackStateTests.swift",
@@ -7353,6 +7413,16 @@
       "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/CredentialValidationTests.swift",
       "bytes": 2098,
       "sha256": "714ca961b1dd7fba311d6399acc63df8097167b08ca38de8c17927e8f32804c0"
+    },
+    {
+      "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/DirectIdentityTests.swift",
+      "bytes": 2676,
+      "sha256": "beee841424138a2d1a1aeee6e4ae5056857167e5e38ecd452b9659ffcad70c2e"
+    },
+    {
+      "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/DirectSessionTests.swift",
+      "bytes": 6228,
+      "sha256": "dad3a07f7612a763b4ba8efa4fef4b9b76823bbd55ec59e12bc1fb6c1ef0a740"
     },
     {
       "path": "Providers/ChatGPT/Account/Tests/ChatGPTAccountTests/LocalhostCallbackServerTests.swift",
@@ -7436,8 +7506,8 @@
     },
     {
       "path": "Providers/ChatGPT/Text/Sources/ChatGPTText/ChatGPTModelClient.swift",
-      "bytes": 26721,
-      "sha256": "f0113c1410b5075a624cd6956d31e34c954b6b6f0a3ed1944ea546afba2b02f8"
+      "bytes": 28235,
+      "sha256": "205622420ed1fe73d8a718eaf597636c77cb8b1dada96dfc95716bd0ab9efb96"
     },
     {
       "path": "Providers/ChatGPT/Text/Sources/ChatGPTText/ChatGPTTextPayload.swift",
@@ -7446,8 +7516,8 @@
     },
     {
       "path": "Providers/ChatGPT/Text/Sources/ChatGPTText/ChatGPTTextSession.swift",
-      "bytes": 3518,
-      "sha256": "c0a0fd43c0e8003ef9f51028ea7efeff1b76e72d0dcbc17ac6b1caf3ed11ac9a"
+      "bytes": 3651,
+      "sha256": "0db7973677aae15893ad4bfa781353ffef74fc213c20e622361e444020593dca"
     },
     {
       "path": "Providers/ChatGPT/Text/Sources/ChatGPTText/ChatGPTTextTypes.swift",
@@ -7471,8 +7541,8 @@
     },
     {
       "path": "Providers/ChatGPT/Text/Tests/ChatGPTTextTests/ChatGPTModelCompletionTests.swift",
-      "bytes": 13672,
-      "sha256": "24afb1652330e15736767cf9f94b36a307091a0649c33e29bf60b414e6a26528"
+      "bytes": 15468,
+      "sha256": "f242febb14279361be7e9a9d6b413d77a91ed522702593fb201b7abfec0390fd"
     },
     {
       "path": "Providers/ChatGPT/Text/Tests/ChatGPTTextTests/ImageInputTests.swift",
@@ -7486,18 +7556,18 @@
     },
     {
       "path": "Providers/ChatGPT/TextProvider/README.md",
-      "bytes": 1242,
-      "sha256": "1d07bb30a71bb5e0a3c05a5b6cf45432d986e06ec1caa510c5b99393a035e94f"
+      "bytes": 1841,
+      "sha256": "592e00b92c1c182f5b40755021e99bd9471611039a004511fffd0b4688eaeb1a"
     },
     {
       "path": "Providers/ChatGPT/TextProvider/Sources/ChatGPTTextProvider/ChatGPTProviderConnector.swift",
-      "bytes": 1514,
-      "sha256": "dbedf139fd9ec4bba2be28271b7e062500f0c5be658f6036627532ada0f731ae"
+      "bytes": 2256,
+      "sha256": "a43f17eb379b494718eb5ed397e961581ba712221437bf007d0a305821f6b719"
     },
     {
       "path": "Providers/ChatGPT/TextProvider/Sources/ChatGPTTextProvider/ChatGPTRuntime.swift",
-      "bytes": 3748,
-      "sha256": "07abee1e1d2fd0be7a6af976fd871ee0d1bc90a95c7c35d0b4731196a560bcfa"
+      "bytes": 3948,
+      "sha256": "a42b61c73c2b7da2256b6b01959f6ab7f3dd340ecf1a7d320df011b109efb5b9"
     },
     {
       "path": "Providers/ChatGPT/TextProvider/Tests/ChatGPTTextProviderTests/ChatGPTRuntimeAdmissionTests.swift",
@@ -8100,6 +8170,16 @@
       "sha256": "d37757bee61710854ec10b63aa86203eab2dca5a1fe3871aaa84d26eb23dd2f8"
     },
     {
+      "path": "Qualification/FolioReading/Check.swift",
+      "bytes": 8089,
+      "sha256": "2227bfa02beedeb1d802714af039e86464babdf1478144f8770c4b2c486ec787"
+    },
+    {
+      "path": "Qualification/FolioReading/README.md",
+      "bytes": 1830,
+      "sha256": "f5e3a35256cbd410e4d6a6bc3755a6fc104a8306ec291619e60705bd28d94dd6"
+    },
+    {
       "path": "Qualification/LiteRTUnified/App/LiteRTUnifiedProbeApp.swift",
       "bytes": 1577,
       "sha256": "12b94c64db1581c952301612ccedb853912c8b495f1eea76428530a4236b5a6d"
@@ -8216,13 +8296,13 @@
     },
     {
       "path": "Qualification/RunoConsumer/App/ConsumerApp.swift",
-      "bytes": 3171,
-      "sha256": "fe1ffb86d561a30c88b7193d2d40d592c869a32a39d2f9417a90b7b2c223222d"
+      "bytes": 3320,
+      "sha256": "174f30c8a234984434e5e170a2b0813033db4dd97de8fea3d32e6b2c6a19e05e"
     },
     {
       "path": "Qualification/RunoConsumer/App/ConsumerHost.swift",
-      "bytes": 21721,
-      "sha256": "82d44f00bdbe442ccd5cc2f1ad940f9169aff6f898c3972b88caa97b3667fd5f"
+      "bytes": 24620,
+      "sha256": "07dbf454eb8e7b3ce13a71e4e909d2c3de981e7158b0d8b95b7b95dbaf30c66e"
     },
     {
       "path": "Qualification/RunoConsumer/App/ControlledClient.swift",
@@ -8241,13 +8321,13 @@
     },
     {
       "path": "Qualification/RunoConsumer/README.md",
-      "bytes": 4207,
-      "sha256": "6ca6327cf147934db54616f89625a1bd88f445e5e11442edc450e61bdb63270f"
+      "bytes": 6028,
+      "sha256": "76473a2dc1b4fb938d37327de0b3f8ecf7e2f926c17587b6b132967cf088d265"
     },
     {
       "path": "Qualification/RunoConsumer/RunoConsumer.xcodeproj/project.pbxproj",
-      "bytes": 21441,
-      "sha256": "285820e77c58e174ab727824519e4012a98ad298280249532d85c0850799bf61"
+      "bytes": 24283,
+      "sha256": "62a642c6140b2353fa6c2537f5913189ce01b9c4962c67bfddfacf716069d325"
     },
     {
       "path": "Qualification/RunoConsumer/RunoConsumer.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
@@ -8266,23 +8346,23 @@
     },
     {
       "path": "Qualification/RunoConsumer/UITests/ConsumerUITests.swift",
-      "bytes": 19335,
-      "sha256": "76134ef6c8e6f43594ee92145ab7d7bf6bfa243550d8e3b97b4a149bde27200b"
+      "bytes": 27010,
+      "sha256": "fea6b3cb5449e6d8b1175c123ca2cd4343ab24b29dbf62797b9c86d5fe248496"
     },
     {
       "path": "Qualification/RunoConsumer/project.yml",
-      "bytes": 2382,
-      "sha256": "550d32a75faaa5c5a931467aa8e495b72e32c73870a8f4a37a911b430e424cb7"
+      "bytes": 2782,
+      "sha256": "54f9dd99eeca044d592a064bda148e0e6da68e81c02edf455b181213c52949a7"
     },
     {
       "path": "README.md",
-      "bytes": 663,
-      "sha256": "27d0451ecf3ada2873e6d24f1e0384aec97ec718e41095921b0af6ccffc67a9e"
+      "bytes": 1566,
+      "sha256": "5f9e014a1cde5bc4f6e73272fc7ec98bc826a374e5261c374f878fbde183214a"
     },
     {
       "path": "SDK.md",
-      "bytes": 2684,
-      "sha256": "84c071004d5ead3dcc20ab16f50b75dd7f4868b1be669fca3e07178b46cb69cf"
+      "bytes": 4524,
+      "sha256": "1550b6d56d52c53c04ca3776d33062867ce291cddcd889caa26769915cdec000"
     },
     {
       "path": "UI/ANALYSIS.md",
@@ -8306,13 +8386,13 @@
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/AgentUIConnectionsView.swift",
-      "bytes": 21193,
-      "sha256": "f84ce8c6b5a0e1757b64f28ee21b0d59f7b889f16de709f218508b335e49d3a4"
+      "bytes": 23058,
+      "sha256": "69ecffabbf8316fc9708e8d86c1722156798f44e73f81b5a32069e1431c6aa15"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/AgentUIController.swift",
-      "bytes": 70655,
-      "sha256": "1f25dc39b493ffbed64fc9a2d38a98f9446c3c5cd642916b633608e25b7edd4b"
+      "bytes": 71925,
+      "sha256": "36a4f15f327803ae19398d278fddafcd9f6d42c516aa3e6d648181332a65b960"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/AgentUIConversationsView.swift",
@@ -8370,9 +8450,14 @@
       "sha256": "cb8f76385ab9042b87ce7320c8d20c24aa778ece8404ee6b64176c71e39ef9fa"
     },
     {
+      "path": "UI/Chat/Sources/RunoChatUI/ComposerAttachments.swift",
+      "bytes": 11384,
+      "sha256": "5c6b1d3a2812629eb7348ccb79eb62bd9ae3883e60fa4100db2db9c77ca9db46"
+    },
+    {
       "path": "UI/Chat/Sources/RunoChatUI/RunoView.swift",
-      "bytes": 22968,
-      "sha256": "b7f4f86419eac592c23e5311e3573530d32eb4c94d35611dd43f930b3efd3baa"
+      "bytes": 37485,
+      "sha256": "068103a771877a616428e245f89b4b06a7d0a17ea16706d17a70acce24ce3a49"
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/WorkspaceDocumentEditor.swift",
@@ -8381,8 +8466,8 @@
     },
     {
       "path": "UI/Chat/Sources/RunoChatUI/WorkspaceStyle.swift",
-      "bytes": 6102,
-      "sha256": "6190695a6ee1e7db5a1ec78523097f22d41dfcdf87156c7ab390011a395f6ed6"
+      "bytes": 6161,
+      "sha256": "321a5134f7d565969488503ddba83cbce6d1e669b24e05abc604a834da657f1d"
     },
     {
       "path": "UI/Chat/Tests/RunoChatUITests/AnswerSkillActivityTests.swift",
@@ -8421,13 +8506,13 @@
     },
     {
       "path": "UI/Integration/Sources/RunoUIIntegration/AgentUIProviderActions.swift",
-      "bytes": 1540,
-      "sha256": "389c56f45145535dc4f2e5c4da476ad43f378ff185d0faae8605c51acf6e009e"
+      "bytes": 1807,
+      "sha256": "652663560c1961e4f95888d60fa1dc67e5a1f2e11363d731993a39360498afff"
     },
     {
       "path": "UI/Integration/Sources/RunoUIIntegration/OnDevice.swift",
-      "bytes": 5497,
-      "sha256": "37d29e5dac626d96302ae835d5a48132b52e36e178394f829a49b7d05590c0c7"
+      "bytes": 5821,
+      "sha256": "2d87c0aea16a71ac8e6ebd21de6d9227b390a0e59f3b00f9e63ba0bab10f8507"
     },
     {
       "path": "UI/Integration/Tests/RunoUIIntegrationTests/ControllerStateTests.swift",
@@ -8476,8 +8561,8 @@
     },
     {
       "path": "UI/Sources/RunoUI/AIStyle.swift",
-      "bytes": 2251,
-      "sha256": "5c5cc6ccdd06a338be07e08133323cb76249c422ccc6551a8e1c714c64c4ab72"
+      "bytes": 2373,
+      "sha256": "4aa80fa25d18d07f63bc0fc5ff820f82acfb19f88cc0cd1f6a895f58837a9acb"
     },
     {
       "path": "UI/Sources/RunoUI/AITextWorkDetailView.swift",
@@ -8551,8 +8636,8 @@
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "bytes": 17108,
-      "sha256": "71ab47480b111a1922d984faaab670e6b73ada28e21f9e027eed96ba51500ab3"
+      "bytes": 17338,
+      "sha256": "f9e6a1bb856ba2322a9cff46d963a9ca2ccf24cc816ef0621a4d0ab27ac4558e"
     },
     {
       "path": "docs/CHARACTER_AGENTS.md",
@@ -8566,13 +8651,13 @@
     },
     {
       "path": "docs/IMPLEMENTATION_STATUS.md",
-      "bytes": 7532,
-      "sha256": "09c82a0cb2d1968572279dec138dd3833645df40bad7e3327374f256c02de10a"
+      "bytes": 8913,
+      "sha256": "da4a369e5625458d59d163a92fb82af6b7ddd2a9a312043261861168542e871f"
     },
     {
       "path": "docs/PACKAGING.md",
       "bytes": 16362,
-      "sha256": "ee826f8882b22b56be27a8378d976796e5f556355165e964168132dab9024cde"
+      "sha256": "481dc627d89c93a0a0ee508c1a1d427909ed197ff4d9e86d5d781174a4a69ef2"
     },
     {
       "path": "docs/PLAN.md",
@@ -8591,8 +8676,8 @@
     },
     {
       "path": "docs/SPEC.md",
-      "bytes": 18609,
-      "sha256": "a810a09d0eb1f0c6831d0f5f9eafee25a1ac070501bf062d07ff5d3acee21dae"
+      "bytes": 18783,
+      "sha256": "fea7771582516c93f08a5c0a545fe940a47de88813888d49df388afce5e40fb7"
     },
     {
       "path": "docs/adr/0001-local-backend-ownership.md",
@@ -8701,8 +8786,8 @@
     },
     {
       "path": "docs/production/REQUIREMENTS.md",
-      "bytes": 3007,
-      "sha256": "9a5a95f5253826cc2198cef2d0cad7a2a2f9b7500afff7e855574a368a714aff"
+      "bytes": 3123,
+      "sha256": "982aaad46acfca2e3eeafedc511e1a6e6672f1ff6eb4e2d864ca26123ef64191"
     },
     {
       "path": "docs/production/RESEARCH.md",
@@ -8716,13 +8801,13 @@
     },
     {
       "path": "tools/check-boundaries.py",
-      "bytes": 21629,
-      "sha256": "17f550aa8bb1ddaee56af2cc38eb50ba53ea6f7016f479456933c9134cc72226"
+      "bytes": 22316,
+      "sha256": "5918393a38c8da2ebb5ef8f4970952421e04e9b282f2b80a2c95d59fd9d235ba"
     },
     {
       "path": "tools/check-documents.py",
-      "bytes": 8145,
-      "sha256": "ac325a577de72a67e4275e77f2a4a83f44a997c743e0bb2c5d2aa58b159c9089"
+      "bytes": 8721,
+      "sha256": "0d177e234b4b95a60243fe429129739d8109ca31a17d4304930e608b409f208e"
     },
     {
       "path": "tools/macos-webkit-control.swift",
@@ -8746,8 +8831,8 @@
     },
     {
       "path": "tools/test-distribution-manifest.py",
-      "bytes": 12089,
-      "sha256": "dd15b1b4269efa37e04345e915455cb3ababed0bf18898aa7938ddc708000463"
+      "bytes": 13170,
+      "sha256": "d1b9335deee0ecc49cb0291319ce9dc9b6bbc160e0ca27d08a5d747d2fa354ab"
     },
     {
       "path": "tools/test-package-closure.py",

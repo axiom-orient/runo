@@ -6,7 +6,7 @@ import Foundation
   import FoundationNetworking
 #endif
 
-/// ChatGPT-account subscription adapter for the Codex Responses stream.
+/// ChatGPT-account subscription adapter for Responses streams.
 ///
 /// It never reads an API key, environment variable, or alternate provider. Authentication and
 /// credential refresh are owned by `ChatGPTAccountSession`; model discovery by `ChatGPTTextSession`; failure never selects a fallback.
@@ -19,10 +19,10 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
   public let providerID: String
   public let modelDescriptor: ModelDescriptor?
   private let text: ChatGPTTextSession
-  private var account: ChatGPTAccountSession { text.account }
   private let model: ChatGPTModelSelection
   private let transport: any ChatGPTTransport
   private let maxResponseBytes: Int
+  private let retryAfterUnauthorized: Bool
 
   // Value copies are still the same client. Only one account epoch can win first use.
   private actor Binding {
@@ -40,7 +40,7 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
   private let binding = Binding()
 
   @_spi(Service) public func bind(to identity: ChatGPTRequestAuthorization.Identity) async throws {
-    try await account.validateIdentity(identity)
+    try await text.account.validateIdentity(identity)
     try await binding.bind(identity)
   }
 
@@ -64,7 +64,8 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
     transport: any ChatGPTTransport = URLSessionChatGPTTransport(),
     maxResponseBytes: Int = Self.defaultMaximumResponseBytes,
     providerID: String = "chatgpt.subscription",
-    modelDescriptor: ModelDescriptor? = nil
+    modelDescriptor: ModelDescriptor? = nil,
+    retryAfterUnauthorized: Bool = true
   ) throws {
     guard (Self.minimumResponseBytes...Self.supportedMaximumResponseBytes).contains(maxResponseBytes) else {
       throw ModelGenerationFailure(
@@ -72,11 +73,19 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
     }
     if case .exact(let identifier) = model { try chatGPTValidateModel(identifier) }
     self.text = text
+    self.retryAfterUnauthorized = retryAfterUnauthorized && !text.account.usesDirectSubscription
     self.model = model
     self.transport = transport
     self.maxResponseBytes = maxResponseBytes
     self.providerID = providerID
     self.modelDescriptor = modelDescriptor
+  }
+
+  @_spi(Service) public static func visibleModels(_ data: Data) throws -> [ChatGPTModelInfo] {
+    guard let models = try ChatGPTTextPayload.object(data)["models"] as? [[String: Any]] else {
+      throw ChatGPTFailure(.malformedResponse)
+    }
+    return models.filter { $0["visibility"] as? String == "list" }.compactMap(ChatGPTModelInfo.init)
   }
 
   public func generate(request: ModelRequest) async throws -> ModelTurn {
@@ -119,63 +128,45 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
         if case .terminated = continuation.yield(.started(descriptor: modelDescriptor)) {
           throw CancellationError()
         }
+        let account = text.account
         var authorization = try await account.requestAuthorization()
         let identity = authorization.identity
         try await binding.bind(identity)
         let modelID = try await text.modelID(for: model)
         if case .recommended = model { try validateSelection(modelID, for: request) }
         try Task.checkCancellation()
-        let body = try Self.body(model: modelID, request: request)
+        let direct = account.usesDirectSubscription
         let profile = await account.protocolProfile()
-        for attempt in 0..<ChatGPTSubscriptionRetryPolicy.authenticationAttemptCount {
-          var urlRequest = URLRequest(url: profile.responsesEndpoint)
+        let body: Data
+        if direct {
+          guard request.tools.isEmpty, request.outputFormat == .text,
+            request.messages.allSatisfy({ $0.role == .system || $0.role == .user })
+          else { throw ChatGPTFailure(.invalidConfiguration) }
+          body = try JSONSerialization.data(withJSONObject: [
+            "model": modelID, "input": try ChatGPTToolWireCodec.inputItems(for: request.messages),
+            "stream": true, "store": false,
+          ] as [String: Any])
+        } else { body = try Self.body(model: modelID, request: request) }
+        for attempt in 0..<(retryAfterUnauthorized ? ChatGPTSubscriptionRetryPolicy.authenticationAttemptCount : 1) {
+          var urlRequest = URLRequest(url: account.responsesURL)
           urlRequest.httpMethod = "POST"
           urlRequest.httpBody = body
           try Task.checkCancellation()
           try await account.validateIdentity(identity)
           try authorization.apply(to: &urlRequest)
-          urlRequest.setValue(profile.clientVersion, forHTTPHeaderField: "Version")
-          urlRequest.setValue(chatGPTUserAgent(profile: profile), forHTTPHeaderField: "User-Agent")
-          urlRequest.setValue(profile.originator, forHTTPHeaderField: "Originator")
-          urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-          urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-
+          if !direct {
+            urlRequest.setValue(profile.clientVersion, forHTTPHeaderField: "Version")
+            urlRequest.setValue(chatGPTUserAgent(profile: profile), forHTTPHeaderField: "User-Agent")
+            urlRequest.setValue(profile.originator, forHTTPHeaderField: "Originator")
+          }
           do {
-            try Task.checkCancellation()
-            let operation = chatGPTSSE(
-              transport: transport, request: urlRequest,
-              maxResponseBytes: maxResponseBytes, maxFrameBytes: request.limits.maxFrameBytes)
-            try await withTaskCancellationHandler {
-              var decoder = Decoder(request: request, modelID: modelID)
-              do {
-                for try await event in operation.events {
-                  try Task.checkCancellation()
-                  for output in try decoder.consume(event) {
-                    if case .terminated = continuation.yield(output) { throw CancellationError() }
-                  }
-                }
-              } catch {
-                operation.cancel()
-                try await operation.waitForCompletion()
-                throw error
-              }
-              try await operation.waitForCompletion()
-              try Task.checkCancellation()
-              let turn = try decoder.finish()
+            try await consume(urlRequest, request: request, modelID: modelID, continuation: continuation) {
               try await account.validateIdentity(identity)
-              try Task.checkCancellation()
-              if case .terminated = continuation.yield(.completed(turn)) {
-                throw CancellationError()
-              }
-            } onCancel: {
-              operation.cancel()
             }
             continuation.finish()
             return
           } catch ChatGPTWireError.httpStatus(401)
-            where ChatGPTSubscriptionRetryPolicy.permitsAuthenticationRefresh(after: attempt)
-          {
-            // The previous attempt is drained before any refresh/re-dispatch.
+            where retryAfterUnauthorized && ChatGPTSubscriptionRetryPolicy.permitsAuthenticationRefresh(after: attempt) {
             try Task.checkCancellation()
             try await account.validateIdentity(identity)
             authorization = try await account.requestAuthorization(forceRefresh: true)
@@ -205,6 +196,43 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
       waitForCompletion: { try await producer.value })
   }
 
+  private func consume(_ wire: URLRequest, request: ModelRequest, modelID: String,
+    continuation: AsyncThrowingStream<ModelEvent, any Error>.Continuation,
+    validate: @Sendable () async throws -> Void) async throws {
+    var urlRequest = wire
+    urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+    try Task.checkCancellation()
+    let operation = chatGPTSSE(
+      transport: transport, request: urlRequest,
+      maxResponseBytes: maxResponseBytes, maxFrameBytes: request.limits.maxFrameBytes)
+    try await withTaskCancellationHandler {
+      var decoder = Decoder(request: request, modelID: modelID)
+      do {
+        for try await event in operation.events {
+          try Task.checkCancellation()
+          for output in try decoder.consume(event) {
+            if case .terminated = continuation.yield(output) { throw CancellationError() }
+          }
+        }
+      } catch {
+        operation.cancel()
+        try await operation.waitForCompletion()
+        throw error
+      }
+      try await operation.waitForCompletion()
+      try Task.checkCancellation()
+      let turn = try decoder.finish()
+      try await validate()
+      try Task.checkCancellation()
+      if case .terminated = continuation.yield(.completed(turn)) {
+        throw CancellationError()
+      }
+    } onCancel: {
+      operation.cancel()
+    }
+  }
+
   private func validateSelection(_ id: String, for request: ModelRequest) throws {
     for declared in [request.modelID, modelDescriptor?.id].compactMap({ $0 }) {
       guard declared.utf8.elementsEqual(id.utf8) else {
@@ -214,16 +242,24 @@ public struct ChatGPTModelClient: ModelClientWithOwnedInvocation, Sendable {
     }
   }
 
-  private static func body(model: String, request: ModelRequest) throws -> Data {
+  static func body(model: String, request: ModelRequest) throws -> Data {
+    var input = try ChatGPTToolWireCodec.inputItems(for: request.messages)
+    var instructions: String?
+    if input.count > 1, input.first?["role"] as? String == "system",
+      let text = input.first?["content"] as? String {
+      instructions = text
+      input.removeFirst()
+    }
     var object: [String: Any] = [
       "model": model,
-      "input": try ChatGPTToolWireCodec.inputItems(for: request.messages),
+      "input": input,
       "stream": true,
       "store": false,
       "parallel_tool_calls": false,
       "include": ["reasoning.encrypted_content"],
       "reasoning": ["effort": "low"],
     ]
+    if let instructions { object["instructions"] = instructions }
     if !request.tools.isEmpty {
       object["tools"] = try ChatGPTToolWireCodec.tools(request.tools)
       object["tool_choice"] = "auto"

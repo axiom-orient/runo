@@ -19,7 +19,8 @@
 | 다운로드 모델 | 앱 → MLXProvider → 모델 계약·실행·파일 저장 | Agent·채팅 화면·서버 계정 없이 사용할 수 있다. |
 | 선택형 채팅 | 앱 → RunoChatUI → Manager·ModelHub·RunoUI | 앱이 실행할 모델과 직접 소유한 모델의 해제 동작을 전달한다. |
 | 기본 채팅 구성 | 앱 → RunoUIIntegration → RunoChatUI + 구체 제공자 | Apple·MLX·LiteRT·LEAP·서버·계정 연결과 모델별 설정을 조립한다. |
-| 개인 지식 | 앱 → [FolioAgentTools](../Knowledge/FolioAgentTools/README.md) → FolioCore·RunoDomain·LanguageModelCore | 앱이 자료함과 읽기 범위를 정한다. Folio가 근거를 확인한다. 외부 지식 모드에서는 로컬 MEMORY.md를 만들지 않는다. |
+| 선택 구절 | Folio → [FolioReadingAgent](../Knowledge/FolioReadingAgent/README.md) → ChatGPTProviderConnector → ModelRuntime | Folio가 원문과 권한을 재검사하고 기존 계정 세션을 공유한다. |
+| 개인 지식 도구 | 앱 → [FolioAgentTools](../Knowledge/FolioAgentTools/README.md) → FolioCore·RunoDomain·LanguageModelCore | 앱이 자료함과 읽기 범위를 정한다. Folio가 근거를 확인한다. 외부 지식 모드에서는 로컬 MEMORY.md를 만들지 않는다. |
 
 Runo의 `LinoProvider`는 서버 연결만 담당한다. 독립 Lino의 자동 라우터를 Agent 실행 경로에 넣지 않는다. Folio를 쓰더라도 실행 승인, 미확정 효과와 복구 기록은 Runo가 관리한다. 설치 조합은 [패키지 안내](PACKAGING.md#minimal-model-and-ui-graphs)에서 설명한다.
 

@@ -12,3 +12,7 @@
 factory 사용자는 `import ChatGPTAgent`를 추가한다. 텍스트 선택이 image capability를 켜지 않는다.
 
 실계정/native 전체 검증 여부는 [출시 판단](../../../docs/production/QUALIFICATION.md)을 따른다.
+
+## 공개 소스 앱의 구독 텍스트 요청
+
+[ChatGPTProviderConnector](Sources/ChatGPTTextProvider/ChatGPTProviderConnector.swift)는 호스트의 [계정 세션](../Account/README.md)을 공유한다. 공개 앱 등록은 [모델 목록과 Responses 계약](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)에 맞춰 표시 가능한 모델을 순서대로 제공한다. 직접 등록 경로는 텍스트만 지원한다. 계정 변경은 모델 목록과 실행 권한을 무효화한다. 구독 질문은 401 응답에도 자동 재전송하지 않는다.

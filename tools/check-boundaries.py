@@ -7,7 +7,7 @@ import argparse, hashlib, json, os, platform, re, subprocess
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get("NATIVEAI_VERIFICATION_OUTPUT", ROOT / "docs/verification/current")).resolve()
 HOLD = ROOT / "MigrationHold"
-IGNORED = {".git", ".build", ".swiftpm", "__pycache__", "design-input", "imported-baseline"}
+IGNORED = {"PRIVATE-REVIEW", ".git", ".build", ".swiftpm", "__pycache__", "design-input", "imported-baseline"}
 checks = []
 MODEL_IMPORTS = {
     "Model/LanguageModelCore": {"Foundation", "CoreFoundation"},
@@ -67,7 +67,7 @@ for name, expected in {
     "RunoMemoryProjection": {"CSQLite"},
     "RunoMemory": {"RunoDomain", "RunoMemoryProjection", "Runo", "LanguageModelRuntime"},
     "RunoManager": {"Runo", "RunoDomain", "RunoSkills", "LanguageModelCore", "LanguageModelRuntime"},
-    "RunoExecution": {"RunoDomain", "LanguageModelRuntime"},
+    "RunoExecution": {"RunoDomain", "LanguageModelCore", "LanguageModelRuntime"},
     "RunoLinoTransport": set(),
     "LinoProvider": {"RunoLinoTransport", "LanguageModelCore", "LanguageModelRuntime"},
     "RemoteTextSupport": {"LanguageModelCore"},
@@ -272,15 +272,27 @@ engine_owner = [p for p in manifests if re.search(r'\.binaryTarget\(\s*name:\s*"
 check("LEAP sibling engine belongs to native owner and root", set(engine_owner) == {ROOT / "Package.swift", sdk_manifest}, "0.11 framework layout")
 check("LEAP product includes the sibling engine", 'targets: ["LeapSDK", "inference_engine"]' in read("Providers/LEAP/Packages/NativeAILeapSDK/Package.swift"), "SwiftPM embed/sign dependency")
 
+def valid_host_package(config, target):
+    # Only the iPhone composition root consumes the independent sibling Folio checkout.
+    consumer = ROOT / "Qualification/RunoConsumer"
+    if (config in (consumer / "project.yml", consumer / "RunoConsumer.xcodeproj/project.pbxproj")
+            and target == ROOT.parent / "Folio"):
+        return ((target / "Package.swift").is_file() and
+                (target / "AgentIntegration/Sources/FolioReadingIntegration/InstallReading.swift").is_file())
+    return target.is_relative_to(ROOT) and (target / "Package.swift").is_file()
+
+
 for config in sorted(ROOT.rglob("project.yml")):
+    if IGNORED.intersection(config.relative_to(ROOT).parts): continue
     section = re.search(r"^packages:\n(.*?)(?=^[A-Za-z]|\Z)", config.read_text(), re.M | re.S)
     for relative in re.findall(r"^    path:\s*(\S+)", section[1] if section else "", re.M):
         target = (config.parent / relative.strip('"')).resolve()
-        check("XcodeGen local package: " + str(config.relative_to(ROOT)), target.is_relative_to(ROOT) and (target / "Package.swift").is_file(), relative)
+        check("XcodeGen local package: " + str(config.relative_to(ROOT)), valid_host_package(config, target), relative)
 for config in sorted(ROOT.rglob("project.pbxproj")):
+    if IGNORED.intersection(config.relative_to(ROOT).parts): continue
     for relative in re.findall(r"relativePath\s*=\s*([^;]+);", config.read_text()):
         target = (config.parent.parent / relative.strip().strip('"')).resolve()
-        check("Xcode local package: " + str(config.relative_to(ROOT)), target.is_relative_to(ROOT) and (target / "Package.swift").is_file(), relative)
+        check("Xcode local package: " + str(config.relative_to(ROOT)), valid_host_package(config, target), relative)
 
 syntax = []
 if not args.skip_syntax:

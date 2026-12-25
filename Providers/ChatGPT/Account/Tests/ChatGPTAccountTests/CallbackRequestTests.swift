@@ -84,3 +84,34 @@ func callbackBodySmugglingAndMalformedHeadersAreRejected(header: String) throws 
 func authenticationRetryPolicyIsTotalOverIntegerInputs(attempt: Int) {
   #expect(ChatGPTSubscriptionRetryPolicy.permitsAuthenticationRefresh(after: attempt) == (attempt == 0))
 }
+
+#if canImport(CryptoKit) && canImport(Network)
+@Test func openSourceRegistrationPinsHostStateAndIssuedClient() throws {
+  let redirect = try ChatGPTLocalhostCallbackServer(port: 1455, numericLoopback: true).redirectURI
+  #expect(redirect.host == "127.0.0.1")
+  let registration = DirectRegistration(host: UUID(), app: "Example", client: nil)
+  let auth = try ChatGPTSignInSession.makeAuthorization(profile: .codexSubscription,
+    redirectURI: redirect, registration: registration)
+  #expect(auth.authorizationURL.path == "/api/accounts/authorize")
+  #expect(auth.authorizationURL.absoluteString.contains("dynamic_agent_client"))
+  let query = URLComponents(url: auth.authorizationURL, resolvingAgainstBaseURL: false)?.queryItems
+  let host = query?.first { $0.name == "ext_agent_host_id" }?.value
+  #expect(host == "urn:uuid:" + registration.host.uuidString.lowercased())
+  #expect(!auth.authorizationURL.absoluteString.contains("codex"))
+  let callback = redirect.appending(queryItems: [.init(name: "state", value: auth.state), .init(name: "code", value: "a+b")])
+  #expect(throws: ChatGPTFailure.self) { try registration.exchange(callback, pending: auth) }
+  let issued = callback.appending(queryItems: [.init(name: "client_id", value: "oaiapp_test")])
+  let exchange = try registration.exchange(issued, pending: auth)
+  #expect(exchange.0 == "oaiapp_test")
+  #expect(String(decoding: exchange.1, as: UTF8.self).contains("code=a%2Bb"))
+  for name in ["error", "code", "state", "client_id"] {
+    #expect(throws: ChatGPTFailure.self) {
+      try registration.exchange(issued.appending(queryItems: [.init(name: name, value: "other")]), pending: auth)
+    }
+  }
+  let returning = DirectRegistration(host: registration.host, app: "Example", client: "oaiapp_other")
+  #expect(returning.hostURI == host)
+  #expect(throws: ChatGPTFailure.self) { try returning.exchange(issued, pending: auth) }
+  #expect(try returning.exchange(callback, pending: auth).0 == returning.client)
+}
+#endif

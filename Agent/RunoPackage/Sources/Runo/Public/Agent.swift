@@ -247,12 +247,14 @@ public struct Agent: Sendable {
   public func send(
     contentParts: [ModelContentPart],
     to sessionID: String,
+    expectedRevision: Int64? = nil,
     metadata: [String: JSONValue] = [:]
   ) async throws -> AgentRun {
     AgentRun(
       snapshot: try await coordinator.continueSession(
         sessionID: sessionID,
         userContentParts: contentParts,
+        expectedRevision: expectedRevision,
         requestMetadata: metadata
       )
     )

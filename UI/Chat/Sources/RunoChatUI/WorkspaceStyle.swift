@@ -17,11 +17,11 @@ struct WorkspacePalette {
         accent = style.workspaceAccent ?? (dark ? Color(red: 0.65, green: 0.83, blue: 0.78) : Color(red: 0.14, green: 0.36, blue: 0.34))
         canvas = style.workspaceCanvas ?? (dark ? Color(red: 0.11, green: 0.14, blue: 0.12) : Color(red: 0.962, green: 0.958, blue: 0.945))
         paper = style.workspacePaper ?? (dark ? Color(red: 0.145, green: 0.188, blue: 0.165) : Color(red: 1, green: 0.996, blue: 0.98))
-        sage = dark ? Color(red: 0.19, green: 0.30, blue: 0.24) : Color(red: 0.866, green: 0.925, blue: 0.89)
+        sage = style.workspaceSelection ?? (dark ? Color(red: 0.19, green: 0.30, blue: 0.24) : Color(red: 0.866, green: 0.925, blue: 0.89))
         ink = dark ? Color(red: 0.93, green: 0.95, blue: 0.92) : Color(red: 0.114, green: 0.169, blue: 0.157)
         secondary = dark ? Color(red: 0.69, green: 0.75, blue: 0.70) : Color(red: 0.345, green: 0.392, blue: 0.373)
         line = ink.opacity(dark ? 0.19 : 0.13)
-        onAccent = dark ? Color(red: 0.125, green: 0.24, blue: 0.17) : .white
+        onAccent = style.workspaceOnAccent ?? (dark ? Color(red: 0.125, green: 0.24, blue: 0.17) : .white)
     }
 }
 

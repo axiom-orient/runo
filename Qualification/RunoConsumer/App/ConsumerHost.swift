@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import Observation
 import Runo
@@ -13,7 +14,7 @@ import ChatGPTTextProvider
 final class ConsumerHost {
     let controller: AgentUIController
     let controlled: Bool
-    private let account: ChatGPTAccountSession
+    let account: ChatGPTAccountSession
     private let reportURL: URL
     private let fixtureStore: ConsumerDocumentStore?
     private var reportGeneration = 0
@@ -31,15 +32,50 @@ final class ConsumerHost {
         self.controlled = controlled; self.fixtureStore = fixtureStore; self.fixtureWrites = fixtureWrites
     }
 
+    static func selectedAccount() throws -> ChatGPTAccountSession {
+        let args = ProcessInfo.processInfo.arguments
+        let selected = args.firstIndex(of: "--test-run").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+        let run = selected ?? RunoStorage.active
+        guard !run.isEmpty, run.count < 100, run.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
+        return try RunoStorage.account(run)
+    }
+
+    /// Local unless the caller explicitly requests a subscription catalog. No interactive sign-in.
+    static func checkAccountStatus() async throws -> String {
+        let args = ProcessInfo.processInfo.arguments
+        let account = try selectedAccount()
+        let stage: String
+        do {
+            let state = try await account.status()
+            switch state {
+            case .ready, .expired:
+                if args.contains("--verify-existing-catalog") {
+                    let provider = try ChatGPTProviderConnector(account: account)
+                    let models = try await provider.models()
+                    stage = models.contains { $0.id.hasPrefix("gpt-") } ? "catalogReady" : "noGPT"
+                } else if case .ready = state { stage = "ready" }
+                else { stage = "expired" }
+            case .signedOut: stage = "signedOut"
+            case .authorizing: stage = "authorizing"
+            }
+        } catch let error as ChatGPTFailure {
+            stage = error.code.rawValue
+        } catch { stage = "catalogUnavailable" }
+        try Data(stage.utf8).write(to: URL.documentsDirectory.appendingPathComponent("stage.txt"), options: .atomic)
+        return stage
+    }
+
     static func make() async throws -> ConsumerHost {
         let args = ProcessInfo.processInfo.arguments
         let explicitRun = args.firstIndex(of: "--test-run").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
-        let existingRun = UserDefaults.standard.string(forKey: "NativeAgentConsumer.activeLiveNamespace") ?? "live"
+        let existingRun = RunoStorage.active
         let cleanup = args.contains("--selection-cleanup")
         if cleanup {
             guard let owned = explicitRun, owned.hasPrefix("selection-preserve-"), owned.count < 100,
                   owned.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { throw CocoaError(.fileWriteInvalidFileName) }
-            let ownedRoot = URL.applicationSupportDirectory.appendingPathComponent("NativeAgentConsumer/" + owned)
+            let ownedRoot = RunoStorage.directory(owned)
             if FileManager.default.fileExists(atPath: ownedRoot.path) { try FileManager.default.removeItem(at: ownedRoot) }
         }
         let existingChatGPT = args.contains("--existing-chatgpt-verification")
@@ -48,9 +84,9 @@ final class ConsumerHost {
         let useExistingAccount = args.contains("--use-existing-account") || (existingChatGPT && explicitRun == nil)
         let accountRun = useExistingAccount ? existingRun : run
         guard run.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), run.count < 100 else { throw CocoaError(.fileWriteInvalidFileName) }
-        let base = URL.applicationSupportDirectory.appendingPathComponent("NativeAgentConsumer/" + run)
+        let base = RunoStorage.directory(run)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        let account = try ChatGPTAccountSession(credentialNamespace: "dev.nativeagent.qualification.consumer." + accountRun)
+        let account = try RunoStorage.account(accountRun)
         let controller: AgentUIController
         var controlled = false
         var fixtureStore: ConsumerDocumentStore?
@@ -96,8 +132,30 @@ final class ConsumerHost {
         #endif
         let host = ConsumerHost(controller: controller, account: account, reportURL: base.appendingPathComponent("report.json"),
                                 controlled: controlled, fixtureStore: fixtureStore, fixtureWrites: fixtureWrites)
-        if !controlled, !providerProbe, args.contains("--chat-verification") {
-            UserDefaults.standard.set(run, forKey: "NativeAgentConsumer.activeLiveNamespace")
+        if args.contains("--resume-existing-account") {
+            guard !controlled, !providerProbe, !cleanup, !useExistingAccount, explicitRun == run,
+                  case .ready = try await account.status() else { throw ChatGPTFailure(.signInRequired) }
+            if existingRun != run {
+                guard case .signedOut = try await RunoStorage.account(existingRun).status() else {
+                    throw ChatGPTFailure(.invalidConfiguration)
+                }
+            }
+            await controller.open()
+            let provider = ChatGPTRuntime.providerID
+            guard !controller.isBusy, !controller.isConnecting, !controller.needsOutcomeCheck,
+                  try await controller.manager.providerAvailability(providerID: provider) == .available
+            else { throw ChatGPTFailure(.modelUnavailable) }
+            if controller.definition?.provider.providerID != provider {
+                guard controller.snapshot == nil else { throw ChatGPTFailure(.invalidConfiguration) }
+                _ = try await controller.manager.selectProvider(agentID: controller.agentID, .init(providerID: provider))
+                await controller.open()
+            }
+            guard controller.definition?.provider.providerID == provider else {
+                throw ChatGPTFailure(.modelUnavailable)
+            }
+            UserDefaults.standard.set(run, forKey: RunoStorage.preference)
+        } else if !controlled, !providerProbe, args.contains("--chat-verification") {
+            UserDefaults.standard.set(run, forKey: RunoStorage.preference)
         }
         await host.recordState(event: "created")
         return host
@@ -319,3 +377,5 @@ final class ConsumerHost {
         catch { self.error = error.localizedDescription; controller.reportSettingsError(error) }
     }
 }
+
+#endif

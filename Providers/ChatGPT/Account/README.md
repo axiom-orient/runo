@@ -78,3 +78,15 @@ swift test --package-path Providers/ChatGPT/Account --filter CallbackNativeTests
 Linux에서 위 filter가 선택한 native 테스트가 0개이면 PASS 증거가 아니다. 실제 gate와 남은 Keychain/PKCE/SDK 검증은 root Qualification을 따른다.
 
 사용자 정의 ChatGPTTransport는 stream과 invocation을 모두 구현해야 한다. stream-only transport를 위한 기본 invocation 구현은 제공하지 않는다.
+
+## 공개 소스 클라이언트
+
+호스트가 생성한 ChatGPTAccountSession 하나를 대화와 읽기 양쪽에 전달한다. 공개 앱에서 처음 구성할 때는 `init(directApplicationName:credentialNamespace:)`를 사용한다. 네임스페이스는 앱과 계정 슬롯별로 고정한다. 기존 Codex 연결과 직접 등록의 서비스 주소·권한·키체인 항목은 분리한다. 같은 표시 이름은 같은 등록을 보장하지 않는다.
+
+기존 연결만 허용하는 검증에서는 `beginSignIn(allowRegistration: false)`를 쓴다. 실제 요청을 만들 때 발급 ID가 없으면 호스트를 새로 만들거나 로그인 화면을 열지 않는다. 앱의 기본 슬롯은 현재 등록이 없을 때만 같은 앱의 구버전 등록을 확인한다. 이전 호스트와 발급 ID, 검증된 사용자 정보가 모두 있을 때만 재인증하며 예전 토큰을 새 슬롯으로 복사하지 않는다.
+
+[등록](Sources/ChatGPTAccount/DirectRegistration.swift)은 기기별 호스트 ID를 먼저 저장한다. 정상 콜백의 발급 ID를 코드 교환 전에 보관하고, [서명과 대상](Sources/ChatGPTAccount/DirectIdentity.swift)·nonce·계정·사용 범위가 맞아야 자격 증명을 저장한다. 직접 등록은 기기 전용 키체인을 쓴다. 이전에 발급된 ID가 유실된 경우 표시 이름으로 복구하지 않는다.
+
+유효한 세션은 그대로 쓰고 만료가 임박하면 같은 세션에서 갱신을 한 번만 실행한다. 일시적 실패는 자격 증명을 유지한다. 영구 거부 시 토큰만 제거하고 같은 ID로 다시 인증한다. 로그아웃은 갱신 토큰 철회를 시도하고 로컬 토큰을 지운다. 원격 철회를 확인하지 못하면 오류를 보고한다. 등록과 사용자 연결 정보는 유지한다. 별도 프로세스 간 갱신 조정이나 다중 계정 선택 화면은 제공하지 않는다.
+
+[OpenAI 등록 절차](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) · [계정과 갱신](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) · [Apple 키체인 접근 그룹](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps)

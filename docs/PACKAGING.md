@@ -1,6 +1,6 @@
 # SwiftPM distribution
 
-[Runo 0.3.0](https://github.com/axiom-orient/runo/releases/tag/v0.3.0)의 [제품 선택](../SDK.md)과 [도구 연결](API.md#스킬-실행과-도구-연결)을 참고한다. 아래 RemoteText 전용 예제 ZIP은 이전 버전의 자료다.
+[Runo 0.4.0](https://github.com/axiom-orient/runo/releases/tag/v0.4.0)의 [제품 선택](../SDK.md)과 [도구 연결](API.md#스킬-실행과-도구-연결)을 참고한다. 아래 RemoteText 전용 예제 ZIP은 이전 버전의 자료다.
 
 ## 지원 버전과 기능
 
@@ -46,7 +46,7 @@ products with source copies of the same leaf packages.
 
 ```swift
 // Package dependencies
-.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.3.0")
+.package(url: "https://github.com/axiom-orient/runo.git", exact: "0.4.0")
 
 // Target dependencies for a managed agent
 .product(name: "Runo", package: "runo"),

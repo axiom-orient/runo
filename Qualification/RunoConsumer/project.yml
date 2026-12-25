@@ -14,13 +14,15 @@ settings:
     MARKETING_VERSION: 1.0.0
     CURRENT_PROJECT_VERSION: 9
 packages:
+  Folio:
+    path: ../../../Folio
   Runo:
     path: ../..
 targets:
   RunoConsumer:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, ../../Apps/Runo, ../../../Folio/AgentIntegration/Sources/FolioReadingIntegration/InstallReading.swift]
     configFiles:
       Debug: DeviceSigning.xcconfig
       Release: DeviceSigning.xcconfig
@@ -28,7 +30,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.nativeagent.qualification.consumer
         TARGETED_DEVICE_FAMILY: "1"
-        INFOPLIST_KEY_CFBundleDisplayName: Runo UI
+        INFOPLIST_KEY_CFBundleDisplayName: Runo
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
         "CODE_SIGN_STYLE[sdk=iphoneos*]": Automatic
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Simulator.entitlements
@@ -38,6 +40,16 @@ targets:
     dependencies:
       - package: Runo
         product: RunoUIIntegration
+      - package: Runo
+        product: RunoUI
+      - package: Runo
+        product: FolioReadingAgent
+      - package: Folio
+        product: FolioUI
+      - package: Folio
+        product: FolioKnowledge
+      - package: Folio
+        product: FolioKnowledgeApple
       - package: Runo
         product: Runo
       - package: Runo

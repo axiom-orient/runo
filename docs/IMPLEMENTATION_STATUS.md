@@ -1,5 +1,9 @@
 # Runo 구현 상태
 
+## SwiftPM 0.4.0
+
+[Runo 앱](../Apps/Runo/RunoApp.swift)은 Folio 자료함을 복원한 다음 그 판본에 대화를 연결한다. UI의 [첨부](../SDK.md#iphone-첨부)를 기존 모델 입력으로 전달한다. 텍스트와 사진이 보충 자료일 때 선택한 구절과 직접 인용을 대조한다. 원격 SDK 소스가 배포 대상이다. 전체 런타임 출시 여부는 [별도 판정](production/QUALIFICATION.md)을 따른다.
+
 ## SwiftPM 0.3.0
 
 [공개 태그의 SDK](https://github.com/axiom-orient/runo/releases/tag/v0.3.0)를 `main`에 통합했다. 스킬·도구·브라우저 제품 선택과 원래 ID를 보존하는 영수증 조회를 포함한다. [배포 기준](PACKAGING.md#version-and-release-boundary) · [독립 소비 범위](production/QUALIFICATION.md)
@@ -41,7 +45,7 @@
 | 인물 | 선택형 RunoPersona가 행동과 반응을 계산한다. 관계와 공동 경험을 분리하고 제안·저장·승인을 구분한다. | [반응 규칙](../Agent/RunoPersona/Sources/RunoPersona/PersonaReaction.swift) |
 | 저장 | 장기 기억을 끄거나 고정 메모, 승인된 검색 저장소 하나를 선택한다. 사용자 발화 검색에는 선택형 RunoMemory를 사용한다. | [공개 API](API.md) |
 
-독립 Lino와 Folio는 선택 사항이다. [FolioAgentTools](../Knowledge/FolioAgentTools/README.md)는 FolioCore 0.8.0의 원문 검색·지식 검색·근거 읽기·관계 조회를 승인 도구로 연결한다. 앱이 접근 권한을 관리한다. 자동 동기화나 쓰기는 포함하지 않는다. Git 루트의 외부 라이브러리 버전 제약은 여러 제품이 공유한다. [필요한 패키지만 조립하는 방법](PACKAGING.md#minimal-model-and-ui-graphs)을 참고한다.
+개인 지식 질문은 [FolioReadingAgent](../Knowledge/FolioReadingAgent/README.md)가 기본이다. iPhone 15에서 [Runo 앱](../Apps/Runo/RunoApp.swift)을 별도 실행 인수 없이 열어 자료함에 합성 노트를 저장했다. 재실행 후 일반 입력창에서 Folio가 찾은 구절을 확인하고 기존 ChatGPT 연결로 한 번 질문했다. 13시 불가, 15시 가능, 14시부터 입장이라는 응답과 직접 인용의 바이트 일치, 원문 열기를 확인했다. 별도 확인 화면을 제거한 뒤 복원 직후 응답 표시가 누락되는 문제를 수정했다. [현재 입력창](../Qualification/RunoConsumer/README.md)에서 같은 질문으로 화살표 한 번부터 원문 열기까지 확인했다. 텍스트 첨부 추가와 삭제도 기기에서 확인했다. 첨부 자체를 모델에 전송하지는 않았다. 독립 앱의 직접 로그인은 미검증이다. 독립 Lino와 자료함 조회 도구는 선택 사항이다. [FolioAgentTools](../Knowledge/FolioAgentTools/README.md)는 FolioCore 0.8.0의 원문 검색·지식 검색·근거 읽기·관계 조회를 승인 도구로 연결한다. 앱이 접근 권한을 관리한다. 자동 동기화나 쓰기는 포함하지 않는다. Git 루트의 외부 라이브러리 버전 제약은 여러 제품이 공유한다. [필요한 패키지만 조립하는 방법](PACKAGING.md#minimal-model-and-ui-graphs)을 참고한다.
 
 [구현 검토](production/IMPLEMENTATION_REVIEW.md) · [남은 출시 조건](production/QUALIFICATION.md) · [후속 작업](PLAN.md)
 

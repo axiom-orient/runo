@@ -91,8 +91,8 @@ struct ConversationMemoryTests {
       try await manager.createAgent(id: "other", name: "Other", provider: provider,
         knowledgeOwnership: .externalKnowledgeBase, response: response)
     }
-    _ = try await manager.createAgent(id: "guide", name: "Guide", provider: provider,
-      knowledgeOwnership: .externalKnowledgeBase, response: response)
+    let created = try await manager.createAgent(id: "guide", name: "Guide", provider: provider, response: response)
+    #expect(created.knowledgeOwnership == .externalKnowledgeBase)
     #expect(await manager.providerCatalog().map(\.id) == ["local"])
     await #expect(throws: ModelGenerationFailure.self) {
       try await manager.selectProvider(agentID: "guide", .init(providerID: "server"))
@@ -126,6 +126,14 @@ struct ConversationMemoryTests {
                                           expectedRevision: revision, messageID: user.id)
     }
     let changed = AgentManager(dataStore: data, providers: providers, toolPacks: [other], approval: .deferToHost)
+    for unauthorized in [changed, AgentManager(dataStore: data, providers: providers)] {
+      await #expect(throws: ManagedAgentError.toolSnapshotChanged) {
+        try await unauthorized.session(agentID: "guide", id: "first")
+      }
+      await #expect(throws: ManagedAgentError.toolSnapshotChanged) {
+        try await unauthorized.messages(agentID: "guide", sessionID: "first")
+      }
+    }
     await #expect(throws: ManagedAgentError.toolSnapshotChanged) {
       try await changed.resolveApproval(agentID: "guide", sessionID: "second", requestID: approval.id,
                                         decision: .approved(reason: nil))

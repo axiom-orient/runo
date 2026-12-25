@@ -17,11 +17,17 @@ struct ChatGPTSignInSession: Sendable {
   }
 
   static func start(profile: ChatGPTProtocolProfile) async throws -> Self {
+    try await start(profile: profile, registration: nil)
+  }
+
+  static func start(profile: ChatGPTProtocolProfile, registration: DirectRegistration?) async throws -> Self {
     #if canImport(CryptoKit) && canImport(Network)
-    let server = try await ChatGPTLocalhostCallbackServer.bindAndStart()
+    let server = try await ChatGPTLocalhostCallbackServer.bindAndStart {
+      try ChatGPTLocalhostCallbackServer(port: $0, numericLoopback: registration != nil)
+    }
     do {
       try Task.checkCancellation()
-      let authorization = try makeAuthorization(profile: profile, redirectURI: server.redirectURI)
+      let authorization = try makeAuthorization(profile: profile, redirectURI: server.redirectURI, registration: registration)
       return Self(
         authorization: authorization,
         waitForCallback: { try await server.waitForCallback(until: $0) },
@@ -45,8 +51,8 @@ struct ChatGPTSignInSession: Sendable {
     static let authorizationStateRandomBytes = 32
   }
 
-  private static func makeAuthorization(
-    profile: ChatGPTProtocolProfile, redirectURI: URL
+  static func makeAuthorization(
+    profile: ChatGPTProtocolProfile, redirectURI: URL, registration: DirectRegistration? = nil
   ) throws -> ChatGPTWebAuthorization {
     try ChatGPTProtocolProfile.validateCallbackRedirectURI(redirectURI)
     let verifier = randomBase64URL(byteCount: Limits.pkceVerifierRandomBytes)
@@ -58,21 +64,27 @@ struct ChatGPTSignInSession: Sendable {
       })
     else { throw ChatGPTFailure(.invalidConfiguration) }
     let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncoded
-    var components = URLComponents(
-      url: try profile.issuer.appendingValidated(path: "oauth/authorize"),
-      resolvingAgainstBaseURL: false)
-    components?.queryItems = [
+    let path = registration == nil ? "oauth/authorize" : "api/accounts/authorize"
+    var components = URLComponents(url: try profile.issuer.appendingValidated(path: path), resolvingAgainstBaseURL: false)
+    var items = [
       URLQueryItem(name: "response_type", value: "code"),
-      URLQueryItem(name: "client_id", value: profile.clientID),
       URLQueryItem(name: "redirect_uri", value: redirectURI.absoluteString),
-      URLQueryItem(name: "scope", value: "openid profile email offline_access api.connectors.read api.connectors.invoke"),
       URLQueryItem(name: "code_challenge", value: challenge),
       URLQueryItem(name: "code_challenge_method", value: "S256"),
-      URLQueryItem(name: "id_token_add_organizations", value: "true"),
-      URLQueryItem(name: "codex_cli_simplified_flow", value: "true"),
       URLQueryItem(name: "state", value: state),
-      URLQueryItem(name: "originator", value: profile.originator),
     ]
+    if let registration {
+      items += registration.query
+    } else {
+      items += [
+        URLQueryItem(name: "client_id", value: profile.clientID),
+        URLQueryItem(name: "scope", value: "openid profile email offline_access api.connectors.read api.connectors.invoke"),
+        URLQueryItem(name: "id_token_add_organizations", value: "true"),
+        URLQueryItem(name: "codex_cli_simplified_flow", value: "true"),
+        URLQueryItem(name: "originator", value: profile.originator),
+      ]
+    }
+    components?.queryItems = items
     guard let authorizationURL = components?.url else {
       throw ChatGPTFailure(.invalidConfiguration)
     }

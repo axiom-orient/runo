@@ -10,7 +10,7 @@
 | 스킬 파일 읽기 | 읽기 범위와 이어 읽을 위치를 모델에 전달한다. 호출과 결과가 일치하지 않으면 화면에서 성공으로 집계하지 않는다. | [파일 읽기 계약](../SPEC.md#스킬-파일-읽기) |
 | 승인과 복구 | 승인 때 확인한 실행기를 사용한다. 결과가 불확실하면 재실행 전에 원래 호출을 확인한다. 영수증은 요청한 세션·범위·호출 ID와 일치해야 한다. 저장된 키와 본문이 다르면 조회와 후속 쓰기를 중단한다. | [Agent 규격](../../Agent/RunoPackage/docs/SPEC.md) |
 | 설정 저장 | 파일별로 원본과 현재 값을 비교하고, 충돌하면 편집 중인 내용을 보존한다. | [설정 저장](../../UI/Chat/Sources/RunoChatUI/AgentUISettings.swift) |
-| 지식 | 일반·캐릭터 모드와 독립적으로 장기 기억을 끄거나, 고정 메모 또는 승인된 검색 저장소 하나를 선택한다. Folio 0.8.0의 개인 지식은 앱이 허용한 범위에서 승인 후 기기 내 모델로 조회한다. | [지식 소유권](../../Agent/RunoPackage/Sources/RunoManager/AgentDefinition.swift) · [조회 범위](../../Knowledge/FolioAgentTools/README.md) |
+| 지식 | 일반·캐릭터 모드와 독립적으로 장기 기억을 끄거나, 고정 메모 또는 승인된 검색 저장소 하나를 선택한다. 직접 선택한 구절은 [구독 질문](../../Knowledge/FolioReadingAgent/README.md)으로 보낼 수 있다. Folio 0.8.0의 자료함 도구는 앱이 허용한 범위에서 승인 후 기기 내 모델로 조회한다. | [지식 소유권](../../Agent/RunoPackage/Sources/RunoManager/AgentDefinition.swift) · [조회 범위](../../Knowledge/FolioAgentTools/README.md) |
 | 화면 | 공통 채팅, 기록, 설정, Skill 편집과 한국어·영어 표시를 제공한다. 앱이 화면과 계정의 수명을 정한다. | [통합 UI](../../UI/Integration/README.md) |
 | 실사용 인수 | 승인은 원문과 효과 원장, 스킬은 실제 요청에 들어간 원본과 호출 ID, 채팅은 지정 제공자의 이번 응답과 재개방한 대화, 브라우저는 저장한 DOM과 화면에서 판단한다. | [소비자 관찰과 출시 기준](QUALIFICATION.md) |
 

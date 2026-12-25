@@ -1,5 +1,7 @@
 # FolioAgentTools
 
+사용자가 고른 구절의 질문은 [FolioReadingAgent](../FolioReadingAgent/README.md)가 기본이다. 아래 도구는 에이전트가 허용된 자료함을 직접 검색할 때만 선택한다. 이 도구를 연결하면 기본 지식 소유권은 외부 지식 저장소로 정해진다.
+
 앱이 연 자료함에서 Runo Agent가 승인받은 기록만 읽는다. Folio가 자료와 인용을 관리하고 Runo가 승인과 대화 기록을 관리한다. 동기화, 쓰기, 삭제, 모델 설치를 시작하지 않는다.
 
 ## 설치

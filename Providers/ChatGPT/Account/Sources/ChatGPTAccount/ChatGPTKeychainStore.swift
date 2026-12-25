@@ -30,6 +30,7 @@ protocol ChatGPTKeychainOperations: Sendable {
 }
 
 private struct ChatGPTLiveKeychainOperations: ChatGPTKeychainOperations {
+  var synchronizable = true
   func load(service: String, account: String) -> ChatGPTKeychainLookup {
     var query = baseQuery(service: service, account: account)
     query[kSecReturnData as String] = true
@@ -81,28 +82,43 @@ private struct ChatGPTLiveKeychainOperations: ChatGPTKeychainOperations {
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
       kSecAttrAccount as String: account,
-      kSecAttrSynchronizable as String: true,
+      kSecAttrSynchronizable as String: synchronizable,
     ]
   }
 
   private func accessibleValue(_ accessibility: ChatGPTKeychainAccessibility) -> CFString {
     switch accessibility {
     case .afterFirstUnlock:
-      kSecAttrAccessibleAfterFirstUnlock
+      synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     }
   }
 }
 
 struct ChatGPTKeychainStore: ChatGPTCredentialStoring, Sendable {
   private let service: String
-  private let account = "chatgpt-subscription"
+  private let account: String
   private let operations: any ChatGPTKeychainOperations
+
+  /// Read only this application's pre-session registration. Do not import its access token.
+  static func priorRegistration(app: String) throws -> Data? {
+    switch ChatGPTLiveKeychainOperations(synchronizable: false).load(
+      service: app + ".ChatGPT.Direct", account: "registration") {
+    case .notFound: return nil
+    case .found(let data): return data
+    case .failure: throw ChatGPTFailure(.credentialStorageFailed)
+    }
+  }
 
   init(namespace: String) throws {
     try self.init(namespace: namespace, operations: ChatGPTLiveKeychainOperations())
   }
 
-  init(namespace: String, operations: any ChatGPTKeychainOperations) throws {
+  init(localNamespace: String, account: String) throws {
+    try self.init(namespace: localNamespace, operations: ChatGPTLiveKeychainOperations(synchronizable: false), account: account)
+  }
+
+  init(namespace: String, operations: any ChatGPTKeychainOperations, account: String = "chatgpt-subscription") throws {
+    self.account = account
     guard (1...ChatGPTCredentialLimits.maximumCredentialNamespaceUTF8Bytes).contains(namespace.utf8.count),
       namespace.unicodeScalars.allSatisfy({ $0.value >= 0x21 && $0.value < 0x7F })
     else { throw ChatGPTFailure(.invalidConfiguration) }
@@ -111,9 +127,13 @@ struct ChatGPTKeychainStore: ChatGPTCredentialStoring, Sendable {
   }
 
   func load() throws -> ChatGPTTokenSet? {
+    try read().map(decode)
+  }
+
+  func read() throws -> Data? {
     switch operations.load(service: service, account: account) {
     case .found(let data):
-      return try decode(data)
+      return data
     case .failure:
       throw ChatGPTFailure(.credentialStorageFailed)
     case .notFound:
@@ -128,7 +148,7 @@ struct ChatGPTKeychainStore: ChatGPTCredentialStoring, Sendable {
       throw ChatGPTFailure(.credentialStorageFailed)
     }
 
-    try saveSynchronizable(data)
+    try write(data)
   }
 
   func delete() throws {
@@ -150,7 +170,7 @@ struct ChatGPTKeychainStore: ChatGPTCredentialStoring, Sendable {
     }
   }
 
-  private func saveSynchronizable(_ data: Data) throws {
+  func write(_ data: Data) throws {
     let update = operations.update(
       service: service,
       account: account,
